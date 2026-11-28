@@ -47,6 +47,7 @@ import { CARD_H, CARD_W, hiddenNodes, setContainersCollapsed, setNodesCollapsed 
 import { organizeFlow } from './canvas_layout.js';
 import { initBiHover } from './bi_hover.js';
 import { initMinimap } from './canvas_minimap.js';
+import { dropSource, sheetMenuItems } from './excel_sheets.js';
 import { afterDrop, distantGroups, initDistant, limitTip, mainRect, panLimit } from './canvas_distant.js';
 export { heldBy, showProgress } from './canvas_nodes.js';
 export { cacheActions, selectionActions } from './canvas_actions.js';
@@ -561,6 +562,7 @@ function onContextMenu(e) {
     select(id);
     showMenu(e.clientX, e.clientY, [
       { label: 'Configurar', icon: 'settings', onSelect: () => { revealPanel('explorer'); select(id); } },
+      ...sheetMenuItems(n), // Excel com várias abas (spec 056)
       { label: n.collapsed ? 'Expandir a caixa' : 'Recolher a caixa', icon: n.collapsed ? 'maximize' : 'minimize', onSelect: () => setNodesCollapsed([id], !n.collapsed) },
       { label: 'Executar até aqui', icon: 'target', shortcut: 'Ctrl+Shift+Enter', onSelect: () => state.handlers.runTo?.(id) },
       { label: 'Ver resultados', icon: 'table', onSelect: () => { revealPanel('results'); inspect(id); } },
@@ -607,6 +609,7 @@ function onContextMenu(e) {
 
 export const DND_TOOL = 'application/x-prodata-tool';
 export const DND_DATASET = 'application/x-prodata-dataset';
+export const DND_SHEET = 'application/x-prodata-sheet'; // aba do Excel (spec 056), junto com DND_DATASET
 export const DND_CONTAINER = 'application/x-prodata-container';
 
 function onDragOver(e) {
@@ -638,7 +641,8 @@ function onDrop(e) {
   const x = world.x - NODE_W / 2;
   const y = world.y - NODE_MIN_H / 2;
   if (dataset) {
-    addNode('io.input_data', x, y, { dataset, __label: sourceLabel(dataset) });
+    // Aba do Excel, ou arquivo com várias abas: a caixa já lê a aba, ou a pessoa escolhe como trazer (spec 056).
+    if (!dropSource(dataset, e.dataTransfer.getData(DND_SHEET) || null, x, y)) addNode('io.input_data', x, y, { dataset, __label: sourceLabel(dataset) });
     return;
   }
   const edgeId = dropEdge(world);

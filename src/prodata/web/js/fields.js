@@ -388,9 +388,33 @@ function folder(field, value, set, ctx, id) {
 function sheet(field, value, set, ctx, id) {
   const sheets = ctx.sheets || [];
   if (!sheets.length) return text(field, value, set, ctx, id);
-  return h('select', { id, class: 'input', onchange: (e) => set(e.target.value) },
+  // Escolhidas na vista Dados primeiro; as deixadas de fora num grupo (spec 056, RF-5623).
+  const chosen = ctx.sheetChosen?.length ? sheets.filter((s) => ctx.sheetChosen.includes(s)) : sheets;
+  const others = sheets.filter((s) => !chosen.includes(s));
+  const option = (s) => h('option', { value: s, selected: s === value }, s);
+  const gone = value && !sheets.includes(value); // aba que sumiu do arquivo (RF-5641): aparece, marcada
+  const select = h('select', { id, class: ['input', gone && 'input-error'], onchange: (e) => set(e.target.value) },
     h('option', { value: '' }, `Primeira aba (${sheets[0]})`),
-    sheets.map((s) => h('option', { value: s, selected: s === value }, s)));
+    gone ? h('option', { value, selected: true }, `${value} (não está mais no arquivo)`) : null,
+    others.length ? [h('optgroup', { label: 'Abas escolhidas em Dados' }, chosen.map(option)), h('optgroup', { label: 'Outras abas do arquivo' }, others.map(option))]
+      : chosen.map(option));
+  return gone ? h('div', { class: 'stack-xs' }, select, h('p', { class: 'field-error' }, `A aba ${value} não está mais no arquivo. Escolha uma das que existem.`)) : select;
+}
+
+/** Abas empilhadas (spec 056, RF-5631): marcar as abas, na ordem do arquivo; vazio = só a aba de cima. */
+function sheetsList(field, value, set, ctx) {
+  const sheets = ctx.sheets || [];
+  const picked = Array.isArray(value) ? value : [];
+  if (!sheets.length) return h('p', { class: 'field-help' }, 'Escolha um arquivo Excel para ver as abas.');
+  const gone = picked.filter((s) => !sheets.includes(s));
+  const toggle = (s, on) => set(on ? sheets.filter((x) => x === s || picked.includes(x)) : picked.filter((x) => x !== s));
+  return h('div', { class: 'stack-xs sheets-field' },
+    sheets.map((s) => h('label', { class: 'sheets-field-row' },
+      h('input', { type: 'checkbox', checked: picked.includes(s), onchange: (e) => toggle(s, e.target.checked) }),
+      icon('table', 13), h('span', { class: 'ellipsis' }, s))),
+    gone.map((s) => h('label', { class: 'sheets-field-row gone', title: 'Esta aba não está mais no arquivo' },
+      h('input', { type: 'checkbox', checked: true, onchange: () => set(picked.filter((x) => x !== s)) }), icon('alert', 13), h('span', {}, `${s} (não está mais no arquivo)`))),
+    picked.length ? h('p', { class: 'field-help' }, `${picked.length} aba${picked.length > 1 ? 's' : ''} numa tabela só, com a coluna da aba.`) : null);
 }
 
 // ------------------------------------------------------------------ bancos de dados (spec 005)
@@ -720,7 +744,7 @@ export function registerWidget(name, fn) {
 const WIDGETS = {
   color, optional_number: optionalNumber, category_colors: categoryColors, column_values: columnValues,
   rename_labels: renameLabels, tip_columns: tipColumnsField, tip_text: tipTextField, subflow: subflowField, file: fileField, model: modelField, model_save: modelSaveField, model_versions: modelVersionsField,
-  text, textarea, number, toggle, select, column, columns, tags, expression, sql, template, dataset, sheet, folder,
+  text, textarea, number, toggle, select, column, columns, tags, expression, sql, template, dataset, sheet, sheets: sheetsList, folder,
   recipe_cards: recipeCards, confidentiality, filter_value: filterValue, date: dateField,
   quality_rules: (f, v, s, c) => qualityRulesField(f, v, s, c, { renderFields }),
   regex_builder: regexBuilder, rank_method: rankMethod,

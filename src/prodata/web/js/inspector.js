@@ -310,13 +310,15 @@ function sourceContext(n, spec) {
     return ctx;
   }
   ctx.format = formatOf(cfg.dataset, cfg);
-  ctx.sheets = sheetsCache.get(cfg.dataset) || [];
+  const known = store.datasets.find((d) => d.name === cfg.dataset); // abas e escolhidas vêm da lista (spec 056)
+  ctx.sheets = known?.sheets || sheetsCache.get(cfg.dataset) || [];
+  ctx.sheetChosen = known?.chosen || null;
   ctx.onPreview = () => openPreview(cfg.dataset, {
     options: Object.fromEntries(spec.config_fields.filter((f) => f.group).map((f) => [f.name, cfg[f.name]])),
     onApply: (opts) => mutate((wf) => Object.assign(wf.nodes.find((x) => x.id === n.id).config, opts),
       { affects: [n.id], structural: true }),
   });
-  if (ctx.format === 'excel' && cfg.dataset && !sheetsCache.has(cfg.dataset)) {
+  if (ctx.format === 'excel' && cfg.dataset && !known?.sheets && !sheetsCache.has(cfg.dataset)) {
     sheetsCache.set(cfg.dataset, []);
     api.previewDataset(cfg.dataset, { format: 'excel' }, 1)
       .then((p) => { sheetsCache.set(cfg.dataset, p.sheets); render(); })

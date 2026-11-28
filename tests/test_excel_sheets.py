@@ -122,6 +122,7 @@ def test_api_lists_sheets_and_saves_choice(client: TestClient, xlsx: Path) -> No
     info = next(d for d in client.get("/api/datasets").json() if d["name"] == "vendas.xlsx")
     assert info["sheets"] == ["Jan", "Fev", "Vazia", "Mar", "Notas"]
     assert info["chosen"] == ["Jan", "Fev", "Mar"] and info["decided"] is False
+    assert info["sheet_sizes"]["Jan"] == [2, 2] and info["missing_sheets"] == []
     detail = client.get("/api/datasets/vendas.xlsx/sheets").json()
     jan = next(s for s in detail["sheets"] if s["name"] == "Jan")
     assert jan["head"][0] == {"loja": "A", "valor": 10} and jan["used_by"] == []
@@ -171,3 +172,14 @@ def test_box_caption_shows_sheet(client: TestClient, xlsx: Path) -> None:
         == "vendas.xlsx · 2 abas empilhadas"
     )
     assert _source_annotation(InputDataConfig(dataset="vendas.xlsx")) == "vendas.xlsx"
+
+
+def test_chosen_sheet_missing_from_file_is_reported(client: TestClient, tmp_path: Path) -> None:
+    """RF-5642: aba escolhida que sumiu do arquivo aparece na lista de faltantes."""
+    path = workbook(tmp_path / "metas.xlsx", {"Jan": [["a"], [1]], "Fev": [["a"], [2]]})
+    _upload(client, path)
+    assert client.put("/api/datasets/metas.xlsx/sheets", json={"chosen": ["Jan", "Fev"]}).status_code == 200
+    workbook(path, {"Jan": [["a"], [1]], "Março": [["a"], [3]]})
+    _upload(client, path)
+    info = next(d for d in client.get("/api/datasets").json() if d["name"] == "metas.xlsx")
+    assert info["chosen"] == ["Jan"] and info["missing_sheets"] == ["Fev"]

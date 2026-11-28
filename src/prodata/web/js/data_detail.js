@@ -12,7 +12,9 @@ import { addFolderNode, folderEditor, folderOverview, removeFolderSource } from 
 import { pdfEditor } from './pdf_editor.js';
 import { pdfOverview } from './pdf_overview.js';
 import { addPdfNode, confirmRemovePdf, deletePdfSource, duplicatePdfSource, pdfSourceForm, pdfUsable } from './pdf_sources.js';
-import { KINDS, usageText, usesOf } from './data_sources.js';
+import { KINDS, sheetChildren, usageText, usesOf } from './data_sources.js';
+import { emit } from './store.js';
+import { dropSource, openSheetChooser } from './excel_sheets.js';
 import { usageMap } from './data_map.js';
 import { aboutBlock, originalLine, orgChips, titleEditor } from './data_meta.js';
 import { addInputNode, openPreview, previewTable, removeDataset, uploadFiles } from './datasets.js';
@@ -21,6 +23,9 @@ import { columnQuality, stat } from './data_stats.js';
 import { icon } from './icons.js';
 import { brand } from './brand.js';
 import { shareButton } from './team_definitions.js';
+
+/** Abre outra fonte na vista Dados (o arquivo de uma aba, ou uma aba do arquivo), sem importar a vista. */
+const openInData = (key) => emit('data:open', key);
 
 const TONES = { ok: 'check', warn: 'alert', err: 'alert', info: 'link' };
 
@@ -64,8 +69,16 @@ function fileOverview(source) {
     box.replaceChildren(h('p', { class: 'api-warn' }, icon('alert', 14), ` O arquivo vinculado não foi encontrado em ${source.raw.linked_path}.`));
     return box;
   }
-  api.previewDataset(source.id, {}, 100).then((preview) => {
+  if (source.gone) {
+    box.replaceChildren(h('p', { class: 'api-warn' }, icon('alert', 14),
+      ` A aba ${source.sheet} não está mais em ${source.raw.name}. Os fluxos que a usam falham até a caixa ler outra aba (veja Onde é usada).`));
+    return box;
+  }
+  // Aba do Excel (spec 056): a prévia é a da aba; o arquivo com várias abas mostra o resumo delas antes.
+  const options = source.sheet ? { format: 'excel', sheet: source.sheet } : {};
+  api.previewDataset(source.id, options, 100).then((preview) => {
     box.replaceChildren(
+      ...(source.multiSheet ? [sheetsSummary(source)] : []),
       h('div', { class: 'dv-stats' },
         stat('Linhas', preview.row_count === null ? '—' : fmt.int(preview.row_count)),
         stat('Colunas', fmt.int(preview.columns.length)),
@@ -80,6 +93,17 @@ function fileOverview(source) {
         columnQuality(preview)));
   }).catch((err) => box.replaceChildren(h('p', { class: 'text-error' }, icon('alert', 14), ` ${err.message}`)));
   return box;
+}
+
+/** Arquivo com várias abas (RF-5612): uma linha por aba escolhida, com linhas, colunas e uso; clicar abre a aba. */
+function sheetsSummary(source) {
+  const children = sheetChildren(source);
+  return h('section', { class: 'dv-card stack-sm dv-sheets' },
+    h('div', { class: 'row space-between' }, h('h3', {}, `Abas usadas (${source.raw.chosen.length} de ${source.raw.sheets.length})`),
+      button({ icon: 'table', label: 'Escolher abas…', size: 'sm', variant: 'ghost', onClick: () => openSheetChooser(source.id) })),
+    h('div', { class: 'dv-sheet-rows' }, children.map((c) => h('button', {
+      type: 'button', class: ['dv-sheet-row', c.gone && 'gone'], onclick: () => openInData(c.key),
+    }, icon('table', 14), h('b', { class: 'ellipsis' }, c.sheet), h('span', {}, c.meta), h('span', { class: ['dv-card-use', !usesOf(c).length && 'none'] }, usageText(c))))));
 }
 
 /** Cadastro dentro da vista: o mesmo formulário dos atalhos, com os botões no rodapé. */
@@ -102,8 +126,12 @@ function actionsFor(source, ctx) {
   const replace = h('input', { type: 'file', hidden: true,
     onchange: (e) => { uploadFiles([...e.target.files], { overwrite: true }).then(ctx.refresh); e.target.value = ''; } });
   const list = {
-    file: [
-      button({ icon: 'plus', label: 'Adicionar ao fluxo', disabled: source.raw.missing, onClick: add(() => addInputNode(source.id)) }),
+    file: source.parentKey ? [ // aba do Excel (spec 056): adicionar só esta aba; o arquivo fica no cartão de cima
+      button({ icon: 'plus', label: 'Adicionar ao fluxo', disabled: source.gone, onClick: add(() => dropSource(source.id, source.sheet)) }),
+      button({ icon: 'file', label: `Abrir ${source.raw.name}`, variant: 'ghost', onClick: () => openInData(source.parentKey) }),
+    ] : [
+      button({ icon: 'plus', label: 'Adicionar ao fluxo', disabled: source.raw.missing, onClick: add(() => dropSource(source.id, source.sheet || null) || addInputNode(source.id)) }),
+      (source.raw.sheets?.length || 0) > 1 ? button({ icon: 'table', label: 'Escolher abas…', onClick: () => openSheetChooser(source.id) }) : null,
       source.raw.linked_path ? null : button({ icon: 'upload', label: 'Enviar nova versão', onClick: () => replace.click() }),
       button({ icon: 'trash', label: source.raw.linked_path ? 'Remover vínculo' : 'Excluir', variant: 'ghost', onClick: () => ctx.remove(source, () => removeDataset(source.raw)) }),
       replace,
@@ -178,17 +206,20 @@ export function sourceDetail(source, ctx) {
     usage: () => usageMap(source, uses, ctx.openFlow),
     how: () => howItWorks(source.kind),
   }[tab]();
+  // Aba do Excel (spec 056): o nome, a pasta e a descrição são do arquivo; a aba só mostra o que é dela.
+  const sheet = Boolean(source.parentKey);
   return h('div', { class: ['dv-detail', tab === 'extract' && 'pe-active'] },
     h('header', { class: 'dv-head' },
-      h('span', { class: 'dv-head-icon', style: { '--kind': kind.color } }, icon(kind.icon, 22)),
-      h('div', { class: 'dv-head-text' }, titleEditor(source, { editing: ctx.rename }),
-        h('p', {}, `${kind.one[0].toUpperCase()}${kind.one.slice(1)} · `, originalLine(source), source.info.label ? ' · ' : null, source.meta),
+      h('span', { class: 'dv-head-icon', style: { '--kind': kind.color } }, icon(sheet ? 'table' : kind.icon, 22)),
+      h('div', { class: 'dv-head-text' }, sheet ? h('div', { class: 'org-title' }, h('h2', {}, source.sheet)) : titleEditor(source, { editing: ctx.rename }),
+        sheet ? h('p', {}, 'Aba do Excel · ', h('button', { type: 'button', class: 'link-btn', onclick: () => openInData(source.parentKey) }, source.raw.name), ' · ', source.meta)
+          : h('p', {}, `${kind.one[0].toUpperCase()}${kind.one.slice(1)} · `, originalLine(source), source.info.label ? ' · ' : null, source.meta),
         h('div', { class: 'dv-head-chips' },
           h('span', { class: ['dv-chip', `tone-${source.state.tone}`] }, icon(TONES[source.state.tone], 12), source.state.label),
           h('button', { type: 'button', class: ['dv-chip', 'dv-chip-use', !uses.length && 'none'], onclick: () => ctx.setTab('usage') }, usageText(source)),
-          orgChips(source))),
-      h('div', { class: 'dv-head-actions' }, actionsFor(source, ctx), shareButton(source, ctx.refresh))),
-    aboutBlock(source),
+          sheet ? null : orgChips(source))),
+      h('div', { class: 'dv-head-actions' }, actionsFor(source, ctx), sheet ? null : shareButton(source, ctx.refresh))),
+    sheet ? null : aboutBlock(source),
     h('nav', { class: 'dv-tabs', role: 'tablist', 'aria-label': 'Seções da fonte' }, tabs.map(([k, label]) => h('button', {
       type: 'button', role: 'tab', class: 'dv-tab', 'aria-selected': String(k === tab), dataset: { tab: k },
       onclick: () => ctx.setTab(k),

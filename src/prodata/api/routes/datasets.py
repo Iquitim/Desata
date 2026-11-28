@@ -31,7 +31,11 @@ def _with_sheets(services: Services, info: DatasetInfo) -> DatasetInfo:
     names = [s.name for s in summary]
     chosen, decided = services.datasets.sheet_choices.get(info.name)
     kept = [s for s in (chosen or []) if s in names] or default_choice(summary)
-    return info.model_copy(update={"sheets": names, "chosen": kept, "decided": decided})
+    return info.model_copy(update={
+        "sheets": names, "chosen": kept, "decided": decided,
+        "sheet_sizes": {s.name: (s.rows, s.columns) for s in summary},
+        "missing_sheets": [s for s in (chosen or []) if s not in names],
+    })  # fmt: skip
 
 
 def _used_sheets(services: Services, name: str, names: list[str]) -> dict[str, list[str]]:

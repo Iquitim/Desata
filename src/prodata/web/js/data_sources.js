@@ -60,6 +60,7 @@ function hostOf(url) {
 /** Usos de uma fonte: por fluxo, com as caixas que a leem e o que vem depois. */
 export function usesOf(source) {
   if (source.kind === 'pdf') return pdfUses(source.id);
+  if (source.sheet) return sheetUses(source);
   if (source.kind !== 'conn') return usage.map[source.usageKey] || [];
   // Conexão: é usada pelas consultas dela, e cada consulta pelos seus fluxos.
   const byFlow = new Map();
@@ -75,6 +76,15 @@ export function usesOf(source) {
     }
   }
   return [...byFlow.values()];
+}
+
+/** Aba do Excel (spec 056): só as caixas que leem aquela aba (caixa sem aba lê a primeira do arquivo). */
+function sheetUses(source) {
+  const first = source.raw.sheets?.[0];
+  const reads = (r) => (r.sheets?.length ? r.sheets.includes(source.sheet) : source.sheet === first);
+  return (usage.map[source.usageKey] || [])
+    .map((entry) => ({ ...entry, readers: entry.readers.filter(reads) }))
+    .filter((entry) => entry.readers.length);
 }
 
 /** Leitor de PDF: os fluxos que leem qualquer saída dele (`pdf:<id>/campos`, `pdf:<id>/itens_…`). */
@@ -99,13 +109,17 @@ function pdfUses(id) {
 export function allSources() {
   const out = [];
   for (const d of store.datasets) {
+    const many = (d.sheets?.length || 0) > 1;
+    const only = many && d.chosen?.length === 1 ? d.chosen[0] : null; // uma aba escolhida: o arquivo é aquela aba
+    const tabs = many && !only ? ` · ${d.chosen.length} de ${d.sheets.length} abas` : '';
     out.push({
-      kind: 'file', key: `file:${d.name}`, id: d.name, usageKey: d.name, name: d.name, raw: d,
+      kind: 'file', key: `file:${d.name}`, id: d.name, usageKey: d.name, name: only ? `${d.name} › ${only}` : d.name, raw: d,
       meta: d.missing ? `não encontrado: ${d.linked_path}`
-        : d.linked_path ? `vinculado · ${FORMAT_LABELS[d.format] || d.format}`
-          : `${FORMAT_LABELS[d.format] || d.format} · ${fmt.bytes(d.size_bytes)}`,
-      state: d.missing ? { label: 'não encontrado', tone: 'err' } : d.linked_path ? { label: 'vinculado', tone: 'info' } : ok,
-      draggable: !d.missing, dragValue: d.name,
+        : d.linked_path ? `vinculado · ${FORMAT_LABELS[d.format] || d.format}${tabs}`
+          : `${FORMAT_LABELS[d.format] || d.format} · ${fmt.bytes(d.size_bytes)}${tabs}`,
+      state: d.missing ? { label: 'não encontrado', tone: 'err' } : d.missing_sheets?.length ? { label: 'aba sumiu', tone: 'warn' }
+        : d.linked_path ? { label: 'vinculado', tone: 'info' } : ok,
+      draggable: !d.missing, dragValue: d.name, sheet: only, multiSheet: many && !only,
     });
   }
   for (const f of store.folderSources) {
@@ -177,6 +191,38 @@ export function allSources() {
     s.title = s.info.label || s.name;
   }
   return out;
+}
+
+/**
+ * Abas de um Excel com várias abas escolhidas (spec 056, RF-5611): itens filhos do arquivo, na ordem do arquivo.
+ * As escolhidas que sumiram do arquivo aparecem riscadas, com os fluxos que as usam (RF-5642).
+ */
+export function sheetChildren(source) {
+  const d = source.raw;
+  if (source.kind !== 'file' || !source.multiSheet || d.missing) return [];
+  const sizes = d.sheet_sizes || {};
+  const ordered = [...d.sheets.filter((s) => d.chosen.includes(s)), ...(d.missing_sheets || [])];
+  return ordered.map((sheet) => {
+    const gone = !d.sheets.includes(sheet);
+    const [rows, cols] = sizes[sheet] || [0, 0];
+    return {
+      ...source, key: `${source.key}#${sheet}`, parentKey: source.key, sheet, multiSheet: false, gone,
+      name: `${d.name} › ${sheet}`, title: sheet,
+      meta: gone ? 'não está mais no arquivo' : `${fmt.int(rows)} linha${rows === 1 ? '' : 's'} · ${fmt.int(cols)} coluna${cols === 1 ? '' : 's'}`,
+      state: gone ? { label: 'aba sumiu', tone: 'err' } : !rows ? { label: 'vazia', tone: 'warn' } : ok,
+      draggable: !gone,
+    };
+  });
+}
+
+/** Qualquer fonte pela chave, inclusive uma aba (`file:vendas.xlsx#Fev`). */
+export function findSource(key) {
+  if (!key) return null;
+  const all = allSources();
+  const direct = all.find((s) => s.key === key);
+  if (direct) return direct;
+  const parent = all.find((s) => key.startsWith(`${s.key}#`));
+  return parent ? sheetChildren(parent).find((c) => c.key === key) || null : null;
 }
 
 /** Algo impede a fonte de funcionar: arquivo sumido, sem conexão, sem senha, sem token, carga parada. */

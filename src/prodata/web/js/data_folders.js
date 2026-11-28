@@ -1,7 +1,7 @@
 // Lista organizada da vista Dados (spec 034, RF-3401..3407 e RF-3430..3432): pastas por assunto, fixadas,
 // filtros com contagem e ordem. Arrastar um cartão até a pasta move a fonte; Ctrl+clique marca várias.
 
-import { allSources, hasProblem, isUnused, KINDS, matches, usageText, usesOf } from './data_sources.js';
+import { allSources, hasProblem, isUnused, KINDS, matches, sheetChildren, usageText, usesOf } from './data_sources.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { changeSources, colorOf, deleteFolder, folderDialog, folderOf, folders, moveFolder, moveItems } from './organization.js';
@@ -114,6 +114,22 @@ export function organizedList(ctx) {
       folder ? h('span', { class: 'org-folder-pill', style: { '--folder': colorOf(folder) } }, folder.name) : null));
   }
 
+  /** Aba do Excel embaixo do arquivo (spec 056, RF-5611): menor, recuada, abre o detalhe da aba. */
+  function sheetCard(sheet) {
+    const n = usesOf(sheet).length;
+    return h('button', {
+      type: 'button', dataset: { key: sheet.key },
+      class: ['dv-card-item', 'dv-sheet-item', ctx.selectedKey === sheet.key && 'active', sheet.gone && 'gone'],
+      title: sheet.gone ? `A aba ${sheet.sheet} não está mais no arquivo` : `Aba ${sheet.sheet} de ${sheet.raw.name}`,
+      onclick: () => ctx.onOpen(sheet.key),
+    },
+    h('span', { class: 'dv-sheet-branch', 'aria-hidden': 'true' }),
+    h('span', { class: 'dv-card-icon', style: { '--kind': 'var(--cat-inout)' } }, icon('table', 14)),
+    h('span', { class: 'dv-card-name' }, h('strong', { class: 'ellipsis' }, sheet.sheet)),
+    h('span', { class: ['dv-state', `tone-${sheet.state.tone}`] }, sheet.state.label),
+    h('span', { class: 'dv-card-meta ellipsis' }, sheet.meta, ' · ', h('span', { class: ['dv-card-use', !n && 'none'] }, usageText(sheet))));
+  }
+
   function cardMenu(source, x, y) {
     const keys = keysFor(source);
     const pinned = keys.every((k) => allSources().find((s) => s.key === k)?.info.pinned);
@@ -182,7 +198,7 @@ export function organizedList(ctx) {
       h('span', { class: 'org-count' }, String(items.length))),
       folder ? button({ icon: 'more', title: `Opções da pasta ${folder.name}`, size: 'sm', variant: 'ghost',
         onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); folderMenu(folder, r.left, r.bottom + 4, index); } }) : null);
-    const body = closed ? null : items.length ? items.map(card) : empty;
+    const body = closed ? null : items.length ? items.flatMap((s) => [card(s), ...sheetChildren(s).map(sheetCard)]) : empty;
     const section = h('section', { class: ['org-group', closed && 'closed'], dataset: { group: id } }, head, body);
     return drop ? dropTarget(section, drop) : section;
   }

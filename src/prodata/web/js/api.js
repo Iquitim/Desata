@@ -91,6 +91,8 @@ export const api = {
   previewDataset: (name, options = {}, rows = 100) =>
     request('POST', `/api/datasets/${enc(name)}/preview?rows=${rows}`, options),
   deleteDataset: (name) => request('DELETE', `/api/datasets/${enc(name)}`),
+  datasetSheets: (name) => request('GET', `/api/datasets/${enc(name)}/sheets`), // abas do Excel (spec 056)
+  chooseSheets: (name, chosen) => request('PUT', `/api/datasets/${enc(name)}/sheets`, { chosen }),
   linkDataset: (path, name = null) => request('POST', '/api/datasets/link', { path, name }),
 
   /** Upload com progresso (fetch não expõe progresso de envio). */

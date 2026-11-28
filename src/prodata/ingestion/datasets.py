@@ -34,6 +34,8 @@ class DatasetInfo(BaseModel):
     sheets: list[str] | None = None
     chosen: list[str] | None = None
     decided: bool = False
+    sheet_sizes: dict[str, tuple[int, int]] | None = None  # aba → (linhas, colunas)
+    missing_sheets: list[str] | None = None  # escolhidas antes que não estão mais no arquivo (RF-5642)
 
 
 def resolve_inside(base: Path, name: str) -> Path:

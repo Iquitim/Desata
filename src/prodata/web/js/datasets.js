@@ -12,6 +12,7 @@ import { emit, mutate, on, sourceLabel, store } from './store.js';
 import { chooseDataFile } from './desktop.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 import { brand } from './brand.js';
+import { askSheetsAfterUpload } from './excel_sheets.js';
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
@@ -40,6 +41,7 @@ export function formatOf(name, options = {}) {
 // ------------------------------------------------------------------ upload
 
 export async function uploadFiles(files, { onUploaded, overwrite = false } = {}) {
+  const sent = [];
   for (const file of files) {
     const progress = h('progress', { max: 1, value: 0 });
     const dismiss = toast(`Enviando ${file.name}`, { timeout: 0, detail: fmt.bytes(file.size) });
@@ -60,14 +62,19 @@ export async function uploadFiles(files, { onUploaded, overwrite = false } = {})
       }
       await refreshDatasets();
       toast(`${info.name} enviado`, { kind: 'success', detail: `${FORMAT_LABELS[info.format]} · ${fmt.bytes(info.size_bytes)}` });
-      if (onUploaded) onUploaded(info);
-      // Planilha: abre a prévia para escolher a aba e onde a tabela começa (spec 011).
-      else if (info.format === 'excel' && files.length === 1) openPreview(info.name);
+      sent.push(info);
     } catch (err) {
       toastError(err, `Falha ao enviar ${file.name}`);
     } finally {
       dismiss();
     }
+  }
+  // Excel com várias abas: pergunta quais usar, um arquivo de cada vez (spec 056, RF-5602, RF-5604).
+  const asked = await askSheetsAfterUpload(sent.map((i) => i.name));
+  for (const info of sent) {
+    if (onUploaded) onUploaded(store.datasets.find((d) => d.name === info.name) || info);
+    // Planilha de uma aba: abre a prévia para ver onde a tabela começa (spec 011).
+    else if (info.format === 'excel' && sent.length === 1 && !asked) openPreview(info.name);
   }
 }
 
@@ -91,6 +98,7 @@ export async function linkFile() {
     }
     await refreshDatasets();
     toast(`${info.name} vinculado`, { kind: 'success', detail: `O ${brand.nome} lê sempre a versão atual do arquivo, sem cópia.` });
+    await askSheetsAfterUpload([info.name]); // Excel com várias abas (spec 056)
   } catch (err) {
     toastError(err, 'Não foi possível vincular o arquivo');
   }

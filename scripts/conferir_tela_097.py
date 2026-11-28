@@ -538,7 +538,175 @@ def caixa_distante(pg: Page) -> None:
     )
 
 
+# ---------------------------------------------------------------- spec 056: abas do Excel
+
+UPLOAD_FILE = """async ([name, b64]) => { const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const D = await import('/static/js/datasets.js');
+  window.__up = D.uploadFiles([new File([bin], name, { type: 'application/octet-stream' })], { overwrite: true }); }"""
+
+
+def _xlsx(path: Path, sheets: dict[str, list[list[Any]]], hidden: tuple[str, ...] = ()) -> str:
+    import base64
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for row in rows:
+            ws.append(row)
+        if name in hidden:
+            ws.sheet_state = "hidden"
+    wb.save(path)
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+VENDAS = {
+    "Jan": [["loja", "valor"], ["A", 10], ["B", 20]],
+    "Fev": [["loja", "valor", "desconto"], ["A", 11], ["C", 7, 1]],
+    "Mar": [["loja", "valor"], ["B", 5]],
+    "Vazia": [],
+    "Notas": [["x"], ["y"]],
+}
+
+
+def _shots(pg: Page, name: str, clip: Any = None) -> None:
+    for theme in ("light", "dark"):
+        pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+        pg.wait_for_timeout(250)
+        shot = Path(tempfile.gettempdir()) / f"conferir-{name}-{theme}.png"
+        pg.screenshot(path=str(shot), clip=clip) if clip else pg.screenshot(path=str(shot))
+        print(f"      print: {shot}")
+    pg.evaluate("() => document.documentElement.removeAttribute('data-theme')")
+
+
+def abas_excel(pg: Page) -> None:
+    """RF-5601..5642 e CA-01..06: escolher as abas ao subir, abas na vista Dados e no painel, arrastar, empilhar, trocar."""
+    folder = Path(tempfile.mkdtemp(prefix="abas-"))
+    # CA-02: CSV não pergunta nada.
+    pg.evaluate("""async () => { const D = await import('/static/js/datasets.js');
+      await D.uploadFiles([new File(['a,b\\n1,2\\n'], 'simples.csv', { type: 'text/csv' })], { overwrite: true }); }""")
+    pg.wait_for_timeout(500)
+    check("CSV entra sem pergunta", pg.locator("dialog[open]").count() == 0)
+    # CA-01: Excel de 5 abas (uma vazia, uma oculta) pergunta, com 3 marcadas.
+    pg.evaluate(UPLOAD_FILE, ["vendas.xlsx", _xlsx(folder / "vendas.xlsx", VENDAS, hidden=("Notas",))])
+    dlg = pg.locator("dialog[open]", has_text="Quais você quer usar?")
+    dlg.wait_for(timeout=15000)
+    marked = dlg.locator(".xs-row input:checked").count()
+    tags = dlg.inner_text()
+    check(
+        "Excel com várias abas pergunta, com as abas com dados marcadas",
+        marked == 3 and "vazia" in tags and "oculta no Excel" in tags,
+        {"marcadas": marked},
+    )
+    dlg.locator(".xs-row", has_text="Fev").hover()
+    check("passar o mouse mostra a prévia da aba", "desconto" in dlg.locator(".xs-preview").inner_text())
+    _shots(pg, "abas-escolher")
+    dlg.locator(".xs-row", has_text="Mar").locator("input").uncheck()
+    dlg.locator("button", has_text="Usar as marcadas").click()
+    pg.wait_for_function(
+        "() => window.__S.store.datasets.find((d) => d.name === 'vendas.xlsx')?.decided", timeout=10000
+    )
+    chosen = pg.evaluate("() => window.__S.store.datasets.find((d) => d.name === 'vendas.xlsx').chosen")
+    check("a escolha fica guardada", chosen == ["Jan", "Fev"], chosen)
+    # Vista Dados: as abas embaixo do arquivo (RF-5611).
+    pg.locator("#viewSwitch .segment[data-view=data]").click()
+    pg.locator(".dv-sheet-item").first.wait_for(timeout=10000)
+    items = pg.locator(".dv-sheet-item").all_inner_texts()
+    check(
+        "na vista Dados, as abas escolhidas aparecem embaixo do arquivo",
+        len(items) == 2 and "Jan" in items[0] and "Fev" in items[1],
+        items,
+    )
+    pg.locator(".dv-sheet-item", has_text="Fev").click()
+    pg.locator(".dv-head h2", has_text="Fev").wait_for(timeout=10000)
+    pg.wait_for_timeout(800)
+    check("o detalhe da aba mostra a prévia da aba", "desconto" in pg.locator(".dv-body").inner_text())
+    _shots(pg, "abas-dados")
+    first_line = pg.locator(".dv-body").inner_text().splitlines()[0]
+    check("o detalhe da aba não mostra texto solto", first_line.strip() != "null", first_line)
+    pg.locator(".dv-head .link-btn", has_text="vendas.xlsx").click()
+    pg.locator(".dv-sheet-row").first.wait_for(timeout=10000)
+    head = pg.locator(".dv-head h2").inner_text()
+    rows = pg.locator(".dv-sheet-row").count()
+    check("o nome do arquivo no detalhe da aba abre o arquivo, com o resumo das abas",
+          head.startswith("vendas.xlsx") and rows == 2, {"título": head, "abas": rows})  # fmt: skip
+    # Painel Fontes do Designer, + da aba (RF-5613, RF-5621, CA-03).
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    base.new_flow(pg)
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    row = pg.locator(".dataset-item.dataset-sheet", has_text="Fev")
+    row.wait_for(timeout=10000)
+    check("o painel Fontes mostra as abas recuadas", pg.locator(".dataset-item.dataset-sheet").count() == 2)
+    row.hover()
+    row.locator("button[title*='Adicionar a aba']").click()
+    pg.wait_for_timeout(400)
+    made = pg.evaluate(
+        "() => { const n = window.__S.store.workflow.nodes.at(-1); return { sheet: n.config.sheet, label: n.label }; }"
+    )
+    check("o + da aba cria o Input Data lendo a aba", made == {"sheet": "Fev", "label": "Fev"}, made)
+    # Arrastar o arquivo: Como trazer as abas (RF-5622) — empilhar.
+    pg.evaluate(
+        "() => import('/static/js/excel_sheets.js').then((X) => X.dropSource('vendas.xlsx', null, 400, 300))"
+    )
+    bring = pg.locator("dialog[open]", has_text="Como trazer as abas")
+    bring.wait_for(timeout=10000)
+    bring.locator(".xb-shape", has_text="Empilhar").click()
+    pg.wait_for_timeout(200)
+    check("empilhar mostra as colunas e avisa a que falta em alguma aba",
+          "desconto" in bring.locator(".xb-result").inner_text() and bring.locator(".xb-chip.warn").count() == 1)  # fmt: skip
+    _shots(pg, "abas-trazer")
+    bring.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    stacked = pg.evaluate("() => window.__S.store.workflow.nodes.at(-1).config.sheets")
+    check("Empilhar cria uma caixa com as abas", stacked == ["Jan", "Fev"], stacked)
+    # Uma caixa por aba, numa etapa com o nome do arquivo (CA-04).
+    pg.evaluate(
+        "() => import('/static/js/excel_sheets.js').then((X) => X.dropSource('vendas.xlsx', null, 900, 300))"
+    )
+    bring = pg.locator("dialog[open]", has_text="Como trazer as abas")
+    bring.wait_for(timeout=10000)
+    bring.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(500)
+    stage = pg.evaluate("() => (window.__S.store.workflow.containers || []).map((c) => c.title)")
+    check("Uma caixa por aba cria as caixas numa etapa com o nome do arquivo", "vendas.xlsx" in stage, stage)
+    # Executar: empilhado com o total de linhas (CA-04) e a caixa diz a aba.
+    base.run(pg)
+    result = pg.evaluate("""() => { const wf = window.__S.store.workflow; const st = wf.nodes.find((n) => (n.config.sheets || []).length);
+      const r = window.__S.store.execution.node_results[st.id]; return { rows: r?.anchors?.out?.row_count, status: r?.status }; }""")
+    check("empilhado tem a soma das linhas das abas", result.get("rows") == 4, result)
+    caption = pg.locator(".node", has_text="Fev").first.inner_text()
+    check("a caixa mostra a aba no subtítulo", "aba Fev" in caption, caption)
+    # Trocar a aba pelo botão direito (RF-5624).
+    node = pg.evaluate("() => window.__S.store.workflow.nodes.find((n) => n.config.sheet === 'Fev').id")
+    pg.locator(f'.node[data-id="{node}"]').click(button="right")
+    pg.locator(".menu .menu-item", has_text="Trocar a aba").hover()
+    pg.locator(".menu.submenu .menu-item", has_text="Jan").click()
+    pg.wait_for_timeout(300)
+    swapped = pg.evaluate(
+        "id => { const n = window.__S.store.workflow.nodes.find((x) => x.id === id); return [n.config.sheet, n.label]; }",
+        node,
+    )
+    check("Trocar a aba muda a aba e o nome automático", swapped == ["Jan", "Jan"], swapped)
+    # Aba que sumiu do arquivo (CA-06).
+    pg.evaluate("id => import('/static/js/excel_sheets.js').then((X) => X.setNodeSheet(id, 'Fev'))", node)
+    pg.evaluate(
+        UPLOAD_FILE,
+        ["vendas.xlsx", _xlsx(folder / "vendas2.xlsx", {"Jan": VENDAS["Jan"], "Abr": VENDAS["Mar"]})],
+    )
+    pg.wait_for_timeout(1500)
+    base.run(pg)
+    err = pg.evaluate("id => window.__S.store.execution.node_results[id]?.error || ''", node)
+    check(
+        "aba que sumiu: a caixa diz o nome e as abas do arquivo",
+        "A aba Fev não existe mais em vendas.xlsx" in err and "Jan, Abr" in err,
+        err,
+    )
+
+
 CHECKS_097 = {
+    "abas_excel": abas_excel,
     "caixa_distante": caixa_distante,
     "minimapa": minimapa,
     "mapa_sql_fios": mapa_sql_fios,

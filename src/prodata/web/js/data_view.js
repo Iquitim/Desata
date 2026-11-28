@@ -16,7 +16,7 @@ import { refreshSaved } from './public_news.js';
 import { PUBLIC_PREFIX, publicSavedDetail, publicSection, savePublic } from './public_saved.js';
 import { sourceDetail } from './data_detail.js';
 import { markOpened, organizedList } from './data_folders.js';
-import { allSources, KINDS, refreshUsage, usesOf } from './data_sources.js';
+import { findSource, KINDS, refreshUsage, usesOf } from './data_sources.js';
 import { accept, linkFile, refreshDatasets, uploadFiles } from './datasets.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -32,7 +32,7 @@ let handlers = { openFlow: async () => {}, showDesigner: () => {} };
 const fileInput = h('input', { type: 'file', multiple: true, hidden: true,
   onchange: (e) => { uploadFiles([...e.target.files]).then(afterChange); e.target.value = ''; } });
 
-const sourceByKey = (key) => allSources().find((s) => s.key === key) || null;
+const sourceByKey = (key) => findSource(key); // inclusive uma aba do Excel (spec 056)
 
 async function afterChange() {
   await Promise.all([refreshDatasets(), refreshQueries(), refreshApis(), refreshJira(), refreshConnections(), refreshConstants(), refreshFolderSources(), refreshPdfSources(), refreshUsage(), refreshTeamDefinitions()]).catch(() => {});
@@ -270,6 +270,7 @@ export function initDataView(el, opts) {
   initPortable(); // o que falta neste computador, para o fluxo aberto (spec 040)
   for (const event of ['datasets', 'queries', 'apis', 'connections', 'constants', 'organization', 'folders']) on(event, () => refreshKeepingEditor());
   on('public-saved', () => renderDataView()); // pasta Dados públicos (spec 049)
+  on('data:open', (key) => { openInData(key); renderDataView(); }); // o detalhe de uma aba abre o arquivo, e vice-versa (spec 056)
   on('pdfs', () => refreshKeepingEditor());
   on('numbers', () => refreshKeepingEditor());
   on('sources', () => refreshKeepingEditor()); // o que falta neste computador (spec 040)
