@@ -57,7 +57,12 @@ check = Checks()
 # ---------------------------------------------------------------- ajudantes
 
 
-def ready(pg: Page, url: str = URL) -> None:
+def ready(pg: Page, url: str = URL, keep_recovery: bool = False) -> None:
+    if not keep_recovery:
+        # Cópias de recuperação (spec 055) das conferências anteriores abririam a tela de recuperar por cima de tudo.
+        request = urllib.request.Request(f"{url}api/recovery", method="DELETE")  # noqa: S310 (servidor local)
+        with contextlib.suppress(OSError):
+            urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (servidor local da conferência)
     pg.goto(url)
     pg.wait_for_function("() => document.querySelectorAll('.node').length > 15", timeout=90000)
     pg.evaluate("""async () => { window.__S = await import('/static/js/store.js'); window.__A = await import('/static/js/actions.js');

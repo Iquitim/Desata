@@ -53,6 +53,8 @@ import { initCnpj } from './cnpj_ui.js';
 import { initTeamComments } from './team_comments.js';
 import { ensureSecrets } from './team_definitions.js';
 import { initTeamEditing, openSpaceFlow } from './team_editing.js';
+import { dropSessionCopies, initRecovery } from './recovery.js';
+import { initRecoveryDialog, openRecoveryDialog } from './recovery_dialog.js';
 
 const LAST_WORKFLOW = 'prodata.lastWorkflow'; // versões anteriores (antes das abas)
 
@@ -244,6 +246,7 @@ window.prodataConfirmClose = async () => {
   if (!dirty.length) { window.pywebview?.api?.close_app(); return; }
   const answer = await askSave(tabInfo(dirty[0]).name, { many: dirty.length });
   if (answer === 'cancel') return;
+  if (answer === 'discard') await dropSessionCopies(); // fechar sem salvar é de propósito (spec 055)
   if (answer === 'save') {
     for (const i of dirty) {
       switchTab(i);
@@ -748,6 +751,9 @@ async function boot() {
   await restoreTabs();
   buildTabs();
   emit('tabs');
+  initRecoveryDialog(open);
+  await openRecoveryDialog({ startup: true }); // spec 055: o que ficou sem salvar na sessão anterior
+  initRecovery();
   announceRenamedTabs(returning);
   if (store.workflow.nodes.length) await run(null, { auto: true });
   if (!store.inspect.nodeId && store.workflow.nodes.length) inspect(store.workflow.nodes[0].id);

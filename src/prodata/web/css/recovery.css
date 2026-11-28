@@ -1,0 +1,54 @@
+/* Spec 055: miniatura do fluxo (minimapa e recuperação) e a tela "Recuperar o que você estava fazendo". */
+
+/* ------------------------------------------------------------------ miniatura do fluxo */
+.ov-area { fill: color-mix(in srgb, var(--mc) 10%, transparent); stroke: color-mix(in srgb, var(--mc) 45%, transparent); stroke-width: 1; }
+.ov-area.card { fill: color-mix(in srgb, var(--mc) 22%, var(--surface)); stroke: var(--mc); }
+.ov-wires { fill: none; stroke: var(--border-strong); stroke-width: 1; opacity: .8; }
+.ov-node { fill: color-mix(in srgb, var(--cat) 78%, var(--surface)); stroke: var(--cat); stroke-width: .75; }
+.ov-node.off { opacity: .4; }
+.ov-node.sel { fill: var(--accent); stroke: var(--accent); }
+
+/* ------------------------------------------------------------------ tela de recuperar */
+.rec-body { display: flex; flex-direction: column; gap: 12px; }
+.rec-scheme {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius-lg);
+  background: var(--surface-2); border: 1px dashed var(--border); color: var(--text-3); font-size: var(--fs-xs);
+}
+.rec-scheme > span { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-weight: 500; }
+.rec-scheme > span svg { color: var(--accent); }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; max-height: min(52vh, 520px); overflow: auto; padding: 2px; }
+.rec-card {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 8px 12px; padding: 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.rec-thumb {
+  grid-row: 1 / 3; display: flex; align-items: center; justify-content: center; border-radius: var(--radius); overflow: hidden;
+  background: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 10px 10px;
+  border: 1px solid var(--border);
+}
+.rec-thumb svg { width: 100%; height: auto; display: block; }
+.rec-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rec-name { margin: 0; font-size: var(--fs-md, var(--fs-sm)); font-weight: 600; color: var(--text); }
+.rec-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); color: var(--text-3); }
+.rec-origin { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-status { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); }
+.rec-wait { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); }
+.rec-wait svg { animation: rec-spin 1.2s linear infinite; }
+.rec-changes { color: var(--text-2); }
+.rec-note { display: flex; align-items: flex-start; gap: 5px; margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.rec-note svg { flex: none; margin-top: 2px; }
+.rec-note.warn { color: var(--warn); }
+.rec-actions { display: flex; justify-content: flex-end; gap: 6px; align-self: end; }
+.rec-empty { padding: 28px 12px; }
+.dialog-footer .rec-toggle { margin-right: auto; }
+.recovery-warn { display: flex; flex-direction: column; gap: 8px; }
+.recovery-warn p { margin: 0; }
+.recovery-warn .muted { color: var(--text-3); }
+
+@keyframes rec-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rec-wait svg { animation: none; } }
+@media (max-width: 640px) {
+  .rec-grid { grid-template-columns: 1fr; }
+  .rec-card { grid-template-columns: 1fr; }
+  .rec-thumb { grid-row: auto; }
+}

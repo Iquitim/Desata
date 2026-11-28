@@ -2,7 +2,10 @@
 // explicação de cada etapa mora na trilha. Só leitura: nada aqui altera o fluxo.
 
 import { api } from './api.js';
-import { NODE_W, nodeHeight } from './canvas.js';
+import { CARD_H, CARD_W, edgeEnds, hiddenNodes } from './canvas_collapse.js';
+import { curve, edgeArrow, nodeHeight, nodeWidth } from './canvas_geometry.js';
+import { arrowInto, roundedPath } from './canvas_route.js';
+import { wireRoutes } from './canvas_wires.js';
 import { saveDownload } from './desktop.js';
 import { button, debounce, fmt, h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
@@ -564,49 +567,66 @@ function downloadMenu(e) {
 
 // ---------------------------------------------------------------- fluxo completo
 
+/** Texto que vai dentro de um atributo do desenho: o id vem do arquivo do fluxo, que pode ser de outra pessoa. */
+const attr = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function drawMap() {
+  // O SQL ainda está chegando (fluxo trocado ou alterado): o mapa se desenha quando ele chegar.
+  if (!ui.data) {
+    els.mapStage.style.cssText = '';
+    els.mapStage.replaceChildren(h('div', { class: 'empty' }, icon('refresh', 18), 'Montando o fluxo…'));
+    return;
+  }
   const wf = store.workflow;
   const blocks = blockById();
   const used = usage();
   const lit = new Set(Object.keys(used).map((s) => blocks[s]?.node_id));
-  const boxes = wf.nodes.map((n) => ({ n, w: NODE_W, h: nodeHeight(n) }));
+  // Os fios e as etapas recolhidas são os mesmos do canvas (spec 055, RF-5521..5524): portas, estilo e cartões.
+  const hidden = hiddenNodes();
+  const boxes = wf.nodes.filter((n) => !hidden.has(n.id)).map((n) => ({ n, w: nodeWidth(n), h: nodeHeight(n) }));
   const containers = wf.containers || [];
-  const xs = [...boxes.map((b) => b.n.x), ...containers.map((c) => c.x)];
-  const ys = [...boxes.map((b) => b.n.y), ...containers.map((c) => c.y)];
-  const minX = Math.min(...xs) - 20;
-  const minY = Math.min(...ys) - 20;
-  const width = Math.max(...boxes.map((b) => b.n.x + b.w), ...containers.map((c) => c.x + c.width)) - minX + 20;
-  const height = Math.max(...boxes.map((b) => b.n.y + b.h), ...containers.map((c) => c.y + c.height)) - minY + 20;
+  const sizeOf = (c) => (c.collapsed ? { w: CARD_W, h: CARD_H } : { w: c.width, h: c.height });
+  const rects = [
+    ...boxes.map((b) => [b.n.x, b.n.y, b.n.x + b.w, b.n.y + b.h]),
+    ...containers.map((c) => [c.x, c.y, c.x + sizeOf(c).w, c.y + sizeOf(c).h]),
+  ];
+  if (!rects.length) { els.mapStage.replaceChildren(); return; }
+  const minX = Math.min(...rects.map((r) => r[0])) - 20;
+  const minY = Math.min(...rects.map((r) => r[1])) - 20;
+  const width = Math.max(...rects.map((r) => r[2])) - minX + 20;
+  const height = Math.max(...rects.map((r) => r[3])) - minY + 20;
   const body = els.mapBody.getBoundingClientRect();
   // A mesma escala nos dois eixos: o desenho inteiro cabe, centralizado, sem distorcer (RF-2016).
   const scale = Math.min(1, (body.width - 32) / width, (body.height - 32) / height);
   els.mapStage.style.cssText = `width:${width}px;height:${height}px;transform:scale(${scale});left:${Math.max(0, (body.width - width * scale) / 2)}px;top:${Math.max(0, (body.height - height * scale) / 2)}px`;
   const place = (x, y) => ({ left: `${x - minX}px`, top: `${y - minY}px` });
-  const boxOf = new Map(boxes.map((b) => [b.n.id, b]));
-  const paths = wf.edges.map((e) => {
-    const a = boxOf.get(e.source);
-    const b = boxOf.get(e.target);
-    if (!a || !b) return '';
-    const x1 = a.n.x + a.w - minX;
-    const y1 = a.n.y + a.h / 2 - minY;
-    const x2 = b.n.x - minX;
-    const y2 = b.n.y + b.h / 2 - minY;
-    const k = Math.max(30, Math.abs(x2 - x1) / 2);
+  const byId = new Map(wf.nodes.map((n) => [n.id, n]));
+  const routes = wireRoutes(); // vazio no modo curvo
+  const paths = [];
+  for (const e of wf.edges) {
+    const ends = edgeEnds(e, byId, hidden);
+    if (!ends) continue;
+    const { a, b } = ends;
+    const route = routes.get(e.id);
     const onPath = used[`${e.source}|${e.sourceHandle}`] && lit.has(e.target);
     const stops = blocks[`${e.target}|${(toolOf(node(e.target))?.outputs[0] || {}).id}`]?.status === 'no_sql';
-    return `<path class="${onPath && stops ? 'nosql' : onPath ? 'lit' : ''}" d="M${x1} ${y1}C${x1 + k} ${y1},${x2 - k} ${y2},${x2} ${y2}"/>`;
-  });
+    const cls = onPath && stops ? 'nosql' : onPath ? 'lit' : '';
+    paths.push(`<path class="${cls}" data-edge="${attr(e.id)}" d="${route ? roundedPath(route) : curve(a, b)}"/>`);
+    paths.push(`<path class="sql-map-arrow ${cls}" d="${route ? arrowInto(b) : edgeArrow(a, b)}"/>`);
+  }
   const svg = new DOMParser().parseFromString(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" aria-hidden="true">${paths.join('')}</svg>`, 'image/svg+xml').documentElement;
-  const nodes = boxes.map(({ n, h: hgt }) => {
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" aria-hidden="true"><g transform="translate(${-minX} ${-minY})">${paths.join('')}</g></svg>`,
+    'image/svg+xml').documentElement;
+  const nodes = boxes.map(({ n, w, h: hgt }) => {
     const spec = toolOf(n);
     const block = ui.data.blocks.find((b) => b.node_id === n.id);
     const noSql = block?.status === 'no_sql';
     return h('button', {
       type: 'button',
-      class: ['sql-map-node', lit.has(n.id) ? 'lit' : 'dim', noSql && 'nosql'],
-      dataset: { category: spec?.category || 'prep' },
-      style: { ...place(n.x, n.y), width: `${NODE_W}px`, height: `${hgt}px` },
+      class: ['sql-map-node', lit.has(n.id) ? 'lit' : 'dim', noSql && 'nosql', n.collapsed && 'compact'],
+      dataset: { category: spec?.category || 'prep', node: n.id },
+      title: n.collapsed ? n.label || spec?.name || n.type : undefined,
+      style: { ...place(n.x, n.y), width: `${w}px`, height: `${hgt}px` },
       onclick: () => {
         closeMap();
         if (noSql) { toast(block.reason); return; }
@@ -614,13 +634,25 @@ function drawMap() {
       },
     },
     h('span', { class: 'sql-icon' }, icon(spec?.icon || 'workflow', 15)),
-    h('span', { class: 'sql-card-text' }, h('span', { class: 'sql-label ellipsis' }, n.label || spec?.name || n.type),
+    n.collapsed ? null : h('span', { class: 'sql-card-text' }, h('span', { class: 'sql-label ellipsis' }, n.label || spec?.name || n.type),
       h('span', { class: 'sql-cap ellipsis' }, noSql ? 'sem SQL' : block?.explain || '')));
   });
-  const areas = containers.map((c) => h('div', {
-    class: 'sql-map-box',
-    style: { ...place(c.x, c.y), width: `${c.width}px`, height: `${c.height}px`, '--mc': c.color },
-  }, c.title));
+  const members = new Map();
+  for (const [id, c] of hidden) members.set(c.id, [...(members.get(c.id) || []), id]);
+  const areas = containers.map((c) => {
+    if (!c.collapsed) {
+      return h('div', { class: 'sql-map-box', style: { ...place(c.x, c.y), width: `${c.width}px`, height: `${c.height}px`, '--mc': c.color } }, c.title);
+    }
+    const inside = members.get(c.id) || [];
+    const anyLit = inside.some((id) => lit.has(id));
+    return h('div', {
+      class: ['sql-map-card', anyLit ? 'lit' : 'dim'],
+      style: { ...place(c.x, c.y), width: `${CARD_W}px`, height: `${CARD_H}px`, '--mc': c.color },
+      title: 'Etapa recolhida, como no canvas',
+    },
+    h('span', { class: 'sql-map-card-title ellipsis' }, icon('group', 14), c.title || 'Etapa'),
+    h('span', { class: 'sql-map-card-count' }, `${inside.length} ${inside.length === 1 ? 'caixa' : 'caixas'}`));
+  });
   els.mapStage.replaceChildren(...areas, svg, ...nodes);
 }
 
@@ -709,6 +741,7 @@ export function initSqlView(root) {
   });
   on('execution', () => { ui.verifyAllowed = true; if (visible()) refreshSoon(); });
   window.addEventListener('resize', () => { if (ui.mapOpen && visible()) drawMap(); });
+  on('wires', () => { if (ui.mapOpen && ui.data) drawMap(); }); // estilo de fio trocado com o mapa aberto (RF-5524)
 }
 
 /** Chegou à aba. `pendingNode`: caixa pedida pelo "Ver SQL". */

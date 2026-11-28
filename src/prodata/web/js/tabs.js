@@ -21,6 +21,9 @@ export function tabInfo(i) {
     space: st.space || null, readonly: st.readonly || null };
 }
 
+/** Estado de cada aba, com a chave estável dela nesta sessão (recuperação, spec 055). */
+export const tabStates = () => tabs.map((tab, i) => ({ key: tab.key, active: i === active, state: stateOf(i), dirty: tabInfo(i).dirty }));
+
 export const anyDirty = () => tabs.some((_, i) => tabInfo(i).dirty);
 export const dirtyTabs = () => tabs.map((_, i) => i).filter((i) => tabInfo(i).dirty);
 

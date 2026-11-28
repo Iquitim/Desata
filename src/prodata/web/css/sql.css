@@ -149,7 +149,8 @@ body[data-view="sql"] .sql-view { display: grid; }
 .sql-map-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .sql-map-stage { position: absolute; transform-origin: 0 0; }
 .sql-map-stage > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sql-map-stage path { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+.sql-map-stage path { fill: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sql-map-stage path.sql-map-arrow { stroke-dasharray: none; }
 .sql-map-stage path.lit { stroke: var(--accent); stroke-width: 2.5; }
 .sql-map-stage path.nosql { stroke: var(--err); stroke-width: 2.5; stroke-dasharray: 6 4; }
 .sql-map-box { position: absolute; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--mc) 45%, transparent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--mc) 6%, transparent); font-size: var(--fs-xs); color: var(--text-2); }
@@ -161,6 +162,18 @@ body[data-view="sql"] .sql-view { display: grid; }
 .sql-map-node.lit { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-weak); }
 .sql-map-node.nosql { border-color: var(--err); background: var(--err-weak); opacity: 1; }
 .sql-map-node.nosql.dim { opacity: .82; }
+.sql-map-node.compact { grid-template-columns: 1fr; justify-items: center; padding: 0; }
+/* Etapa recolhida: o mesmo cartão do canvas, com o título e quantas caixas guarda (spec 055, RF-5522). */
+.sql-map-card {
+  position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--mc) 55%, var(--border)); border-left: 4px solid var(--mc); border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--mc) 8%, var(--surface)); box-shadow: var(--shadow-sm); color: var(--text);
+}
+.sql-map-card.dim { opacity: .45; box-shadow: none; }
+.sql-map-card.lit { box-shadow: 0 0 0 2px var(--accent-weak); }
+.sql-map-card-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-sm); }
+.sql-map-card-title svg { flex: none; color: var(--mc); }
+.sql-map-card-count { font-size: var(--fs-xs); color: var(--text-3); }
 
 @media (prefers-reduced-motion: reduce) {
   .sql-part.flash { animation: none; }

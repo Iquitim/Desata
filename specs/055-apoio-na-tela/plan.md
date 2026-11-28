@@ -37,17 +37,21 @@ Se `wireRoutes` usar algum estado só do canvas, ele passa a receber o fluxo por
 
 **Tela:** `web/js/recovery.js` (gravar e ligar ou desligar) e `web/js/recovery_dialog.js` (tela de recuperar).
 
-- Cada aba ganha `recoveryKey` (uid) no estado da aba (`tabs.js`). Em `dirty`/`workflow:changed`, um `debounce` de
-  2 s grava a aba ativa e as outras alteradas; um relógio impede gravar a mesma aba com menos de 2 s.
-- Salvar (`settle` em `save_flow.js`) e fechar com **Não salvar** apagam a cópia daquela aba. O `beforeunload` não
-  apaga nada.
-- `base`: SHA-256 (Web Crypto) do `savedSnapshot` da aba.
-- No `boot`, antes de `restoreTabs`, `GET /api/recovery`. Havendo cópias, abre a tela. Para cada cópia, o
-  "mudou depois" compara `base` com o SHA-256 do conteúdo atual da origem (arquivo, biblioteca ou espaço); a
-  diferença de caixas e fios vem de comparar os ids e as configurações com o conteúdo atual.
-- Miniatura: o mesmo desenho do minimapa (função pura `drawOverview(svg, workflow, opts)`), reaproveitada.
-- **Recuperar:** abre a aba pela origem (ou como fluxo novo) e troca o conteúdo pelo da cópia, marcando como não
-  salvo. Restaurar as abas da sessão anterior pula as que foram recuperadas.
+- A chave da cópia é a chave da aba nesta sessão (`tabs.js`, `tabStates`). Em `dirty`, `workflow:changed` e `tabs`,
+  um `debounce` de 2 s grava as abas alteradas; um relógio impede gravar a mesma aba com menos de 2 s.
+- Aba que deixa de estar alterada (salva, ou desfeita até o salvo) e aba fechada com **Não salvar** perdem a cópia
+  na mesma passada. Fechar o programa com **Fechar sem salvar** apaga as cópias da sessão; o `beforeunload` (queda,
+  janela fechada à força) não apaga nada.
+- `base`: impressão do conteúdo salvo calculada pelo motor (`POST /api/recovery/digest`, a mesma das versões,
+  independente da ordem das chaves), guardada por conteúdo para não repetir o pedido.
+- No `boot`, depois de `restoreTabs`, `GET /api/recovery`. Havendo cópias de outra sessão, abre a tela. Para cada
+  cópia, o "mudou depois" compara `base` com a impressão do conteúdo atual da origem (arquivo, biblioteca ou espaço,
+  com as configurações completas como na aba); a diferença de caixas e fios vem de `changes_between`
+  (`POST /api/recovery/{key}/changes`).
+- Miniatura: `flow_overview.js` (`overviewSvg`, puro, recebe o fluxo), o mesmo desenho do minimapa.
+- **Recuperar:** abre a aba pela origem (ou ativa a aba restaurada) e troca o conteúdo pelo da cópia com `mutate`
+  (um Ctrl+Z volta ao salvo), marcando como não salvo; a aba ganha a própria cópia e a antiga sai. Origem mudada,
+  sumida ou em edição por outra pessoa no espaço: abre como fluxo novo, "(cópia recuperada)".
 - Ligar e desligar: `prodata.recovery` no `localStorage` do computador (padrão ligado). **Arquivo → Recuperação
   automática** e a busca de comandos.
 

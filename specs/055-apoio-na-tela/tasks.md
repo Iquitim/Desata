@@ -1,9 +1,9 @@
 # Tarefas da spec 055 (0.9.7)
 
-- [ ] T01 Mapa da aba SQL com os fios do canvas: portas, estilo de fio, etapas recolhidas, redesenho ao trocar (RF-5521..5524)
-- [ ] T02 Recuperação no motor: serviço, rotas, gravação atômica, limites, testes (RF-5531, RF-5533, RF-5534, RF-5540)
-- [ ] T03 Recuperação na tela: gravar por aba, apagar ao salvar ou descartar, ligar e desligar com aviso, dica do indicador (RF-5532, RF-5534, RF-5538, RF-5539)
-- [ ] T04 Tela **Recuperar o que você estava fazendo**: cartões, miniatura, diferenças, arquivo que mudou, Arquivo → Recuperar trabalho… (RF-5535..5537)
+- [x] T01 Mapa da aba SQL com os fios do canvas: portas, estilo de fio, etapas recolhidas, redesenho ao trocar (RF-5521..5524)
+- [x] T02 Recuperação no motor: serviço, rotas, gravação atômica, limites, testes (RF-5531, RF-5533, RF-5534, RF-5540)
+- [x] T03 Recuperação na tela: gravar por aba, apagar ao salvar ou descartar, ligar e desligar com aviso, dica do indicador (RF-5532, RF-5534, RF-5538, RF-5539)
+- [x] T04 Tela **Recuperar o que você estava fazendo**: cartões, miniatura, diferenças, arquivo que mudou, Arquivo → Recuperar trabalho… (RF-5535..5537)
 - [ ] T05 Minimapa: desenho, navegação, teclado, ligar e desligar, some quando cabe (RF-5501..5505)
 - [ ] T06 Caixa distante: critério, selo na borda, aviso ao soltar, limite do arraste, Trazer para perto, Reunir, Ajustar à tela (RF-5511..5517)
 - [ ] T07 Conferências de tela (`minimapa`, `caixa_distante`, `mapa_sql_fios`, `recuperacao`) nos dois temas

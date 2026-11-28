@@ -56,6 +56,7 @@ from prodata.scheduling.store import ScheduleStore
 from prodata.services.audit import setup_audit
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
+from prodata.services.recovery import RecoveryStore
 from prodata.services.trust import TrustRegistry
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
@@ -164,6 +165,7 @@ def build_services(settings: Settings) -> Services:
             team=team,  # fluxos do espaço da equipe: só a versão oficial (spec 047)
         ),
         versions=VersionStore(settings.storage_dir / "versoes"),
+        recovery=RecoveryStore(settings.storage_dir / "recuperacao"),  # spec 055
         team=team,
         catalog=catalog,
     )

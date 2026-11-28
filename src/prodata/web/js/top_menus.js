@@ -16,6 +16,8 @@ import { allContainers, collapseDisabled, setContainersCollapsed } from './canva
 import { setWireMode, wireMode } from './canvas_wires.js';
 import { organizeFlow } from './canvas_layout.js';
 import { fitView } from './canvas.js';
+import { recoveryOn, toggleRecovery } from './recovery.js';
+import { openRecoveryDialog } from './recovery_dialog.js';
 import { autoBlockedReason, autosaveActive, setAutosave } from './save_flow.js';
 import { runNoticeOn, setRunNotice } from './run_notice.js';
 import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js';
@@ -43,6 +45,8 @@ const fileItems = (a) => [
   { label: 'Abrir da biblioteca…', icon: 'folder', shortcut: 'Ctrl+O', onSelect: a.openLibrary },
   { label: 'Abrir arquivo…', icon: 'file', onSelect: () => a.openFile() },
   { label: 'Versões anteriores…', icon: 'undo', disabled: Boolean(versionsBlockedReason()), title: versionsBlockedReason() ? `Indisponível: ${versionsBlockedReason()}.` : 'O que foi guardado a cada Salvar, com prévia e Restaurar', onSelect: () => openVersionsDialog() },
+  { label: 'Recuperar trabalho…', icon: 'shield', title: 'Cópias de mudanças não salvas de sessões anteriores (spec 055)', onSelect: () => openRecoveryDialog() },
+  { label: 'Recuperação automática', checked: recoveryOn(), title: 'Guarda uma cópia das mudanças não salvas, para voltar depois de fechar sem querer ou de uma queda de energia', onSelect: toggleRecovery },
   'separator',
   { label: 'Agendar este fluxo…', icon: 'clock', disabled: !store.workflow, onSelect: () => openScheduleDialog() },
   { label: 'Agendamentos…', icon: 'list', onSelect: openSchedulesList },
@@ -95,6 +99,8 @@ export const commandList = (a) => [
   { name: 'Salvar como…', detail: 'escolher a pasta', icon: 'directory', end: 'Ctrl+Shift+S', keywords: 'gravar copia', run: a.saveAs },
   { name: 'Salvar com amostra dos dados…', detail: 'para quem não tem as fontes', icon: 'database', keywords: 'compartilhar enviar amostra mascara', run: () => shareDialog() },
   ...(autoBlockedReason() ? [] : [{ name: autosaveActive() ? 'Desligar o salvamento automático' : 'Salvar automaticamente', detail: 'fluxos já salvos', icon: 'refresh', keywords: 'auto save autosave gravar sozinho', run: () => setAutosave(!autosaveActive()) }]),
+  { name: 'Recuperar trabalho…', detail: 'mudanças não salvas de antes', icon: 'shield', keywords: 'recuperacao queda energia fechou perdi', run: () => openRecoveryDialog() },
+  { name: recoveryOn() ? 'Desligar a recuperação automática' : 'Ligar a recuperação automática', detail: 'cópia das mudanças não salvas', icon: 'shield', keywords: 'recuperacao queda energia backup', run: toggleRecovery },
   { name: 'Novo fluxo', icon: 'file-plus', keywords: 'criar', run: a.newWorkflow },
   { name: 'Abrir da biblioteca…', icon: 'folder', end: 'Ctrl+O', keywords: 'fluxos', run: a.openLibrary },
   { name: 'Abrir arquivo…', icon: 'file', run: () => a.openFile() },

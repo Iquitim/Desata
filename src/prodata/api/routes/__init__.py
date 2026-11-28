@@ -16,6 +16,7 @@ from prodata.api.routes import (
     portable,
     public_data,
     queries,
+    recovery,
     schedules,
     schema,
     sql,
@@ -52,4 +53,5 @@ routers = [
     schema.router,
     team.router,
     public_data.router,
+    recovery.router,
 ]
