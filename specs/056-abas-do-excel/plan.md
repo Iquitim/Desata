@@ -22,7 +22,7 @@
 
 - `ReadOptions.sheets: list[str]` (Abas empilhadas) e `sheet_column: str = "aba"`, visíveis só para Excel.
 - Leitura: com `sheets`, lê cada aba com as mesmas opções e junta com `pl.concat(how="diagonal_relaxed")`, depois de
-  pôr a coluna da aba; colunas com tipos diferentes viram texto antes de juntar; as notas dizem o que diferia.
+  pôr a coluna da aba; colunas com tipos diferentes ficam com o tipo comum (o mesmo do Union); as notas dizem o que diferia.
 - Aba que não existe: `InvalidInputError` com o nome e as abas do arquivo (RF-5641), antes de ler.
 - `_source_annotation`: "arquivo · aba X" ou "arquivo · 3 abas empilhadas".
 - `UsageIndex`: o leitor de um Excel guarda a aba (ou as abas) que lê, para "onde é usada" por aba.

@@ -79,7 +79,7 @@ Situação conferida no código:
 | ID | Requisito |
 |----|-----------|
 | RF-5631 | O Input Data ganha **Abas empilhadas** (Excel): uma lista de abas lidas e juntadas numa tabela só, na ordem da lista, com a coluna `aba` (nome configurável, padrão `aba`) dizendo de onde veio cada linha. Vazia = uma aba só, como hoje. |
-| RF-5632 | Colunas são casadas **pelo nome**. Coluna que falta numa aba fica vazia nas linhas dela; tipos diferentes na mesma coluna viram texto. A caixa avisa, nas notas da execução, o que diferia ("Mar não tem a coluna desconto; valor era número em Jan e texto em Fev"). |
+| RF-5632 | Colunas são casadas **pelo nome**. Coluna que falta numa aba fica vazia nas linhas dela; tipos diferentes na mesma coluna viram o tipo que comporta os dois (inteiro com decimal vira decimal; número com texto vira texto), como no Union. A caixa avisa, nas notas da execução, o que diferia ("Mar não tem a coluna desconto; valor era número em Jan e texto em Fev"). |
 | RF-5633 | A janela de RF-5622 confere as colunas antes de criar e mostra as diferenças em destaque; empilhar continua possível, com o aviso. |
 | RF-5634 | A leitura de cada aba usa as mesmas opções da caixa (linha de cabeçalho, colunas a pular, tipos). O resultado é o mesmo da caixa Union em modo "por nome" sobre caixas de uma aba cada (teste de equivalência). |
 
