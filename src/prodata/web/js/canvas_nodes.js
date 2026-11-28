@@ -156,6 +156,7 @@ export function showProgress(progress) {
   els.viewport.classList.toggle('is-running', !!progress);
   const running = progress?.running || null;
   setFlowTarget(running);
+  emit('canvas:running', running); // o minimapa marca a caixa da vez (spec 055)
 }
 
 export function renderNodes() {

@@ -8,7 +8,7 @@ import { NUMBER_STYLES, button, getNumberStyle, setNumberStyle } from './dom.js'
 import { icon } from './icons.js';
 import { densityMenuItem, panelMenuItems, resetLayout } from './layout.js';
 import { emit, store } from './store.js';
-import { showMenu } from './ui.js';
+import { showMenu, toast } from './ui.js';
 export { isStopping, stopRun } from './run_stop.js'; // o Executar vira Parar enquanto roda (spec 041)
 import { setTiming, timingOn } from './node_timing.js';
 import { setSummary, summaryShown } from './table_tools.js';
@@ -16,6 +16,8 @@ import { allContainers, collapseDisabled, setContainersCollapsed } from './canva
 import { setWireMode, wireMode } from './canvas_wires.js';
 import { organizeFlow } from './canvas_layout.js';
 import { fitView } from './canvas.js';
+import { minimapOn, setMinimap } from './canvas_minimap.js';
+import { gatherDistant, gatherReason } from './canvas_distant.js';
 import { recoveryOn, toggleRecovery } from './recovery.js';
 import { openRecoveryDialog } from './recovery_dialog.js';
 import { autoBlockedReason, autosaveActive, setAutosave } from './save_flow.js';
@@ -75,7 +77,11 @@ const viewItems = (a) => {
       { label: 'Expandir todas as etapas', icon: 'maximize', disabled: !containers, onSelect: () => setContainersCollapsed(allContainers(), false) },
       'separator',
       { label: 'Recolher as caixas desativadas', icon: 'power', disabled: !store.workflow?.nodes.some((n) => n.disabled), onSelect: collapseDisabled },
+      'separator',
+      // Spec 055: caixas que ficaram longe do fluxo voltam para perto, num único Ctrl+Z.
+      { label: 'Reunir caixas distantes', icon: 'target', disabled: Boolean(gatherReason()), title: gatherReason() ? `Indisponível: ${gatherReason()}.` : 'Traz para perto do fluxo as caixas que ficaram longe', onSelect: gatherDistant },
     ] },
+    { label: 'Minimapa sempre à vista', checked: minimapOn(), title: 'Mostra o fluxo inteiro no canto sempre que ele não cabe na tela. Desligado, o minimapa só aparece quando uma caixa fica longe do fluxo.', onSelect: () => setMinimap(!minimapOn()) },
     { label: 'Tempo nas caixas', checked: timingOn(), onSelect: () => setTiming(!timingOn()) },
     { heading: 'Tabela e avisos' },
     { label: 'Resumo das colunas na tabela', checked: summaryShown(), onSelect: () => setSummary(!summaryShown()) },
@@ -108,6 +114,7 @@ export const commandList = (a) => [
   { name: 'Ir para Designer', detail: 'o canvas do fluxo', icon: 'workflow', keywords: 'vista', run: () => a.setView('designer') },
   { name: 'Ir para Dashboard', detail: 'o relatório', icon: 'dashboard', keywords: 'vista painel', run: () => a.setView('dashboard') },
   { name: 'Ir para SQL', detail: 'o código do fluxo', icon: 'terminal', keywords: 'vista', run: () => a.setView('sql') },
+  { name: 'Reunir caixas distantes', detail: gatherReason() || 'trazer para perto do fluxo', icon: 'target', keywords: 'longe perdida sumiu caixa trazer minimapa', run: () => (gatherReason() ? toast('Nenhuma caixa está longe do fluxo') : gatherDistant()) },
   { name: 'Nova etapa', detail: 'agrupar caixas', icon: 'group', end: 'G', keywords: 'grupo organizar', run: a.newStage },
   { name: 'Modo foco', detail: 'só o fluxo na tela', icon: 'maximize', end: 'F11', keywords: 'tela cheia esconder paineis', run: a.focusFromAnywhere },
   { name: 'Trocar o tema', detail: 'claro ou escuro', icon: 'moon', keywords: 'dark escuro claro aparencia', run: a.toggleTheme },

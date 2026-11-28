@@ -2424,7 +2424,9 @@ def main() -> int:
                     except Exception as exc:  # uma conferência quebrada não impede as outras
                         shot = Path(tempfile.gettempdir()) / f"conferir-{name}.png"
                         pg.screenshot(path=str(shot))  # a tela no momento da falha, para entender o que houve
-                        detail = f"{type(exc).__name__}: {str(exc).splitlines()[0]} (tela em {shot})"
+                        detail = (
+                            f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]} (tela em {shot})"
+                        )
                         check(f"{name} rodou até o fim", False, detail)
                     ctx.close()
                 browser.close()

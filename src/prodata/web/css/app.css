@@ -480,6 +480,8 @@ body[data-view="dashboard"] .dashboard { display: block; }
 .toast-body { flex: 1; min-width: 0; }
 .toast-title { font-weight: 600; }
 .toast-detail { color: var(--text-2); font-size: var(--fs-xs); word-break: break-word; }
+.toast-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.toast-actions .btn .icon { margin-top: 0; color: currentColor; } /* o ícone do aviso não pinta os dos botões */
 .toast progress { width: 100%; height: 4px; margin-top: 6px; accent-color: var(--accent); }
 .toast.leaving { opacity: 0; transform: translateY(4px); transition: 0.15s; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }

@@ -227,7 +227,320 @@ def recuperacao(pg: Page) -> None:
         page.context.close()
 
 
+# ---------------------------------------------------------------- spec 055: minimapa
+
+VIEW = "() => import('/static/js/canvas.js').then((C) => C.getView())"
+
+
+def minimapa(pg: Page) -> None:
+    """RF-5501..5505 e CA-01: só aparece com caixa longe (ou no modo sempre); navega por clique, arrasto, roda e teclado."""
+    pg.evaluate("() => window.__CV.zoomBy(2.5)")
+    pg.wait_for_timeout(400)
+    mm = pg.locator(".minimap")
+    overflow = pg.evaluate("() => import('/static/js/canvas_minimap.js').then((M) => M.flowOverflows())")
+    check("fluxo maior que a tela, sem caixa longe: o minimapa não aparece", overflow and mm.is_hidden())
+    # Uma caixa longe: aparece sozinho; o × dispensa até outra caixa ficar longe.
+    ids = pg.evaluate("() => window.__S.store.workflow.nodes.map((n) => n.id)")
+    pg.evaluate(
+        "id => window.__S.mutate((wf) => { const n = wf.nodes.find((x) => x.id === id); n.x += 12000; n.y += 4000; })",
+        ids[-1],
+    )
+    pg.wait_for_timeout(500)
+    check("com uma caixa longe, o minimapa aparece sozinho", mm.is_visible())
+    mm.hover()
+    pg.locator(".minimap-hide").click()
+    pg.wait_for_timeout(300)
+    check("o × esconde o minimapa", mm.is_hidden())
+    pg.evaluate(
+        "id => window.__S.mutate((wf) => { const n = wf.nodes.find((x) => x.id === id); n.x -= 15000; })",
+        ids[-2],
+    )
+    pg.wait_for_timeout(500)
+    check("outra caixa longe: ele volta", mm.is_visible())
+    pg.keyboard.press("Control+z")
+    pg.keyboard.press("Control+z")
+    pg.wait_for_timeout(500)
+    check("sem caixa longe de novo, some", mm.is_hidden())
+    # Modo sempre (Exibir → Minimapa sempre à vista).
+    pg.locator(".top-menu", has_text="Exibir").click()
+    item = pg.locator(".menu .menu-item", has_text="Minimapa sempre à vista")
+    check("o item do Exibir começa desligado", item.get_attribute("aria-checked") in ("false", None))
+    item.click()
+    pg.wait_for_timeout(400)
+    check("modo sempre: aparece com o fluxo maior que a tela", mm.is_visible())
+    counts = pg.evaluate("""async () => { const C = await import('/static/js/canvas_collapse.js'); const hid = C.hiddenNodes();
+      const M = await import('/static/js/canvas_minimap.js'); const st = M.minimapStats();
+      const cv = document.querySelector('.minimap canvas'); const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let painted = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) painted += 1;
+      return { desenho: st.nodes, caixas: window.__S.store.workflow.nodes.filter((n) => !hid.has(n.id)).length,
+               etapas: st.areas, pintados: painted, retangulo: !!document.querySelector('.minimap-view') }; }""")
+    check("uma marca por caixa visível, as etapas e o retângulo da tela",
+          counts["desenho"] == counts["caixas"] and counts["etapas"] >= 1 and counts["pintados"] > 2000 and counts["retangulo"], counts)  # fmt: skip
+    for theme in ("light", "dark"):
+        pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+        pg.wait_for_timeout(250)
+        box = mm.bounding_box()
+        assert box is not None
+        shot = Path(tempfile.gettempdir()) / f"conferir-minimapa-{theme}.png"
+        pg.screenshot(
+            path=str(shot),
+            clip={
+                "x": box["x"] - 260,
+                "y": box["y"] - 160,
+                "width": box["width"] + 272,
+                "height": min(950 - (box["y"] - 160), box["height"] + 230),
+            },
+        )
+        print(f"      print: {shot}")
+    pg.evaluate("() => document.documentElement.removeAttribute('data-theme')")
+    # Clique: o ponto clicado vai para o meio da tela.
+    body = pg.locator(".minimap-body").bounding_box()
+    assert body is not None
+    before = pg.evaluate(VIEW)
+    pg.mouse.click(body["x"] + 12, body["y"] + body["height"] - 12)
+    pg.wait_for_timeout(300)
+    after = pg.evaluate(VIEW)
+    check(
+        "clicar no minimapa leva a tela até o ponto",
+        (after["x"], after["y"]) != (before["x"], before["y"]),
+        {"antes": before, "depois": after},
+    )
+    # Arrastar o retângulo anda pela tela.
+    rect = pg.locator(".minimap-view").bounding_box()
+    assert rect is not None
+    cx, cy = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
+    before = pg.evaluate(VIEW)
+    pg.mouse.move(cx, cy)
+    pg.mouse.down()
+    pg.mouse.move(cx + 30, cy + 10, steps=6)
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    after = pg.evaluate(VIEW)
+    check(
+        "arrastar o retângulo anda pela tela (para a direita, a tela vai para a esquerda)",
+        after["x"] < before["x"],
+        {"antes": before, "depois": after},
+    )
+    # Roda: zoom centrado no ponto.
+    z0 = pg.evaluate(VIEW)["zoom"]
+    pg.mouse.move(body["x"] + body["width"] / 2, body["y"] + body["height"] / 2)
+    pg.mouse.wheel(0, 200)
+    pg.wait_for_timeout(300)
+    check("a roda sobre o minimapa dá zoom no canvas", pg.evaluate(VIEW)["zoom"] < z0)
+    # Teclado.
+    pg.evaluate("() => window.__CV.zoomBy(2)")
+    pg.wait_for_timeout(300)
+    before = pg.evaluate(VIEW)
+    pg.locator(".minimap").focus()
+    pg.keyboard.press("ArrowRight")
+    pg.wait_for_timeout(200)
+    after = pg.evaluate(VIEW)
+    check(
+        "a seta com o minimapa em foco anda pela tela",
+        after["x"] < before["x"],
+        {"antes": before, "depois": after},
+    )
+    # No modo sempre, o × desliga o modo.
+    mm.hover()
+    pg.locator(".minimap-hide").click()
+    pg.wait_for_timeout(300)
+    off = pg.evaluate("() => import('/static/js/canvas_minimap.js').then((M) => M.minimapOn())")
+    check("no modo sempre, o × desliga o modo e o minimapa some", mm.is_hidden() and not off)
+    pg.evaluate("() => import('/static/js/canvas_minimap.js').then((M) => M.setMinimap(true))")
+    # Desempenho com 300 caixas (RF-5505).
+    pg.evaluate("""() => { window.__S.mutate((wf) => { wf.containers = []; wf.edges = []; wf.nodes = [];
+      for (let i = 0; i < 300; i++) wf.nodes.push({ id: `p${i}`, type: 'prep.select', x: (i % 20) * 240, y: Math.floor(i / 20) * 120, config: {} });
+      for (let i = 1; i < 300; i++) wf.edges.push({ id: `e${i}`, source: `p${i - 1}`, target: `p${i}`, sourceHandle: 'out', targetHandle: 'in' }); }); }""")
+    pg.evaluate("() => window.__CV.zoomBy(3)")
+    pg.wait_for_timeout(600)
+    perf = pg.evaluate("""async () => { const M = await import('/static/js/canvas_minimap.js');
+      for (let i = 0; i < 5; i++) M.drawMinimapNow();
+      const t0 = performance.now(); for (let i = 0; i < 40; i++) M.drawMinimapNow(); const full = (performance.now() - t0) / 40;
+      return { completo: full }; }""")
+    check("redesenho do minimapa com 300 caixas abaixo de 2 ms", perf["completo"] < 2.0, perf)
+
+
+# ---------------------------------------------------------------- spec 055: caixa distante
+
+NODE_POS = (
+    "id => { const n = window.__S.store.workflow.nodes.find((x) => x.id === id); return { x: n.x, y: n.y }; }"
+)
+
+
+def _small_flow(pg: Page) -> list[str]:
+    """Fluxo de 6 caixas em fila, para medir distâncias sem as etapas do exemplo."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A; const ids = [];
+      for (let i = 0; i < 6; i++) ids.push(A.addNode('prep.select', 100 + i * 240, 200).id); return ids; }""")
+    pg.evaluate("() => window.__CV.fitView()")
+    pg.wait_for_timeout(400)
+    return list(ids)
+
+
+def _throw(pg: Page, node_id: str, far_x: float, far_y: float) -> None:
+    """Arrasta a caixa e, no meio do gesto, a tela salta para longe: ao soltar, a caixa fica lá (como um arraste sem querer)."""
+    box = pg.locator(
+        f'.node[data-id="{node_id}"] .node-title, .node[data-id="{node_id}"]'
+    ).first.bounding_box()
+    assert box is not None
+    x, y = box["x"] + 30, box["y"] + 14
+    pg.mouse.move(x, y)
+    pg.mouse.down()
+    pg.mouse.move(x + 20, y + 10, steps=4)
+    pg.evaluate(
+        "([x, y]) => window.__CV.revealRect({ x1: x, y1: y, x2: x + 188, y2: y + 56 })", [far_x, far_y]
+    )
+    pg.mouse.move(x + 24, y + 12, steps=2)
+    pg.mouse.up()
+    pg.wait_for_timeout(400)
+
+
+def caixa_distante(pg: Page) -> None:
+    """RF-5511..5517 e CA-02..04: aviso ao soltar longe, Desfazer, Trazer para perto, selo na borda, Reunir, limite do arraste."""
+    ids = _small_flow(pg)
+    last = ids[-1]
+    start = pg.evaluate(NODE_POS, last)
+    _throw(pg, last, 9000, 3000)
+    toast = pg.locator(".toast", has_text="ficou longe do resto do fluxo")
+    toast.wait_for(timeout=5000)
+    moved = pg.evaluate(NODE_POS, last)
+    check(
+        "soltar longe avisa, com a distância em telas",
+        moved["x"] > 6000 and "tela" in toast.inner_text(),
+        {"posição": moved, "aviso": toast.inner_text()},
+    )
+    shot = Path(tempfile.gettempdir()) / "conferir-caixa-distante-aviso.png"
+    pg.screenshot(path=str(shot))
+    print(f"      print: {shot}")
+    toast.locator("button", has_text="Desfazer").click()
+    pg.wait_for_timeout(300)
+    check(
+        "Desfazer volta a caixa para onde estava",
+        pg.evaluate(NODE_POS, last) == start,
+        pg.evaluate(NODE_POS, last),
+    )
+    back = pg.locator(f'.node[data-id="{last}"]').bounding_box()
+    canvas = pg.locator("#canvas").bounding_box()
+    assert canvas is not None
+    check("Desfazer também leva a tela de volta até a caixa",
+          back is not None and canvas["x"] < back["x"] < canvas["x"] + canvas["width"] and canvas["y"] < back["y"] < canvas["y"] + canvas["height"], back)  # fmt: skip
+    # Trazer para perto: espaço livre perto do fluxo, sem cobrir nenhuma caixa; Ctrl+Z desfaz.
+    _throw(pg, last, 9000, 3000)
+    far = pg.evaluate(NODE_POS, last)
+    pg.locator(".toast", has_text="ficou longe").locator("button", has_text="Trazer para perto").click()
+    pg.wait_for_timeout(500)
+    near = pg.evaluate(NODE_POS, last)
+    overlap = pg.evaluate(
+        """(id) => { const ns = window.__S.store.workflow.nodes; const me = ns.find((n) => n.id === id);
+      return ns.filter((n) => n.id !== id).some((n) => Math.abs(n.x - me.x) < 188 && Math.abs(n.y - me.y) < 56); }""",
+        last,
+    )
+    distant = pg.evaluate(
+        "() => import('/static/js/canvas_distant.js').then((D) => D.distantGroups().length)"
+    )
+    check("Trazer para perto põe a caixa num espaço livre perto do fluxo",
+          near["x"] < 3000 and not overlap and distant == 0, {"perto": near, "sobrepõe": overlap})  # fmt: skip
+    on_screen = pg.locator(f'.node[data-id="{last}"]').bounding_box()
+    check("a tela vai até a caixa trazida", on_screen is not None and 0 < on_screen["x"] < 1500, on_screen)
+    pg.keyboard.press("Control+z")
+    pg.wait_for_timeout(300)
+    check(
+        "Ctrl+Z desfaz o Trazer para perto", pg.evaluate(NODE_POS, last) == far, pg.evaluate(NODE_POS, last)
+    )
+    # Ajustar à tela enquadra o resto, com zoom legível, e o selo da borda aponta para a caixa (CA-04).
+    pg.evaluate("() => window.__CV.fitView({ all: true })")
+    zoom_all = pg.evaluate(VIEW)["zoom"]
+    pg.evaluate("() => window.__CV.fitView()")
+    pg.wait_for_timeout(400)
+    zoom_main = pg.evaluate(VIEW)["zoom"]
+    badge = pg.locator(".distant-badge")
+    check(
+        "Ajustar à tela enquadra o resto, sem encolher tudo",
+        zoom_main > zoom_all * 2 and zoom_main >= 0.5,
+        {"tudo": zoom_all, "resto": zoom_main},
+    )
+    check(
+        "o selo na borda diz '1 caixa longe'",
+        badge.count() == 1 and "1 caixa longe" in badge.inner_text(),
+        badge.all_inner_texts(),
+    )
+    clash = pg.evaluate("""() => { const b = document.querySelector('.distant-badge').getBoundingClientRect();
+      return [...document.querySelectorAll('.minimap:not([hidden]) .minimap-body, #canvasToolbar')].some((el) => { const o = el.getBoundingClientRect();
+        return o.width && b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top; }); }""")
+    check("o selo não fica embaixo do minimapa nem da barra", not clash)
+    fit_toast = pg.locator(".toast", has_text="fora do ajuste")
+    check(
+        "o aviso do ajuste oferece Mostrar tudo e Reunir",
+        fit_toast.count() >= 1 and fit_toast.first.locator("button", has_text="Reunir").count() == 1,
+    )
+    for theme in ("light", "dark"):
+        pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+        pg.wait_for_timeout(250)
+        shot = Path(tempfile.gettempdir()) / f"conferir-caixa-distante-selo-{theme}.png"
+        pg.screenshot(path=str(shot))
+        print(f"      print: {shot}")
+    pg.evaluate("() => document.documentElement.removeAttribute('data-theme')")
+    badge.locator(".distant-go").click()
+    pg.wait_for_timeout(400)
+    seen = pg.locator(f'.node[data-id="{last}"]').bounding_box()
+    vp = pg.locator("#canvas").bounding_box()
+    assert vp is not None
+    check(
+        "clicar no selo leva até a caixa",
+        seen is not None
+        and vp["x"] < seen["x"] < vp["x"] + vp["width"]
+        and vp["y"] < seen["y"] < vp["y"] + vp["height"],
+        seen,
+    )
+    # Reunir pelo menu Exibir; depois, sem caixa longe, o item fica indisponível.
+    pg.locator(".top-menu", has_text="Exibir").click()
+    pg.locator(".menu .menu-item", has_text="Etapas e caixas").hover()
+    pg.locator(".menu .menu-item", has_text="Reunir caixas distantes").click()
+    pg.wait_for_timeout(400)
+    check(
+        "Reunir traz a caixa de volta", pg.evaluate(NODE_POS, last)["x"] < 3000, pg.evaluate(NODE_POS, last)
+    )
+    pg.locator(".top-menu", has_text="Exibir").click()
+    pg.locator(".menu .menu-item", has_text="Etapas e caixas").hover()
+    item = pg.locator(".menu .menu-item", has_text="Reunir caixas distantes")
+    check(
+        "sem caixa longe, Reunir fica indisponível com o motivo",
+        item.is_disabled() and "nenhuma caixa" in (item.get_attribute("title") or ""),
+    )
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    # Limite do arraste até a borda (CA-02): 10 s na borda levam a tela no máximo 1 tela além do fluxo.
+    pg.evaluate("() => window.__CV.fitView()")
+    pg.wait_for_timeout(300)
+    box = pg.locator(f'.node[data-id="{ids[0]}"]').bounding_box()
+    assert box is not None
+    pg.mouse.move(box["x"] + 30, box["y"] + 14)
+    pg.mouse.down()
+    pg.mouse.move(vp["x"] + vp["width"] - 4, box["y"] + 14, steps=12)
+    pg.wait_for_timeout(10000)
+    held = pg.evaluate(NODE_POS, ids[0])
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    others = pg.evaluate(
+        "(id) => Math.max(...window.__S.store.workflow.nodes.filter((n) => n.id !== id).map((n) => n.x + 188))",
+        ids[0],
+    )
+    width_world = vp["width"] / pg.evaluate(VIEW)["zoom"]
+    check(
+        "arrastar até a borda para 1 tela além do fluxo",
+        held["x"] <= others + width_world * 2.2,
+        {"caixa": held, "fim do fluxo": others, "tela": width_world},
+    )
+    # A dica sai no começo do arraste e some sozinha em 7 s: confere a marca de "já mostrada" do navegador.
+    check(
+        "a dica do limite apareceu na primeira vez",
+        pg.evaluate("() => localStorage.getItem('prodata.tips.arraste_limite')") == "true",
+    )
+
+
 CHECKS_097 = {
+    "caixa_distante": caixa_distante,
+    "minimapa": minimapa,
     "mapa_sql_fios": mapa_sql_fios,
     "recuperacao": recuperacao,
 }

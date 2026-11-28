@@ -1,7 +1,7 @@
 // Desenho do fluxo inteiro em miniatura (spec 055): o minimapa do canvas e a miniatura da tela de recuperar.
 // Só contas e texto SVG: recebe o fluxo por parâmetro, não depende do canvas nem do fluxo aberto.
 
-import { NODE_W, nodeHeight, nodeWidth, portPoint } from './canvas_geometry.js';
+import { NODE_W, boxPort, nodeBox } from './canvas_geometry.js';
 import { toolOf } from './store.js';
 
 const CARD_W = 260; // cartão da etapa recolhida (canvas_collapse.js)
@@ -26,8 +26,9 @@ export function hiddenIn(workflow) {
 /** Retângulos do fluxo no mundo: caixas visíveis, etapas (recolhidas pelo cartão) e os limites de tudo. */
 export function overviewShapes(workflow) {
   const hidden = hiddenIn(workflow);
+  const boxes = new Map(workflow.nodes.map((n) => [n.id, nodeBox(n)])); // uma conta por caixa, não por fio
   const nodes = workflow.nodes.filter((n) => !hidden.has(n.id)).map((n) => ({
-    id: n.id, x: n.x, y: n.y, w: nodeWidth(n), h: nodeHeight(n), category: toolOf(n)?.category || 'prep', disabled: Boolean(n.disabled),
+    id: n.id, x: n.x, y: n.y, w: boxes.get(n.id).w, h: boxes.get(n.id).h, category: toolOf(n)?.category || 'prep', disabled: Boolean(n.disabled),
   }));
   const areas = (workflow.containers || []).map((c) => ({
     id: c.id, x: c.x, y: c.y, w: c.collapsed ? CARD_W : c.width, h: c.collapsed ? CARD_H : c.height, color: c.color || '#64748b', card: Boolean(c.collapsed),
@@ -41,8 +42,8 @@ export function overviewShapes(workflow) {
     const cs = hidden.get(s.id);
     const ct = hidden.get(t.id);
     if (cs && cs === ct) continue;
-    const a = cs ? { x: cs.x + CARD_W, y: cs.y + CARD_H / 2 } : portPoint(s, e.sourceHandle, true);
-    const b = ct ? { x: ct.x, y: ct.y + CARD_H / 2 } : portPoint(t, e.targetHandle, false);
+    const a = cs ? { x: cs.x + CARD_W, y: cs.y + CARD_H / 2 } : boxPort(s, boxes.get(s.id), e.sourceHandle, true);
+    const b = ct ? { x: ct.x, y: ct.y + CARD_H / 2 } : boxPort(t, boxes.get(t.id), e.targetHandle, false);
     wires.push([a, b]);
   }
   const all = [...nodes, ...areas];
@@ -50,6 +51,14 @@ export function overviewShapes(workflow) {
     ? { x1: Math.min(...all.map((r) => r.x)), y1: Math.min(...all.map((r) => r.y)), x2: Math.max(...all.map((r) => r.x + r.w)), y2: Math.max(...all.map((r) => r.y + r.h)) }
     : { x1: 0, y1: 0, x2: 1, y2: 1 };
   return { nodes, areas, wires, bounds };
+}
+
+/** Escala e deslocamento que encaixam `b` (retângulo do mundo) em `width` × `height`: px = ox + x * scale. */
+export function fitTransform(b, width, height, pad = 8) {
+  const w = Math.max(1, b.x2 - b.x1);
+  const hgt = Math.max(1, b.y2 - b.y1);
+  const scale = Math.min((width - pad * 2) / w, (height - pad * 2) / hgt);
+  return { scale, ox: (width - w * scale) / 2 - b.x1 * scale, oy: (height - hgt * scale) / 2 - b.y1 * scale };
 }
 
 /**
@@ -61,11 +70,7 @@ export function overviewSvg(workflow, { width, height, pad = 8, selected = new S
     x1: Math.min(shapes.bounds.x1, extra.x1), y1: Math.min(shapes.bounds.y1, extra.y1),
     x2: Math.max(shapes.bounds.x2, extra.x2), y2: Math.max(shapes.bounds.y2, extra.y2),
   } : shapes.bounds;
-  const w = Math.max(1, b.x2 - b.x1);
-  const hgt = Math.max(1, b.y2 - b.y1);
-  const scale = Math.min((width - pad * 2) / w, (height - pad * 2) / hgt);
-  const ox = (width - w * scale) / 2 - b.x1 * scale;
-  const oy = (height - hgt * scale) / 2 - b.y1 * scale;
+  const { scale, ox, oy } = fitTransform(b, width, height, pad);
   const X = (x) => (ox + x * scale).toFixed(1);
   const Y = (y) => (oy + y * scale).toFixed(1);
   const S = (v) => Math.max(1.5, v * scale).toFixed(1);

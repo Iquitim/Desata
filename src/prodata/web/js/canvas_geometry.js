@@ -20,6 +20,20 @@ export function nodeHeight(n) {
   return Math.max(NODE_MIN_H, (ports + 1) * PORT_GAP);
 }
 
+/** Medidas e portas de uma caixa de uma vez (o minimapa desenha centenas por quadro e não repete a conta por fio). */
+export function nodeBox(n) {
+  const ins = visibleInputs(n) || [];
+  const outs = visibleOutputs(n) || [];
+  return { ins, outs, w: nodeWidth(n), h: Math.max(NODE_MIN_H, (Math.max(ins.length, outs.length) + 1) * PORT_GAP) };
+}
+
+/** O mesmo ponto de `portPoint`, a partir de um `nodeBox` já calculado. */
+export function boxPort(n, box, portId, output) {
+  const ports = output ? box.outs : box.ins;
+  const idx = Math.max(0, ports.findIndex((p) => p.id === portId));
+  return { x: n.x + (output ? box.w : 0), y: n.y + (box.h * (idx + 1)) / (ports.length + 1) };
+}
+
 export function portPoint(n, portId, output) {
   const ports = (output ? visibleOutputs(n) : visibleInputs(n)) || [];
   const idx = Math.max(0, ports.findIndex((p) => p.id === portId));

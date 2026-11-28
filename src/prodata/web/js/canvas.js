@@ -30,6 +30,7 @@ import {
   sourceLabel,
   store,
   toggleSelected,
+  undo,
 } from './store.js';
 import { closeMenu, showMenu, toast } from './ui.js';
 import { commentItems } from './team_comments.js';
@@ -45,6 +46,8 @@ import { renderNodes } from './canvas_nodes.js';
 import { CARD_H, CARD_W, hiddenNodes, setContainersCollapsed, setNodesCollapsed } from './canvas_collapse.js';
 import { organizeFlow } from './canvas_layout.js';
 import { initBiHover } from './bi_hover.js';
+import { initMinimap } from './canvas_minimap.js';
+import { afterDrop, distantGroups, initDistant, limitTip, mainRect, panLimit } from './canvas_distant.js';
 export { heldBy, showProgress } from './canvas_nodes.js';
 export { cacheActions, selectionActions } from './canvas_actions.js';
 export { addContainerAtCenter } from './canvas_containers.js';
@@ -95,8 +98,8 @@ export function zoomBy(factor, clientX, clientY) {
   applyView();
 }
 
-/** Ajusta à tela. `minZoom` evita que fluxos grandes abram ilegíveis (RF-407). */
-export function fitView({ minZoom = MIN_ZOOM } = {}) {
+/** Ajusta à tela. `minZoom` evita que fluxos grandes abram ilegíveis (RF-407). `all`: inclui as caixas distantes. */
+export function fitView({ minZoom = MIN_ZOOM, all = false } = {}) {
   const wf = store.workflow;
   if (!wf?.nodes.length) {
     Object.assign(view, { x: 40, y: 30, zoom: 1 });
@@ -108,10 +111,15 @@ export function fitView({ minZoom = MIN_ZOOM } = {}) {
     ...wf.nodes.filter((n) => !hidden.has(n.id)).map((n) => ({ x1: n.x - 20, y1: n.y - 10, x2: n.x + NODE_W + 20, y2: n.y + nodeHeight(n) + 10 })),
     ...(wf.containers || []).map((c) => ({ x1: c.x, y1: c.y, x2: c.x + (c.collapsed ? CARD_W : c.width), y2: c.y + (c.collapsed ? CARD_H : c.height) })),
   ];
-  const x1 = Math.min(...boxes.map((b) => b.x1));
-  const y1 = Math.min(...boxes.map((b) => b.y1));
-  const x2 = Math.max(...boxes.map((b) => b.x2));
-  const y2 = Math.max(...boxes.map((b) => b.y2));
+  // Caixa distante não encolhe o fluxo até virar um ponto: enquadra o resto e o selo da borda aponta para ela.
+  const main = all ? null : mainRect();
+  const inMain = (b) => !main || (b.x2 >= main.x1 - 40 && b.x1 <= main.x2 + 40 && b.y2 >= main.y1 - 40 && b.y1 <= main.y2 + 40);
+  const kept = boxes.filter(inMain).length ? boxes.filter(inMain) : boxes;
+  if (main) explainFit();
+  const x1 = Math.min(...kept.map((b) => b.x1));
+  const y1 = Math.min(...kept.map((b) => b.y1));
+  const x2 = Math.max(...kept.map((b) => b.x2));
+  const y2 = Math.max(...kept.map((b) => b.y2));
   const r = els.viewport.getBoundingClientRect();
   const pad = 40;
   view.zoom = Math.min(1.1, Math.max(minZoom, Math.min((r.width - pad * 2) / (x2 - x1), (r.height - pad * 2) / (y2 - y1))));
@@ -120,6 +128,32 @@ export function fitView({ minZoom = MIN_ZOOM } = {}) {
   const fitsY = (y2 - y1) * view.zoom <= r.height - pad;
   view.x = fitsX ? (r.width - (x2 - x1) * view.zoom) / 2 - x1 * view.zoom : pad / 2 - x1 * view.zoom;
   view.y = fitsY ? (r.height - (y2 - y1) * view.zoom) / 2 - y1 * view.zoom : pad / 2 - y1 * view.zoom;
+  applyView();
+}
+
+let fitNotice = { key: '', at: 0 };
+
+/** Ajustar à tela deixou caixas distantes de fora: diz quantas e oferece Mostrar tudo e Reunir (uma vez por fluxo). */
+function explainFit() {
+  const groups = distantGroups();
+  const count = groups.reduce((s, g) => s + g.nodes.length, 0);
+  const key = `${store.workflow.id}|${count}`;
+  if (fitNotice.key === key && Date.now() - fitNotice.at < 20000) return;
+  fitNotice = { key, at: Date.now() };
+  toast(`${count === 1 ? '1 caixa ficou' : `${count} caixas ficaram`} longe do fluxo, fora do ajuste`, {
+    detail: 'O selo na borda do canvas aponta para onde ela está.', timeout: 8000,
+    actions: [{ label: 'Mostrar tudo', icon: 'fit', onClick: () => fitView({ all: true }) },
+      { label: 'Reunir', icon: 'target', primary: true, onClick: () => import('./canvas_distant.js').then((D) => D.gatherDistant()) }],
+  });
+}
+
+/** Leva a tela até um retângulo do mundo, afastando o zoom só se ele não couber. */
+export function revealRect(rect) {
+  const r = els.viewport.getBoundingClientRect();
+  const fit = Math.min((r.width - 120) / Math.max(1, rect.x2 - rect.x1), (r.height - 120) / Math.max(1, rect.y2 - rect.y1));
+  view.zoom = Math.max(MIN_ZOOM, Math.min(view.zoom, fit, MAX_ZOOM));
+  view.x = r.width / 2 - ((rect.x1 + rect.x2) / 2) * view.zoom;
+  view.y = r.height / 2 - ((rect.y1 + rect.y2) / 2) * view.zoom;
   applyView();
 }
 
@@ -252,6 +286,7 @@ function flushMove() {
   if (e && gesture) {
     if (MOVING.has(gesture.type)) state.moving = true; // fios provisórios até soltar (spec 041)
     handleMove(e);
+    if (MOVING.has(gesture?.type)) emit('canvas:moved'); // o minimapa acompanha (spec 055)
   }
 }
 
@@ -288,12 +323,20 @@ function limitToContent(vx, vy, r) {
   ];
 }
 
+/** Caixas que o gesto leva junto (arrastar uma, um grupo ou uma etapa). */
+const movingIds = (g) => (g.type === 'drag' ? [g.id] : (g.members || []).map((m) => m.id));
+
 function autoPanTick() {
   autoPanFrame = 0;
   if (!gesture?.moved || !AUTO_PAN_GESTURES.has(gesture.type) || !autoPanEvent) return;
   const r = els.viewport.getBoundingClientRect();
-  const [vx, vy] = limitToContent(
+  let [vx, vy] = limitToContent(
     edgeSpeed(autoPanEvent.clientX, r.left, r.right), edgeSpeed(autoPanEvent.clientY, r.top, r.bottom), r);
+  if (gesture.type !== 'connect' && (vx || vy)) { // arrastar caixas: até 1 tela além do fluxo (spec 055)
+    let hit;
+    [vx, vy, hit] = panLimit(vx, vy, r, movingIds(gesture));
+    if (hit) limitTip();
+  }
   if (vx || vy) {
     view.x += vx;
     view.y += vy;
@@ -404,6 +447,7 @@ function onPointerUp(e) {
   } else if (g.type === 'group-drag') {
     if (g.moved) {
       commit();
+      afterDrop(movingIds(g), undo); // spec 055: ficou longe do fluxo?
       // Caixas levadas para dentro de uma etapa desligada também ficam desativadas.
       const toDisable = g.members.map((m) => node(m.id))
         .filter((n) => n && !n.disabled && disabledContainerAt(n, NODE_W, nodeHeight(n))).map((n) => n.id);
@@ -415,6 +459,7 @@ function onPointerUp(e) {
   } else if (g.type === 'container-move' || g.type === 'container-resize') {
     if (g.moved) {
       commit({ affects: [], structural: true });
+      if (g.type === 'container-move') afterDrop([g.id, ...movingIds(g)], undo);
     } else {
       // Duplo clique detectado aqui: o redesenho da seleção troca o elemento entre os cliques.
       const now = Date.now();
@@ -427,6 +472,7 @@ function onPointerUp(e) {
     if (g.moved) {
       commit();
       highlightEdge(null);
+      afterDrop([g.id], undo);
       if (g.spliceEdge) spliceIntoEdge(g.spliceEdge, g.id, { nodeWidth: NODE_W });
       // Nó levado para dentro de uma caixa desligada também fica desativado.
       const moved = node(g.id);
@@ -630,6 +676,11 @@ export function initCanvas(root, opts = {}) {
   root.addEventListener('wheel', onWheel, { passive: false });
   root.addEventListener('contextmenu', onContextMenu);
   initBiHover(root); // prévia do visual nas caixas de BI (spec 042)
+  initDistant(root, { revealRect }); // spec 055: caixa distante
+  initMinimap(root, { // spec 055
+    panBy: (dx, dy) => { view.x += dx; view.y += dy; applyView(); },
+    zoomAt: (pt, factor) => { const r = els.viewport.getBoundingClientRect(); zoomBy(factor, r.left + view.x + pt.x * view.zoom, r.top + view.y + pt.y * view.zoom); },
+  });
   root.addEventListener('dragover', onDragOver);
   root.addEventListener('dragleave', () => highlightEdge(null));
   root.addEventListener('drop', onDrop);

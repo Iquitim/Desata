@@ -7,14 +7,19 @@ import { icon } from './icons.js';
 
 const TOAST_ICONS = { success: 'check-circle', error: 'alert', info: 'info' };
 
-export function toast(message, { kind = 'info', detail = '', timeout = kind === 'error' ? 7000 : 3500 } = {}) {
+/** `actions`: botões no aviso, [{ label, icon?, primary?, onClick }]; clicar fecha o aviso. */
+export function toast(message, { kind = 'info', detail = '', timeout = kind === 'error' ? 7000 : 3500, actions = [] } = {}) {
   const region = $('#toasts');
   const el = h(
     'div',
     { class: `toast toast-${kind}`, role: kind === 'error' ? 'alert' : 'status' },
     icon(TOAST_ICONS[kind], 16),
     h('div', { class: 'toast-body' }, h('div', { class: 'toast-title' }, message),
-      detail ? h('div', { class: 'toast-detail' }, detail) : null),
+      detail ? h('div', { class: 'toast-detail' }, detail) : null,
+      actions.length ? h('div', { class: 'toast-actions' }, actions.map((a) => button({
+        label: a.label, icon: a.icon, size: 'sm', variant: a.primary ? 'primary' : '',
+        onClick: () => { dismiss(); a.onClick(); },
+      }))) : null),
     button({ icon: 'x', title: 'Fechar', variant: 'ghost', size: 'sm', onClick: () => dismiss() }),
   );
   const dismiss = () => {
