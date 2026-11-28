@@ -80,6 +80,20 @@ class ReadOptions(BaseModel):
         description="Vazio = primeira aba.",
         json_schema_extra=ui(widget="sheet", group="Leitura", show_if={"$format": ["excel"]}),
     )
+    sheets: list[str] = Field(
+        default_factory=list,
+        title="Abas empilhadas",
+        description="Lê estas abas, na ordem, e junta numa tabela só, casando as colunas pelo nome. "
+        "Vazio = só a aba acima.",
+        json_schema_extra=ui(widget="sheets", group="Leitura", show_if={"$format": ["excel"]}),
+    )
+    sheet_column: str = Field(
+        "aba",
+        max_length=64,
+        title="Coluna com o nome da aba",
+        description="Nas abas empilhadas, diz de que aba veio cada linha.",
+        json_schema_extra=ui(group="Leitura", show_if={"$format": ["excel"]}),
+    )
     skip_rows: int = Field(
         0,
         ge=0,

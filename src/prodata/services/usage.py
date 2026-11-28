@@ -51,8 +51,19 @@ def _downstream(edges: list[dict[str, Any]], start: str) -> list[str]:
     return seen
 
 
-def _brief(node: dict[str, Any]) -> dict[str, str]:
-    return {"id": str(node.get("id")), "label": str(node.get("label") or ""), "type": str(node.get("type"))}
+def _brief(node: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "id": str(node.get("id")),
+        "label": str(node.get("label") or ""),
+        "type": str(node.get("type")),
+    }
+    raw = node.get("config")
+    config: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if node.get("type") == "io.input_data" and (config.get("sheets") or config.get("sheet")):
+        # Abas do Excel que a caixa lê (spec 056): a vista Dados mostra "onde é usada" por aba.
+        sheets = config.get("sheets") or [config.get("sheet")]
+        out["sheets"] = [str(s) for s in sheets if isinstance(s, str) and s]
+    return out
 
 
 def _uses(data: dict[str, Any], has_constants: bool = True) -> dict[str, dict[str, Any]]:

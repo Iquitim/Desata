@@ -104,7 +104,11 @@ def _source_annotation(cfg: InputDataConfig) -> str:
         return "PDF · " + friendly.get(out, f"linhas de {out.removeprefix('itens_')}")
     if source_api_id(cfg.dataset):
         return "API"
-    return "Consulta de banco" if source_query_id(cfg.dataset) else cfg.dataset
+    if source_query_id(cfg.dataset):
+        return "Consulta de banco"
+    if cfg.sheets:  # abas do Excel (spec 056, RF-5623)
+        return f"{cfg.dataset} · {len(cfg.sheets)} abas empilhadas"
+    return f"{cfg.dataset} · aba {cfg.sheet}" if cfg.sheet else cfg.dataset
 
 
 def _source_on_request(ctx: NodeContext, cfg: InputDataConfig) -> str | None:

@@ -17,6 +17,7 @@ from prodata.documents.store import PdfStore
 from prodata.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
 from prodata.ingestion.detect import EXTENSIONS
 from prodata.ingestion.folders import FolderSources, source_folder_id
+from prodata.ingestion.sheets import SheetChoices
 
 CHUNK = 1024 * 1024
 
@@ -29,6 +30,10 @@ class DatasetInfo(BaseModel):
     # Arquivo vinculado (spec 017): lido onde está, sempre na versão atual. None = cópia enviada.
     linked_path: str | None = None
     missing: bool = False
+    # Excel (spec 056): as abas do arquivo, as escolhidas para aparecer como tabelas e se a pessoa já escolheu.
+    sheets: list[str] | None = None
+    chosen: list[str] | None = None
+    decided: bool = False
 
 
 def resolve_inside(base: Path, name: str) -> Path:
@@ -62,6 +67,8 @@ class DatasetStore:
         self.folders = FolderSources(root.with_name(root.name + "_pastas.json"))
         # Leitores de PDF (spec 037): fontes, extrações e correções, também ao lado.
         self.pdfs = PdfStore(root)
+        # Abas do Excel escolhidas para aparecer como tabelas (spec 056).
+        self.sheet_choices = SheetChoices(root.with_name(root.name + "_abas.json"))
 
     # ------------------------------------------------------------------ vínculos (spec 017)
 
@@ -204,6 +211,7 @@ class DatasetStore:
         return self.info(target)
 
     def delete(self, name: str) -> None:
+        self.sheet_choices.forget(name)
         links = self._links()
         if name in links:  # vínculo: só esquece o caminho; o arquivo do usuário fica intacto
             del links[name]

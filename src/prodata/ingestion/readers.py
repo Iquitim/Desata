@@ -15,6 +15,7 @@ from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError
 from prodata.ingestion import detect
 from prodata.ingestion.options import ReadOptions
+from prodata.ingestion.sheets import sheet_names
 
 PREVIEW_BYTES = 8 * 1024 * 1024
 # Acima disso, contar linhas de um CSV não-UTF-8 exigiria reencodar o arquivo inteiro.
@@ -49,9 +50,13 @@ def read_table_noted(
     """Como ``read_table``, e as notas da leitura para a caixa mostrar (colunas protegidas como texto)."""
     opts = resolve_options(path, options)
     notes: list[str] = []
+    if opts.format == "excel":
+        _check_sheets(path, opts)  # aba que sumiu do arquivo: dita pelo nome (spec 056, RF-5641)
     try:
         if opts.format == "csv":
             df = _read_csv(path, opts, n_rows, notes)
+        elif opts.format == "excel" and opts.sheets:
+            return _read_stacked(path, opts, n_rows, notes), notes
         else:
             df = _READERS[opts.format](path, opts, n_rows)
     except (pl.exceptions.PolarsError, fastexcel.FastExcelError, OSError, ValueError) as exc:
@@ -84,7 +89,56 @@ def inspect_file(path: Path, options: ReadOptions, rows: int = 50) -> dict[str, 
 
 
 def excel_sheets(path: Path) -> list[str]:
-    return list(fastexcel.read_excel(path).sheet_names)
+    return sheet_names(path)
+
+
+def _check_sheets(path: Path, opts: ReadOptions) -> None:
+    wanted = [*opts.sheets] or ([opts.sheet] if opts.sheet else [])
+    if not wanted:
+        return
+    try:
+        existing = sheet_names(path)
+    except (fastexcel.FastExcelError, OSError) as exc:
+        raise InvalidInputError(f"Falha ao ler '{path.name}' como excel: {exc}") from exc
+    missing = [s for s in wanted if s not in existing]
+    if missing:
+        what = f"A aba {missing[0]}" if len(missing) == 1 else f"As abas {', '.join(missing)}"
+        verb = "não existe" if len(missing) == 1 else "não existem"
+        raise InvalidInputError(f"{what} {verb} mais em {path.name}. Abas do arquivo: {', '.join(existing)}.")
+
+
+def _read_stacked(path: Path, opts: ReadOptions, n_rows: int | None, notes: list[str]) -> pl.DataFrame:
+    """Abas empilhadas (spec 056, RF-5631..5634): cada aba com as mesmas opções, juntas pelo nome das colunas."""
+    column = opts.sheet_column.strip() or "aba"
+    frames: list[tuple[str, pl.DataFrame]] = []
+    for name in opts.sheets:
+        one = opts.model_copy(update={"sheet": name, "sheets": []})
+        frames.append((name, _skip_columns(_read_excel(path, one, n_rows), one)))
+    all_cols = list(dict.fromkeys(c for _, df in frames for c in df.columns))
+    if column in all_cols:
+        raise InvalidInputError(
+            f"A planilha já tem uma coluna chamada {column!r}: escolha outro nome para a coluna com o nome da aba."
+        )
+    missing = [f"{name} não tem {', '.join(c for c in all_cols if c not in df.columns)}"
+               for name, df in frames if any(c not in df.columns for c in all_cols)]  # fmt: skip
+    mixed = []
+    for col in all_cols:
+        types = {
+            name: df.schema[col] for name, df in frames if col in df.columns and df.schema[col] != pl.Null
+        }
+        if len(set(types.values())) > 1:
+            mixed.append(col)
+    if mixed:  # tipos diferentes na mesma coluna: o tipo comum, como no Union (inteiro e decimal → decimal; com texto → texto)
+        notes.append(
+            f"Coluna(s) com tipos diferentes entre as abas, juntadas no tipo que comporta os dois: {', '.join(mixed)}."
+        )
+    if missing:
+        notes.append(f"Colunas que faltam em algumas abas ficam vazias nelas: {'; '.join(missing)}.")
+    stacked = pl.concat(
+        [df.select(pl.lit(name, pl.String).alias(column), pl.all()) for name, df in frames],
+        how="diagonal_relaxed",
+    )
+    return stacked.head(n_rows) if n_rows is not None else stacked
 
 
 def count_rows(path: Path, opts: ReadOptions) -> int | None:
@@ -95,6 +149,11 @@ def count_rows(path: Path, opts: ReadOptions) -> int | None:
                 return int(pl.scan_parquet(path).select(pl.len()).collect().item())
             case "arrow":
                 return int(pl.scan_ipc(path).select(pl.len()).collect().item())
+            case "excel" if opts.sheets:
+                return sum(
+                    int(_load_sheet(path, opts.model_copy(update={"sheet": s}), None).total_height)
+                    for s in opts.sheets
+                )
             case "excel":
                 return int(_load_sheet(path, opts, None).total_height)
             case "csv" if opts.encoding in ("utf-8", "utf-8-sig"):
