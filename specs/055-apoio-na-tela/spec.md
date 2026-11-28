@@ -56,7 +56,7 @@ Situação conferida no código:
 |----|-----------|
 | RF-5501 | **Minimapa** no canto inferior direito do canvas do Designer: as caixas como retângulos na cor da família (`--cat-*`), as etapas como áreas na cor delas (recolhidas, pelo cartão), os fios como linhas finas e o retângulo da área visível. Fundo, borda e sombra seguem os tokens de superfície; nos dois temas. |
 | RF-5502 | **Navegar pelo minimapa:** clicar leva o centro da tela àquele ponto; arrastar o retângulo da área visível anda pela tela ao vivo. Rolar a roda sobre o minimapa dá zoom no canvas, centrado no ponto. Teclado: o minimapa recebe foco (Tab) e as setas andam pela tela. |
-| RF-5503 | **Ligar e desligar** em **Exibir → Minimapa** e pelo botão próprio na barra de ferramentas do canvas, lembrado neste computador. Vem **ligado**. Some sozinho quando o fluxo inteiro cabe na tela e não há caixa distante (RF-5511), e volta quando deixa de caber; uma dica explica isso na primeira vez. |
+| RF-5503 | **Quando aparece** (revisado em 2026-11-28, a pedido do usuário: "polui muito"): por padrão, **só quando há caixa distante** (RF-5511), que é quando ele ajuda a voltar; fluxo grande sem caixa longe deixa o canto limpo. **Exibir → Minimapa** liga o modo **sempre**: aparece sempre que o fluxo não cabe na tela. Lembrado neste computador; vem **desligado** (só o automático). O botão × do minimapa esconde até a próxima vez que uma caixa ficar longe (no modo sempre, desliga o modo). |
 | RF-5504 | **Tamanho:** até 200 × 140 px, mantendo a proporção do fluxo; não cobre a barra de ferramentas nem os painéis; acompanha painéis abertos e fechados. Caixas selecionadas aparecem destacadas; a caixa em execução pisca suave (desligado com "reduzir movimento"). |
 | RF-5505 | **Desempenho:** redesenhar o minimapa ao mover a tela ou uma caixa custa menos de 2 ms com 300 caixas (medido na conferência de tela). |
 
@@ -105,7 +105,7 @@ Situação conferida no código:
 
 ## Critérios de aceite
 
-- CA-01: com 60 caixas, o minimapa mostra todas, o retângulo acompanha a tela, clicar e arrastar navegam, e o
+- CA-01: sem caixa longe, o minimapa não aparece (a não ser no modo sempre); com uma caixa longe, aparece sozinho. Com 60 caixas, o minimapa mostra todas, o retângulo acompanha a tela, clicar e arrastar navegam, e o
   redesenho fica abaixo de 2 ms com 300 caixas.
 - CA-02: segurar uma caixa na borda por 10 segundos leva a tela no máximo 1 tela além do fim do fluxo.
 - CA-03: uma caixa colocada a 6.000 px do fluxo gera o aviso ao soltar; **Desfazer** volta a caixa ao lugar;
