@@ -5,7 +5,7 @@
 
 Para cada marca: versão, biblioteca, o fluxo de exemplo inteiro (com a etapa de PDFs e o laço), o código de saída de um
 fluxo inexistente, a versão oficial de um espaço da equipe (assinatura conferida no executável) e o executável da
-tarefa agendada gravando o histórico. Usa uma pasta de dados temporária: não mexe
+tarefa agendada gravando o histórico, e o arquivo do fluxo com a marca (spec 057). Usa uma pasta de dados temporária: não mexe
 na biblioteca de ninguém. Sai com 1 se alguma conferência falhar.
 """
 
@@ -216,6 +216,88 @@ def conferir(brand: str, check: Checks) -> None:
         last = json.loads(lines[-1]) if lines else {}
         check("tarefa agendada executa e grava o histórico",
               code == 0 and last.get("status") == "ok" and last.get("schedule_id") == "abcdef12", (code, last))  # fmt: skip
+    flow_file(brand, data, env, check)
+
+
+def _registry_value(path: str) -> str | None:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return str(winreg.QueryValueEx(key, "")[0])
+    except OSError:
+        return None
+
+
+def _installed_handler(command: str | None) -> bool:
+    """O comando registrado antes é de uma versão instalada (o desinstalador está ao lado do executável)?"""
+    if not command or not command.startswith('"'):
+        return False
+    exe = Path(command[1 : command.find('"', 1)])
+    return exe.is_file() and any(exe.parent.glob("unins*.exe"))
+
+
+def flow_file(brand: str, data: Path, env: dict[str, str], check: Checks) -> None:
+    """Spec 057: ícone do arquivo no pacote; a linha de comando abre a extensão da marca; a portátil se registra e
+    entrega o fluxo à janela aberta (dois cliques com o programa aberto). O registro do usuário volta como estava."""
+    from prodata.brand import load
+
+    b = load(BRAND_IDS.get(brand, brand.lower()))
+    app = DIST / brand
+    check("arquivo.ico no pacote", (app / "arquivo.ico").is_file())
+    wf = data / f"Conferencia{b.flow_ext}"
+    wf.write_text(json.dumps({"id": "conferencia_ext", "name": "Conferência da extensão", "edges": [], "nodes": [
+        {"id": "t", "type": "io.text_input", "config": {"table": {"columns": ["a"], "rows": [["1"]]}}}]}), encoding="utf-8")  # fmt: skip
+    res = subprocess.run(  # noqa: S603 (executável do pacote, argumentos fixos)
+        [str(app / "prodata-cli.exe"), "run", str(wf)], env=env, capture_output=True, timeout=200, check=False
+    )
+    check(
+        f"a linha de comando executa um arquivo {b.flow_ext}",
+        res.returncode == 0,
+        res.stderr.decode("utf-8", "replace")[-300:],
+    )
+    if sys.platform != "win32" or any(app.glob("unins*.exe")):
+        return
+    ext_key = rf"Software\Classes\{b.flow_ext}"
+    cmd_key = rf"Software\Classes\{b.prog_id}\shell\open\command"
+    before = (_registry_value(ext_key), _registry_value(cmd_key))
+    gui = app / f"{brand}.exe"
+    window = subprocess.Popen([str(gui)], env=env)  # noqa: S603
+    try:
+        import time
+
+        for _ in range(90):  # a janela grava janela.json quando o servidor sobe
+            if (data / "janela.json").is_file():
+                break
+            time.sleep(1)
+        command = _registry_value(cmd_key) or ""
+        if _installed_handler(before[1]):
+            check("com a versão instalada, a portátil não toma o registro", str(gui) not in command, command)
+        else:
+            check(
+                f"a portátil registra {b.flow_ext} para esta cópia",
+                str(gui) in command and _registry_value(ext_key) == b.prog_id,
+                command,
+            )
+        second = subprocess.run([str(gui), str(wf)], env=env, timeout=60, check=False)  # noqa: S603
+        log = (data / "logs" / "prodata.log").read_text(encoding="utf-8", errors="replace")
+        check(
+            "dois cliques com a janela aberta entregam o fluxo a ela",
+            second.returncode == 0 and "entregue à janela aberta" in log,
+        )
+    finally:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(window.pid)], capture_output=True, check=False)  # noqa: S603, S607
+        import winreg
+
+        for path, value in ((ext_key, before[0]), (cmd_key, before[1])):
+            if value is None:
+                import contextlib
+
+                with contextlib.suppress(OSError):
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+            else:
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as key:
+                    winreg.SetValueEx(key, "", 0, winreg.REG_SZ, value)
 
 
 def main() -> int:
