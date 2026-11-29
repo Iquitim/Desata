@@ -3,6 +3,8 @@
 - ``packaging/prodata.ico``: ícone do executável e do instalador.
 - ``packaging/wizard-*.bmp``: imagens das telas do instalador (Inno Setup), em três escalas.
 - ``packaging/splash.png``: tela de abertura mostrada enquanto o programa carrega (spec 018).
+- ``packaging/arquivo.ico``: ícone do arquivo do fluxo no Windows (spec 057): ``icone-arquivo.png`` da marca, ou uma
+  folha com a dobra no canto e o símbolo da marca, nas cores da paleta clara.
 
 O ícone vem de ``marcas/<id>/icone.png`` (e ``icone-escuro.png``, quando existe, para os fundos da cor da barra).
 """
@@ -137,7 +139,34 @@ def splash_image(version: str) -> Image.Image:
     return img
 
 
+def file_icon(size: int) -> Image.Image:
+    """Folha com a dobra no canto, borda e dobra nas cores da marca, e o símbolo dela no centro (spec 057)."""
+    own = BRAND.dir / "icone-arquivo.png"
+    if own.is_file():
+        return _shield(own, size)
+    scale = 8  # desenha grande e reduz: bordas suaves em 16 px
+    s = size * scale
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    left, right, top, bottom = round(s * 0.16), round(s * 0.84), round(s * 0.04), round(s * 0.96)
+    fold = round(s * 0.22)
+    line = max(scale, round(s * (0.028 if size >= 48 else 0.05)))
+    page = [(left, top), (right - fold, top), (right, top + fold), (right, bottom), (left, bottom)]
+    draw.polygon(page, fill=WHITE, outline=NAVY, width=line)
+    draw.polygon([(right - fold, top), (right - fold, top + fold), (right, top + fold)], fill=GOLD, outline=NAVY, width=line)
+    mark = round((right - left) * (0.72 if size >= 48 else 0.9))  # pequeno: o símbolo ocupa mais, para ler em 16 px
+    symbol = _shield(SHIELD, mark)
+    img.alpha_composite(symbol, (round((left + right - mark) / 2), round(top + fold + (bottom - top - fold - mark) / 2)))
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+FILE_ICON = HERE / "arquivo.ico"
+
+
 def main() -> None:
+    files = [file_icon(s) for s in SIZES]
+    files[-1].save(FILE_ICON, format="ICO", sizes=[(s, s) for s in SIZES], append_images=files[:-1])
+    print(f"Ícone do arquivo do fluxo gerado: {FILE_ICON}")
     source = Image.open(SHIELD).convert("RGBA")
     images = [source.resize((s, s), Image.Resampling.LANCZOS) for s in SIZES]
     images[-1].save(OUT, format="ICO", sizes=[(s, s) for s in SIZES], append_images=images[:-1])

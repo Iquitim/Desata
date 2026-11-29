@@ -20,6 +20,7 @@ import { minimapOn, setMinimap } from './canvas_minimap.js';
 import { gatherDistant, gatherReason } from './canvas_distant.js';
 import { recoveryOn, toggleRecovery } from './recovery.js';
 import { openRecoveryDialog } from './recovery_dialog.js';
+import { associationItems } from './session_start.js';
 import { autoBlockedReason, autosaveActive, setAutosave } from './save_flow.js';
 import { runNoticeOn, setRunNotice } from './run_notice.js';
 import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js';
@@ -48,6 +49,7 @@ const fileItems = (a) => [
   { label: 'Abrir arquivo…', icon: 'file', onSelect: () => a.openFile() },
   { label: 'Versões anteriores…', icon: 'undo', disabled: Boolean(versionsBlockedReason()), title: versionsBlockedReason() ? `Indisponível: ${versionsBlockedReason()}.` : 'O que foi guardado a cada Salvar, com prévia e Restaurar', onSelect: () => openVersionsDialog() },
   { label: 'Recuperar trabalho…', icon: 'shield', title: 'Cópias de mudanças não salvas de sessões anteriores (spec 055)', onSelect: () => openRecoveryDialog() },
+  ...associationItems(), // portátil (spec 057)
   { label: 'Recuperação automática', checked: recoveryOn(), title: 'Guarda uma cópia das mudanças não salvas, para voltar depois de fechar sem querer ou de uma queda de energia', onSelect: toggleRecovery },
   'separator',
   { label: 'Agendar este fluxo…', icon: 'clock', disabled: !store.workflow, onSelect: () => openScheduleDialog() },

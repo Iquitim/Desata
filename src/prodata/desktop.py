@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import importlib
+import json
 import logging
 import os
 import re
@@ -21,9 +22,12 @@ import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from prodata.brand import marca
+from prodata.desktop_assoc import ensure_portable_association
+from prodata.desktop_open import flow_arg, forget_instance, hand_off, write_instance
+from prodata.services.workflows import is_flow_file
 
 APP_NAME = marca().nome
 log = logging.getLogger("prodata.desktop")
@@ -382,6 +386,11 @@ def main() -> None:
     log_file = _setup_logging(data_dir)
     if source is not None:
         _offer_brand_migration(source, data_dir)
+    wanted = flow_arg(sys.argv)
+    if wanted and hand_off(data_dir, wanted):  # programa já aberto: o fluxo abre numa aba dele (spec 057)
+        log.info("Fluxo %s entregue à janela aberta", wanted)
+        close_splash()
+        return
     try:
         run(data_dir)
     except Exception as exc:
@@ -460,6 +469,33 @@ def _offer_brand_migration(source: Any, data_dir: Path) -> None:
     log.info("Dados trazidos de %s (senhas: %s, faltando: %d)", source.folder, wants, len(missing))
 
 
+def _open_in_window(window: Any, path: str) -> None:
+    """Abre o fluxo numa aba da janela e a traz para a frente (spec 057, RF-5713)."""
+    window.evaluate_js(f"window.prodataOpenPath && window.prodataOpenPath({json.dumps(path)})")
+    try:
+        window.restore()
+        window.on_top = True
+        window.on_top = False
+    except Exception as exc:
+        log.info("Não foi possível trazer a janela para a frente: %s", exc)
+
+
+def _watch_drops(window: Any) -> None:
+    """Arrastar um arquivo de fluxo do Explorer para a janela abre numa aba (RF-5716): só o desktop sabe o caminho."""
+    from webview.dom import DOMEventHandler
+
+    def dropped(event: dict[str, Any]) -> None:
+        for item in (event.get("dataTransfer") or {}).get("files") or []:
+            path = item.get("pywebviewFullPath") or ""
+            if path and is_flow_file(Path(path).name):
+                _open_in_window(window, path)
+
+    try:
+        window.dom.document.events.drop += DOMEventHandler(dropped, prevent_default=False)
+    except Exception as exc:
+        log.info("Arrastar do Explorer indisponível: %s", exc)
+
+
 def run(data_dir: Path) -> None:
     splash_text("Carregando o motor de dados…")
     import uvicorn
@@ -472,11 +508,12 @@ def run(data_dir: Path) -> None:
     port = choose_port()
     url = f"http://127.0.0.1:{port}"
     settings = Settings(host="127.0.0.1", port=port, cors_origins=[url])
+    app = create_app(settings)
     log.info("%s %s iniciando em %s (dados: %s)", APP_NAME, __version__, url, data_dir)
 
     # log_config=None: o padrão do uvicorn escreve no console, que não existe no executável.
     config = uvicorn.Config(
-        create_app(settings),
+        app,
         host="127.0.0.1",
         port=port,
         log_config=None,
@@ -493,15 +530,22 @@ def run(data_dir: Path) -> None:
 
     webview.settings["ALLOW_DOWNLOADS"] = True  # exportações do Output Data
     api = DesktopApi()
+    # Spec 057: o fluxo pedido pelo Windows (dois cliques) abre já na primeira tela; os seguintes chegam por pedido.
+    first = flow_arg(sys.argv)
+    start_url = f"{url}/?abrir={quote(first)}" if first else url
+    app.state.association_notice = ensure_portable_association(marca(), data_dir)
     api._window = webview.create_window(
         _window_title(),
-        url,
+        start_url,
         width=1440,
         height=900,
         min_size=(1024, 680),
         text_select=True,
         js_api=api,
     )
+    app.state.window_secret = write_instance(data_dir, port)
+    app.state.open_path = lambda path: _open_in_window(api._window, path)
+    api._window.events.loaded += lambda: _watch_drops(api._window)
     api._window.events.closing += api._on_closing
     api._window.events.shown += close_splash
     api._window.events.loaded += close_splash
@@ -509,6 +553,7 @@ def run(data_dir: Path) -> None:
     webview.start(_splash_failsafe, private_mode=False, storage_path=str(data_dir / "webview"))
 
     log.info("Janela fechada; encerrando servidor")
+    forget_instance(data_dir)
     server.should_exit = True
     thread.join(timeout=10)
 

@@ -126,6 +126,9 @@ def build_setup(ver: str, brand: Brand) -> Path | None:
             f"/DAppName={brand.nome}",
             f"/DShortName={brand.nome_curto}",
             f"/DPublisher={brand.publisher}",
+            f"/DFileExt={brand.flow_ext.lstrip('.')}",  # arquivo do fluxo com a marca (spec 057)
+            f"/DFileDesc={brand.flow_description}",
+            f"/DProgId={brand.prog_id}",
             str(PACKAGING / "installer.iss"),
         ],
         check=True,
@@ -162,6 +165,8 @@ def main() -> None:
     step("Executável (PyInstaller)")
     shutil.rmtree(app_dir, ignore_errors=True)
     build_exe()
+    # Ícone do arquivo do fluxo ao lado do executável: o instalador e a portátil apontam o registro para ele (spec 057).
+    shutil.copy2(PACKAGING / "arquivo.ico", app_dir / "arquivo.ico")
     manual_images(brand, app_dir, args.prints)
 
     step("Pacote portátil (.zip)")

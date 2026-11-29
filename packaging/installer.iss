@@ -1,5 +1,6 @@
 ; Inno Setup: instalador do programa (spec 008, RF-805). A marca vem do build.py (spec 036):
-; /DAppVersion, /DSourceDir, /DAppId, /DAppName, /DShortName e /DPublisher.
+; /DAppVersion, /DSourceDir, /DAppId, /DAppName, /DShortName e /DPublisher; e o arquivo do fluxo (spec 057):
+; /DFileExt, /DFileDesc e /DProgId.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -34,6 +35,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; O Windows redesenha os ícones dos arquivos do fluxo depois de instalar e de desinstalar (spec 057).
+ChangesAssociations=yes
 
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -43,6 +46,13 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDesc
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; Arquivo do fluxo com a extensão e o ícone da marca, só para este usuário (spec 057, RF-5711). Desinstalar apaga.
+Root: HKCU; Subkey: "Software\Classes\.{#FileExt}"; ValueType: string; ValueName: ""; ValueData: "{#ProgId}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueName: ""; ValueData: "{#FileDesc}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\arquivo.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ShortName}.exe"" ""%1"""
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#ShortName}.exe"

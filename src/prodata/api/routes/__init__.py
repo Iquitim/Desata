@@ -6,6 +6,7 @@ from prodata.api.routes import (
     constants,
     dashboard,
     datasets,
+    desktop,
     execution,
     files,
     folders,
@@ -54,4 +55,5 @@ routers = [
     team.router,
     public_data.router,
     recovery.router,
+    desktop.router,
 ]

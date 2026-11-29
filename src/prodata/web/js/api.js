@@ -167,6 +167,8 @@ export const api = {
   recordVersion: (id, workflow, origin, path = null) => request('POST', `/api/workflows/${enc(id)}/versions`, { workflow, origin, path }),
   // Recuperação depois de fechar ou de uma queda (spec 055)
   recoveryList: () => request('GET', '/api/recovery'),
+  association: () => request('GET', '/api/desktop/associacao'), // arquivo da marca na portátil (spec 057)
+  undoAssociation: () => request('DELETE', '/api/desktop/associacao'),
   recoveryDigest: (workflow) => request('POST', '/api/recovery/digest', { workflow }),
   recoveryGet: (key) => request('GET', `/api/recovery/${enc(key)}`),
   recoverySave: (key, copy) => request('PUT', `/api/recovery/${enc(key)}`, copy),

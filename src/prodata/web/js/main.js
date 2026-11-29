@@ -53,8 +53,8 @@ import { initCnpj } from './cnpj_ui.js';
 import { initTeamComments } from './team_comments.js';
 import { ensureSecrets } from './team_definitions.js';
 import { initTeamEditing, openSpaceFlow } from './team_editing.js';
-import { dropSessionCopies, initRecovery } from './recovery.js';
-import { initRecoveryDialog, openRecoveryDialog } from './recovery_dialog.js';
+import { dropSessionCopies } from './recovery.js';
+import { startSession } from './session_start.js';
 
 const LAST_WORKFLOW = 'prodata.lastWorkflow'; // versões anteriores (antes das abas)
 
@@ -751,9 +751,7 @@ async function boot() {
   await restoreTabs();
   buildTabs();
   emit('tabs');
-  initRecoveryDialog(open);
-  await openRecoveryDialog({ startup: true }); // spec 055: o que ficou sem salvar na sessão anterior
-  initRecovery();
+  await startSession({ open, openFile }); // recuperação (spec 055) e o fluxo pedido pelo Windows (spec 057)
   announceRenamedTabs(returning);
   if (store.workflow.nodes.length) await run(null, { auto: true });
   if (!store.inspect.nodeId && store.workflow.nodes.length) inspect(store.workflow.nodes[0].id);

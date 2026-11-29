@@ -12,7 +12,7 @@ import { emit, mutate, on, sourceLabel, store } from './store.js';
 import { chooseDataFile } from './desktop.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 import { brand } from './brand.js';
-import { askSheetsAfterUpload } from './excel_sheets.js';
+import { askSheetsAfterUpload, dropSource } from './excel_sheets.js';
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
@@ -143,13 +143,16 @@ export function enableFileDropOnCanvas(viewport) {
   });
   viewport.addEventListener('dragleave', () => viewport.classList.remove('file-over'));
   viewport.addEventListener('drop', (e) => {
-    if (!e.dataTransfer.files.length) return;
+    const isFlow = (f) => (store.catalog.flow_extensions || []).some((ext) => f.name.toLowerCase().endsWith(ext));
+    const files = [...e.dataTransfer.files].filter((f) => !isFlow(f)); // arquivo de fluxo abre numa aba (spec 057)
+    if (!files.length) return;
     e.preventDefault();
     viewport.classList.remove('file-over');
     const at = toWorld(e.clientX, e.clientY);
     let offset = 0;
-    uploadFiles([...e.dataTransfer.files], {
+    uploadFiles(files, {
       onUploaded: (info) => {
+        if (dropSource(info.name, null, at.x - 94, at.y - 28 + offset)) { offset += 110; return; } // várias abas (spec 056)
         const created = addNode('io.input_data', at.x - 80, at.y - 28 + offset, { dataset: info.name, __label: sourceLabel(info.name) });
         offset += 110;
         if (created && info.format === 'excel') {

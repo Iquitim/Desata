@@ -228,6 +228,11 @@ class Brand(BaseModel):
         return f".{FileType(extensao=ext).extensao}"
 
     @property
+    def prog_id(self) -> str:
+        """Identificador do tipo de arquivo no Windows (spec 057): "PRODATA.Fluxo", "Desata.Fluxo"."""
+        return f"{re.sub(r'[^A-Za-z0-9]', '', self.nome_curto) or 'Programa'}.Fluxo"
+
+    @property
     def flow_description(self) -> str:
         return (self.arquivo.descricao if self.arquivo else "") or f"Fluxo do {self.nome}"
 
