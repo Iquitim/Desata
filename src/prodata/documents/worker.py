@@ -143,6 +143,41 @@ def _job_peak_memory(job: int) -> int:
     return int(info.PeakProcessMemoryUsed) if ok else 0
 
 
+def _set_job_memory_limit(job: int, limit_bytes: int) -> None:
+    """Muda o teto de memória de um Job Object já criado (o processo continua dentro dele)."""
+    kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)  # noqa: B009
+    info = _ExtendedLimits()
+    info.BasicLimitInformation.LimitFlags = _LIMIT_PROCESS_MEMORY | _LIMIT_KILL_ON_JOB_CLOSE
+    info.ProcessMemoryLimit = max(1, int(limit_bytes))
+    if not kernel32.SetInformationJobObject(
+        ctypes.c_void_p(job), _EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)
+    ):
+        raise OSError("não foi possível ajustar o limite de memória do processo separado")
+
+
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def _process_commit(pid: int) -> int:
+    """Memória comprometida (a que o Job Object limita) de outro processo, em bytes; 0 se o sistema não disser."""
+    from prodata.engine.metrics import _Counters
+
+    kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)  # noqa: B009
+    psapi = getattr(ctypes, "WinDLL")("psapi", use_last_error=True)  # noqa: B009
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    process = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not process:
+        return 0
+    try:
+        counters = _Counters()
+        counters.cb = ctypes.sizeof(_Counters)
+        if not psapi.GetProcessMemoryInfo(ctypes.c_void_p(process), ctypes.byref(counters), counters.cb):
+            return 0
+        return int(counters.PagefileUsage)
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(process))
+
+
 def _close_job(job: int) -> None:
     getattr(ctypes, "WinDLL")("kernel32").CloseHandle(ctypes.c_void_p(job))  # noqa: B009
 

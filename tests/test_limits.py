@@ -540,3 +540,67 @@ def test_isolated_node_memory_limit_ca03_keeps_program_alive(tmp_path: Path, sto
         worker = getattr(runner, "_isolated", None)
         if worker is not None:
             worker.close()
+
+
+def _small_flow(box: dict[str, Any]) -> Workflow:
+    return Workflow.model_validate(
+        {
+            "id": "iso_small",
+            "nodes": [
+                {
+                    "id": "a",
+                    "type": "io.text_input",
+                    "config": {"table": {"columns": ["v"], "rows": [["1"], ["2"]]}},
+                },
+                {"id": "s", **box},
+            ],
+            "edges": [
+                {"id": "e1", "source": "a", "sourceHandle": "out", "target": "s", "targetHandle": "in"}
+            ],
+        }
+    )
+
+
+@pytest.mark.lento
+def test_box_memory_limit_counts_only_what_the_box_uses(tmp_path: Path, store: DatasetStore) -> None:
+    """RF-5213: a caixa com limite próprio vai para o processo separado; o limite vale para o que ela usar, não para
+    o Python e as bibliotecas já carregados nele. Uma caixa de 2 linhas passa com 100 MB; a que precisa de GBs para
+    sem mostrar um pico menor que o limite; e o processo segue servindo as caixas seguintes."""
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    runner = WorkflowRunner(ResultCache(tmp_path / "cache"), store, exports)
+    sort = {"type": "prep.sort", "config": {"sorts": [{"column": "v"}], "limit_memory_mb": 100}}
+    try:
+        for box in (
+            sort,
+            {
+                "type": "transform.sql_query",
+                "config": {"sql": "SELECT * FROM input_1", "limit_memory_mb": 100},
+            },
+        ):
+            runner.cache.clear_workflow("iso_small")
+            res = runner.run(_small_flow(box)).node_results["s"]
+            assert res.status == "executed", res.error
+            assert "isolada" in res.extra  # foi mesmo para o processo separado
+
+        runner.cache.clear_workflow("iso_small")
+        big = {
+            "type": "transform.sql_query",
+            "config": {
+                "sql": "SELECT i, md5(i::VARCHAR) AS h FROM range(60000000) t(i) ORDER BY h",
+                "limit_memory_mb": 300,
+            },
+        }
+        res = runner.run(_small_flow(big)).node_results["s"]
+        assert res.status == "error" and "Passou do limite de memória de 300 MB" in (res.error or ""), (
+            res.error
+        )
+        peak = res.extra["limit_hit"]["peak_bytes"]
+        assert peak == 0 or peak >= 300 * 2**20  # nunca "pico" menor que o limite
+
+        runner.cache.clear_workflow("iso_small")
+        assert runner.run(_small_flow(sort)).node_results["s"].status == "executed"
+    finally:
+        worker = getattr(runner, "_isolated", None)
+        if worker is not None:
+            worker.close()

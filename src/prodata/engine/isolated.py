@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import multiprocessing as mp
+import os
 import shutil
 import sys
 import threading
@@ -103,13 +104,33 @@ class IsolatedError(errors.ProdataError):
     """Falha que não é da caixa: o processo caiu, passou da memória ou foi parado."""
 
 
-def _serve(conn: Connection, memory_mb: int, data_root: str, exports: str) -> None:
-    """Laço do processo filho: (tipo, configuração, entradas, pasta) → ("ok", saídas, extra, pico) ou ("erro", …)."""
-    if sys.platform != "win32":
-        import resource
+# As bibliotecas de álgebra linear reservam memória para cada núcleo ao carregar (no computador de referência, 565 MB
+# comprometidos contra 84 MB com uma thread). As caixas que isolam usam Polars e DuckDB, que não dependem delas.
+_ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
-        limit = memory_mb * 2**20
-        getattr(resource, "setrlimit")(getattr(resource, "RLIMIT_AS"), (limit, limit))  # noqa: B009
+
+def _address_space_limit(extra_bytes: int) -> None:
+    """Fora do Windows: o teto vale para o que a caixa usar além do que o processo já ocupa (RF-5213)."""
+    import resource
+
+    rlimit_as = getattr(resource, "RLIMIT_AS")  # noqa: B009
+    _soft, hard = getattr(resource, "getrlimit")(rlimit_as)  # noqa: B009
+    if extra_bytes <= 0:
+        getattr(resource, "setrlimit")(rlimit_as, (hard, hard))  # noqa: B009
+        return
+    page = int(getattr(os, "sysconf")("SC_PAGE_SIZE"))  # noqa: B009 (não existe no Windows)
+    used = int(Path("/proc/self/statm").read_text(encoding="ascii").split()[0]) * page
+    soft = used + extra_bytes
+    if hard != getattr(resource, "RLIM_INFINITY"):  # noqa: B009
+        soft = min(soft, hard)
+    getattr(resource, "setrlimit")(rlimit_as, (soft, hard))  # noqa: B009
+
+
+def _serve(conn: Connection, data_root: str, exports: str) -> None:
+    """Laço do processo filho: avisa "pronto" depois de carregar tudo; então (tipo, configuração, entradas, pasta,
+    ids, teto) → ("ok", saídas, extra, pico, subida) ou ("erro", …)."""
+    for var in _ONE_THREAD:
+        os.environ.setdefault(var, "1")
     from prodata.engine.metrics import MemorySampler
     from prodata.ingestion import DatasetStore
     from prodata.nodes import REGISTRY
@@ -117,11 +138,18 @@ def _serve(conn: Connection, memory_mb: int, data_root: str, exports: str) -> No
 
     datasets = DatasetStore(Path(data_root), max_bytes=0)
     sampler = MemorySampler()
+    conn.send(
+        ("pronto",)
+    )  # o programa mede a memória do processo depois daqui (a base do teto de cada caixa)
     while True:
         try:
-            node_type, config, inputs, folder, ids = conn.recv()
+            node_type, config, inputs, folder, ids, limit_bytes = conn.recv()
         except EOFError, OSError:
             return
+        if (
+            sys.platform != "win32"
+        ):  # no Windows, o teto é o Job Object, ajustado pelo programa antes do pedido
+            _address_space_limit(limit_bytes)
         try:
             spec = REGISTRY[node_type]
             cfg = spec.config.model_validate(config)
@@ -138,16 +166,19 @@ def _serve(conn: Connection, memory_mb: int, data_root: str, exports: str) -> No
             conn.send(("ok", out, output.extra, reading.peak_bytes, reading.peak_delta))
         except MemoryError:
             reading = sampler.stop()
-            conn.send(("erro", "MemoryLimit", str(reading.peak_bytes)))
+            conn.send(("erro", "MemoryLimit", str(reading.peak_delta)))
         except (
             Exception
         ) as exc:  # o tipo e a mensagem voltam para o programa traduzir como faria no processo principal
             reading = sampler.stop()
             low = str(exc).lower()
             if "out of memory" in low or "memory" in type(exc).__name__.lower():
-                conn.send(("erro", "MemoryLimit", str(reading.peak_bytes)))
+                conn.send(("erro", "MemoryLimit", str(reading.peak_delta)))
             else:
                 conn.send(("erro", type(exc).__name__, str(exc)))
+        finally:
+            if sys.platform != "win32":
+                _address_space_limit(0)
 
 
 def _rebuild(kind: str, message: str) -> BaseException:
@@ -166,6 +197,15 @@ def _rebuild(kind: str, message: str) -> BaseException:
     return RuntimeError(message)
 
 
+START_TIMEOUT_S = 120.0  # abrir o processo (Python, Polars, DuckDB): segundos num computador carregado
+
+
+def _box_peak(used: int, limit_mb: int) -> int:
+    """Pico da caixa para a mensagem de limite: só quando chegou ao limite (uma reserva grande recusada antes disso
+    não diz quanto a caixa precisaria; a mensagem fica só com o limite, sem um pico menor que ele)."""
+    return used if used >= limit_mb * 2**20 else 0
+
+
 class IsolatedWorker:
     """O processo das caixas isoladas. Um pedido por vez; Parar (``abort``) encerra o processo na hora."""
 
@@ -182,28 +222,55 @@ class IsolatedWorker:
         self._busy = False  # uma caixa isolada em curso (desde antes de o processo abrir)
         self._workflow_id: str | None = None
 
-    def _start(self, memory_mb: int) -> None:
+    def _start(self) -> None:
+        """Abre o processo e espera ele carregar tudo. Enquanto abre, o teto é o padrão (1/2 da RAM); o de cada caixa
+        é ajustado em ``_limit_for_box``, já com o processo carregado."""
         ctx = mp.get_context("spawn")
         parent, child = ctx.Pipe()
         proc = ctx.Process(
             target=_serve,
-            args=(child, memory_mb, str(self.data_root), str(self.exports)),
+            args=(child, str(self.data_root), str(self.exports)),
             daemon=True,
             name="caixa-isolada",
         )
         proc.start()
         child.close()
-        self._proc, self._conn, self._running_mb = proc, parent, memory_mb
+        self._proc, self._conn = proc, parent
         if sys.platform == "win32":
             from prodata.documents.worker import _job_with_memory_limit
 
             try:
-                self._job = _job_with_memory_limit(int(proc.pid or 0), memory_mb)
+                self._job = _job_with_memory_limit(int(proc.pid or 0), self.memory_mb)
             except OSError:
                 self._stop()
                 if self._aborted:  # o Parar encerrou o processo antes de ele entrar no limite de memória
                     raise IsolatedError("Execução interrompida: a caixa foi parada no meio.") from None
                 raise IsolatedError("Não foi possível limitar a memória do processo separado.") from None
+        started = time.perf_counter()
+        hello: Any = None
+        while not parent.poll(0.05):  # "pronto": com o computador carregado, abrir pode levar alguns segundos
+            if self._aborted or not proc.is_alive() or time.perf_counter() - started > START_TIMEOUT_S:
+                break
+        else:
+            try:
+                hello = parent.recv()
+            except EOFError, OSError:
+                hello = None  # o processo terminou enquanto abria (o Parar encerra assim)
+        if hello != ("pronto",):
+            self._check_aborted()  # o Parar chegou enquanto o processo abria: é parada, não falha
+            self._stop()
+            raise IsolatedError("O processo separado da caixa não conseguiu abrir.")
+
+    def _limit_for_box(self, limit_mb: int) -> int:
+        """RF-5213: o limite vale para o que a caixa usar. O teto do processo passa a ser o que ele já ocupa (Python e
+        bibliotecas carregados, sobras da caixa anterior) mais o limite. Devolve essa base, em bytes."""
+        if sys.platform != "win32" or self._job is None or self._proc is None:
+            return 0  # fora do Windows, o próprio processo ajusta o teto antes da caixa (``_address_space_limit``)
+        from prodata.documents.worker import _process_commit, _set_job_memory_limit
+
+        base = _process_commit(int(self._proc.pid or 0))
+        _set_job_memory_limit(self._job, base + limit_mb * 2**20)
+        return base
 
     def _stop(self) -> None:
         if self._conn is not None:
@@ -283,17 +350,15 @@ class IsolatedWorker:
                 paths[port] = str(path)
             with self._lock:
                 self._check_aborted()
-                if (
-                    self._proc is None
-                    or not self._proc.is_alive()
-                    or getattr(self, "_running_mb", 0) != limit
-                ):
+                if self._proc is None or not self._proc.is_alive():
                     self._stop()
-                    self._start(limit)
+                    self._start()
                 self._check_aborted()  # Parar chegou enquanto o processo abria
                 assert self._conn is not None
+                base = self._limit_for_box(limit)
+                peak_before = self._job_peak()
                 try:
-                    self._conn.send((node_type, config, paths, str(folder), ids))
+                    self._conn.send((node_type, config, paths, str(folder), ids, limit * 2**20))
                     # Pergunta a cada 0,05 s em vez de esperar sem prazo: no Windows, a espera não percebe que o
                     # processo foi encerrado pelo Parar e ficaria parada para sempre.
                     while not self._conn.poll(0.05):
@@ -311,16 +376,20 @@ class IsolatedWorker:
                         self._aborted = True
                         self._check_aborted()
                 except EOFError, BrokenPipeError, ConnectionResetError, OSError:
-                    peak = self._job_peak()
+                    peak_after = self._job_peak()
                     aborted = self._aborted
                     self._stop()
                     if aborted:
                         raise IsolatedError("Execução interrompida: a caixa foi parada no meio.") from None
-                    raise limits.memory_error(limit, peak_bytes=peak, scope=memory_scope) from None
+                    # O pico do processo só conta se subiu nesta caixa; o que mostra é o consumo dela.
+                    used = peak_after - base if base and peak_after > peak_before else 0
+                    raise limits.memory_error(
+                        limit, peak_bytes=_box_peak(used, limit), scope=memory_scope
+                    ) from None
             if answer[0] != "ok":
                 if answer[1] == "MemoryLimit":
-                    peak = max(int(answer[2] or 0), self._job_peak())
-                    raise limits.memory_error(limit, peak_bytes=peak, scope=memory_scope)
+                    used = int(answer[2] or 0)
+                    raise limits.memory_error(limit, peak_bytes=_box_peak(used, limit), scope=memory_scope)
                 raise _rebuild(answer[1], answer[2])
             # Sem mapear o arquivo: no Windows, um arquivo mapeado não deixaria apagar a pasta temporária.
             tables = {
