@@ -347,3 +347,137 @@ def test_index_respects_disk_limit_and_disappears_on_clear(tmp_path: Path, store
     runner.cache.clear_all()
     assert not (cache_dir / "fluxo_novo" / "indice.json").exists()
     assert not list(cache_dir.rglob("*.arrow"))
+
+
+def test_disk_limit_never_evicts_running_flow_and_cleans_after_with_log_warning(
+    tmp_path: Path, store: DatasetStore
+) -> None:
+    """RF-5244: limite de disco nunca apaga caixas do fluxo em curso; descarta outros fluxos primeiro,
+    permite estourar durante a execução e limpa ao terminar com aviso no Log."""
+    import uuid
+
+    cache_dir, exports = tmp_path / "cache", tmp_path / "exports"
+    exports.mkdir()
+    mb = 2**20
+    cache = ResultCache(cache_dir, memory_bytes=1 * mb, disk_bytes=2 * mb)
+    runner = WorkflowRunner(cache, store, exports)
+
+    # Outro fluxo anterior no disco: deve ser descartado primeiro.
+    old_rows = [[str(i), str(uuid.uuid4()) + str(uuid.uuid4())] for i in range(6000)]
+    wf_old = Workflow.model_validate(
+        {
+            "id": "outro_anterior",
+            "nodes": [
+                {
+                    "id": "o1",
+                    "type": "io.text_input",
+                    "config": {"table": {"columns": ["id", "blob"], "rows": old_rows}},
+                }
+            ],
+            "edges": [],
+        }
+    )
+    runner.run(wf_old)
+    old_mtime = time.time() - 120
+    for f in (cache_dir / "outro_anterior").glob("*.arrow"):
+        os.utime(f, (old_mtime, old_mtime))
+    assert list((cache_dir / "outro_anterior").glob("*.arrow"))
+
+    # Fluxo em curso: Text Input -> 4 Formulas -> Join (com Text Input entrando na esquerda do Join).
+    # Dados pouco compressíveis (UUIDs) para cada intermediário ocupar >500 KB no disco e estourar 2 MB.
+    rows = [[str(i), str(uuid.uuid4()) + str(uuid.uuid4())] for i in range(10000)]
+    nodes: list[dict[str, Any]] = [
+        {
+            "id": "src",
+            "type": "io.text_input",
+            "config": {"table": {"columns": ["id", "payload"], "rows": rows}},
+        },
+        {
+            "id": "f1",
+            "type": "prep.formula",
+            "config": {
+                "formulas": [
+                    {
+                        "target": "new",
+                        "column": "c1",
+                        "type": "String",
+                        "expression": "Concat([payload], 'a')",
+                    }
+                ]
+            },
+        },
+        {
+            "id": "f2",
+            "type": "prep.formula",
+            "config": {
+                "formulas": [
+                    {
+                        "target": "new",
+                        "column": "c2",
+                        "type": "String",
+                        "expression": "Concat([payload], 'b')",
+                    }
+                ]
+            },
+        },
+        {
+            "id": "f3",
+            "type": "prep.formula",
+            "config": {
+                "formulas": [
+                    {
+                        "target": "new",
+                        "column": "c3",
+                        "type": "String",
+                        "expression": "Concat([payload], 'c')",
+                    }
+                ]
+            },
+        },
+        {
+            "id": "f4",
+            "type": "prep.formula",
+            "config": {
+                "formulas": [
+                    {
+                        "target": "new",
+                        "column": "c4",
+                        "type": "String",
+                        "expression": "Concat([payload], 'd')",
+                    }
+                ]
+            },
+        },
+        {
+            "id": "join",
+            "type": "transform.join",
+            "config": {"keys": [{"left": "id", "right": "id"}]},
+        },
+    ]
+    edges = [
+        {"id": "e1", "source": "src", "sourceHandle": "out", "target": "f1", "targetHandle": "in"},
+        {"id": "e2", "source": "f1", "sourceHandle": "out", "target": "f2", "targetHandle": "in"},
+        {"id": "e3", "source": "f2", "sourceHandle": "out", "target": "f3", "targetHandle": "in"},
+        {"id": "e4", "source": "f3", "sourceHandle": "out", "target": "f4", "targetHandle": "in"},
+        {"id": "e5", "source": "src", "sourceHandle": "out", "target": "join", "targetHandle": "L"},
+        {"id": "e6", "source": "f4", "sourceHandle": "out", "target": "join", "targetHandle": "R"},
+    ]
+    wf = Workflow.model_validate(
+        {"id": "ativo_grande", "name": "Ativo Grande", "nodes": nodes, "edges": edges}
+    )
+
+    report = runner.run(wf)
+    # O Join precisa enxergar 'src' mesmo depois de 'src' ter saído da RAM e o disco passar de 2 MB.
+    for nid in ("src", "f1", "f2", "f3", "f4", "join"):
+        assert report.node_results[nid].status == "executed", (nid, report.node_results[nid].error)
+    assert report.node_results["join"].anchors["J"].row_count == 10000
+
+    # O outro fluxo mais antigo foi descartado primeiro.
+    assert not list((cache_dir / "outro_anterior").glob("*.arrow"))
+    # Ao terminar, o cache em disco foi limpo de volta para o limite (ou deixou só a última caixa se ela própria > limite).
+    remaining = sum(p.stat().st_size for p in cache_dir.rglob("*.arrow"))
+    assert remaining <= 2 * mb or len(list((cache_dir / "ativo_grande").glob("*.arrow"))) <= 3
+    # Aviso no Log informando o estouro temporário e a limpeza ao terminar.
+    assert any(
+        "limite" in entry.message.lower() and "disco" in entry.message.lower() for entry in report.logs
+    ), [e.message for e in report.logs]

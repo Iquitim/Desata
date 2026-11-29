@@ -146,19 +146,23 @@ def enforce_disk_limit(
     *,
     protect_wf: str = "",
     protect_node: str = "",
-) -> list[tuple[str, str]]:
-    """RF-5244: mantém o cache em disco dentro de ``disk_limit``, descartando as caixas mais antigas do disco e do índice."""
+    protected_wfs: set[str] | frozenset[str] = frozenset(),
+) -> tuple[list[tuple[str, str]], int]:
+    """RF-5244: mantém o cache em disco dentro de ``disk_limit``, descartando primeiro outros fluxos e
+    execuções anteriores. Nunca apaga caixas de fluxos em ``protected_wfs`` (em execução); devolve
+    ``(descartadas, total_restante_bytes)`` para avisar e limpar ao fim da execução."""
     if disk_limit <= 0 or not cache_dir.is_dir():
-        return []
+        return [], 0
     total, groups = _collect_disk_groups(cache_dir)
     if total <= disk_limit:
-        return []
+        return [], total
     evicted: list[tuple[str, str]] = []
-    # Mais antigos primeiro; nunca apaga a caixa que acabou de ser gravada.
-    for (wf_name, node_safe), (_mtime, size, files) in sorted(groups.items(), key=lambda kv: kv[1][0]):
+    # Outros fluxos primeiro (0) e mais antigos primeiro; caixas do próprio fluxo só depois (1).
+    ordered = sorted(groups.items(), key=lambda kv: (1 if kv[0][0] == protect_wf else 0, kv[1][0]))
+    for (wf_name, node_safe), (_mtime, size, files) in ordered:
         if total <= disk_limit:
             break
-        if wf_name == protect_wf and node_safe == protect_node:
+        if wf_name in protected_wfs or (wf_name == protect_wf and node_safe == protect_node):
             continue
         for arrow in files:
             arrow.unlink(missing_ok=True)
@@ -166,4 +170,4 @@ def enforce_disk_limit(
         evicted.append((wf_name, node_safe))
     if evicted:
         _drop_evicted_from_indices(cache_dir, evicted)
-    return evicted
+    return evicted, total

@@ -157,6 +157,35 @@ class ResultCache:
         )  # saíram da memória (ficaram só no disco), para os avisos (spec 051)
         self._restored: set[str] = set()  # fluxos cujo indice.json já foi lido nesta sessão (RF-5241)
         self._corrupt: dict[str, list[str]] = {}  # avisos de cache estragado para o Log (RF-5243)
+        # Fluxos em execução protegidos do descarte em disco (RF-5244 e base para a spec 053).
+        self._active_runs: dict[str, int] = {}
+        self._disk_overflow: dict[str, int] = {}
+        self._last_written: dict[str, str] = {}
+
+    def begin_run(self, workflow_id: str) -> None:
+        """Protege as caixas em disco deste fluxo enquanto ele executa (RF-5244 / spec 053)."""
+        with self._lock:
+            self._active_runs[workflow_id] = self._active_runs.get(workflow_id, 0) + 1
+            if self._active_runs[workflow_id] == 1:
+                self._disk_overflow.pop(workflow_id, None)
+
+    def end_run(self, workflow_id: str) -> str | None:
+        """Libera a proteção do fluxo e limpa excesso temporário em disco, devolvendo aviso para o Log."""
+        with self._lock:
+            count = self._active_runs.get(workflow_id, 0) - 1
+            if count > 0:
+                self._active_runs[workflow_id] = count
+                return None
+            self._active_runs.pop(workflow_id, None)
+            peak = self._disk_overflow.pop(workflow_id, 0)
+            last_node = self._last_written.pop(workflow_id, "")
+        if peak <= 0 or self.disk_limit <= 0:
+            return None
+        self._enforce_disk(workflow_id, last_node)
+        return (
+            f"O cache em disco passou temporariamente do limite de {_fmt_bytes(self.disk_limit)} "
+            f"durante a execução (pico {_fmt_bytes(peak)}) e foi limpo ao terminar."
+        )
 
     def get(self, workflow_id: str, node_id: str) -> NodeEntry | None:
         with self._lock:
@@ -527,16 +556,37 @@ class ResultCache:
                 "has_models": False,
             }
             cache_index.upsert_node(folder, node_id, record)
-            evicted = cache_index.enforce_disk_limit(
-                self.cache_dir, self.disk_limit, protect_wf=_safe(workflow_id), protect_node=_safe(node_id)
-            )
-            if evicted:
-                evicted_set = set(evicted)
-                with self._lock:
-                    for key in [k for k in self._entries if (_safe(k[0]), _safe(k[1])) in evicted_set]:
-                        tables = self._entries[key].tables
-                        if isinstance(tables, StoredTables) and tables.in_memory() == 0:
-                            del self._entries[key]
-                            self._order.pop(key, None)
-                            self._resize(key)
+            with self._lock:
+                self._last_written[workflow_id] = node_id
+            self._enforce_disk(workflow_id, node_id)
         return saved
+
+    def _enforce_disk(self, workflow_id: str, node_id: str) -> None:
+        with self._lock:
+            protected = {_safe(wf) for wf in self._active_runs}
+            active = workflow_id in self._active_runs
+        evicted, remaining = cache_index.enforce_disk_limit(
+            self.cache_dir,
+            self.disk_limit,
+            protect_wf=_safe(workflow_id),
+            protect_node=_safe(node_id),
+            protected_wfs=protected,
+        )
+        if active and self.disk_limit > 0 and remaining > self.disk_limit:
+            with self._lock:
+                self._disk_overflow[workflow_id] = max(self._disk_overflow.get(workflow_id, 0), remaining)
+        if evicted:
+            evicted_set = set(evicted)
+            with self._lock:
+                for key in [k for k in self._entries if (_safe(k[0]), _safe(k[1])) in evicted_set]:
+                    tables = self._entries[key].tables
+                    if isinstance(tables, StoredTables) and tables.in_memory() == 0:
+                        del self._entries[key]
+                        self._order.pop(key, None)
+                        self._resize(key)
+
+
+def _fmt_bytes(size: int) -> str:
+    if size >= 2**30:
+        return f"{size / 2**30:.1f} GB".replace(".", ",")
+    return f"{max(1, round(size / 2**20))} MB"

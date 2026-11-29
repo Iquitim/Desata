@@ -310,93 +310,106 @@ class WorkflowRunner:
             self.queue.turn(workflow.id, workflow.name, manual=not hold_exports),
             hold_flow_mark(self.storage_dir, workflow, progress),
         ):
-            progress["queued"] = False
-            progress["flow_started"] = time.perf_counter()
-            self.cache.restore(
-                workflow.id
-            )  # resultados salvos no disco da sessão anterior (spec 052, RF-5241)
-            logs.extend(
-                resume_engine.cache_warning_logs(workflow.id, self.cache.take_corrupt_warnings(workflow.id))
-            )
-            self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
-            progress["resume_reuse"] = (
-                resume_engine.reusable_on_resume(
-                    workflow,
-                    order,
-                    self._last_status.get(workflow.id, {}),
-                    self._last_configs.get(workflow.id, {}),
-                    self.cache,
+            self.cache.begin_run(workflow.id)
+            try:
+                progress["queued"] = False
+                progress["flow_started"] = time.perf_counter()
+                self.cache.restore(
+                    workflow.id
+                )  # resultados salvos no disco da sessão anterior (spec 052, RF-5241)
+                logs.extend(
+                    resume_engine.cache_warning_logs(
+                        workflow.id, self.cache.take_corrupt_warnings(workflow.id)
+                    )
                 )
-                if progress.get("resume")
-                else set()
-            )
-            frozen, signatures = cache_points.valid_cache_points(self.cache, self.datasets, workflow, order)
-            needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)
-            for node_id in order:
-                if node_id in inside:
-                    continue
-                node = workflow.node(node_id)
-                spec = REGISTRY.get(node.type)
-                name = node.label or (spec.name if spec else node.type)
-                waiting = self._waiting_export(node) if hold_exports else None
-                run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
-                if progress.get("cancel") or stop_reason:  # Parar (spec 041) ou formato perigoso (spec 046)
-                    result = self._halted(stop_reason)
-                elif (expired := limits.check_before_node(workflow, node, progress)) is not None:
-                    stop_reason = expired.message
-                    result = limits.as_node_result(expired)
-                elif node_id not in needed:
-                    result = cache_points.held_result(
-                        self.cache, _summarize, self._annotation(node, spec), workflow, node, spec
-                    )
-                elif waiting:
-                    result = NodeResult(
-                        status="skipped",
-                        annotation="Arquivo já existe: clique em Executar",
-                        error=f"{waiting} já existe. Clique em Executar para escolher entre substituir ou criar outro.",
-                        extra={"export_waiting": waiting},
-                    )
-                elif node_id in frozen:
-                    result = cache_points.frozen_result(
-                        self.cache,
-                        _summarize,
-                        self._annotation(node, spec),
+                self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
+                progress["resume_reuse"] = (
+                    resume_engine.reusable_on_resume(
                         workflow,
-                        node,
-                        frozen[node_id],
-                        fingerprints,
+                        order,
+                        self._last_status.get(workflow.id, {}),
+                        self._last_configs.get(workflow.id, {}),
+                        self.cache,
                     )
-                elif node_id in found.loops:
-                    result, body = looper.run(workflow, found.loops[node_id], results, fingerprints)
-                    self._record_body(workflow, found, body, results, progress, logs)
-                elif node_id in found.problems:
-                    result = NodeResult(status="error", error=found.problems[node_id])
-                else:
-                    # "Parar se o formato da saída mudar" (spec 046, RF-4608): o Output nem executa
-                    result = self._output_check(workflow, node, results) or self._run_node(
-                        workflow, node, spec, results, fingerprints, hold_exports, progress, resolution
-                    )
-                    if node.type in drift.SOURCE_TYPES | drift.OUTPUT_TYPES:
-                        stop_reason = self._schema_result(workflow, node, spec, result, results, unattended)
-                    cache_points.maybe_freeze(self.cache, workflow.id, node_id, result, signatures)
-                node_metrics.ensure(
-                    result, self.cache, workflow, node, results
-                )  # ponto de cache e ramo pulado
-                stop_reason = stop_reason or limits.workflow_time_stop(result)
-                results[node_id] = result
-                progress["done"][node_id] = result.status
-                if result.status in ("executed", "cached"):
-                    self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
-                else:
-                    self._ran.get(workflow.id, {}).pop(node_id, None)
-                if node_id in found.warnings:
-                    result.extra = {
-                        **result.extra,
-                        "warnings": [*result.extra.get("warnings", []), *found.warnings[node_id]],
-                    }
-                logs.append(log_entry(workflow, node_id, result))
-                if widget := result.extra.get("bi_widget"):
-                    widgets.append({**widget, "node_id": node_id, "node_label": name})
+                    if progress.get("resume")
+                    else set()
+                )
+                frozen, signatures = cache_points.valid_cache_points(
+                    self.cache, self.datasets, workflow, order
+                )
+                needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)
+                for node_id in order:
+                    if node_id in inside:
+                        continue
+                    node = workflow.node(node_id)
+                    spec = REGISTRY.get(node.type)
+                    name = node.label or (spec.name if spec else node.type)
+                    waiting = self._waiting_export(node) if hold_exports else None
+                    run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
+                    if (
+                        progress.get("cancel") or stop_reason
+                    ):  # Parar (spec 041) ou formato perigoso (spec 046)
+                        result = self._halted(stop_reason)
+                    elif (expired := limits.check_before_node(workflow, node, progress)) is not None:
+                        stop_reason = expired.message
+                        result = limits.as_node_result(expired)
+                    elif node_id not in needed:
+                        result = cache_points.held_result(
+                            self.cache, _summarize, self._annotation(node, spec), workflow, node, spec
+                        )
+                    elif waiting:
+                        result = NodeResult(
+                            status="skipped",
+                            annotation="Arquivo já existe: clique em Executar",
+                            error=f"{waiting} já existe. Clique em Executar para escolher entre substituir ou criar outro.",
+                            extra={"export_waiting": waiting},
+                        )
+                    elif node_id in frozen:
+                        result = cache_points.frozen_result(
+                            self.cache,
+                            _summarize,
+                            self._annotation(node, spec),
+                            workflow,
+                            node,
+                            frozen[node_id],
+                            fingerprints,
+                        )
+                    elif node_id in found.loops:
+                        result, body = looper.run(workflow, found.loops[node_id], results, fingerprints)
+                        self._record_body(workflow, found, body, results, progress, logs)
+                    elif node_id in found.problems:
+                        result = NodeResult(status="error", error=found.problems[node_id])
+                    else:
+                        # "Parar se o formato da saída mudar" (spec 046, RF-4608): o Output nem executa
+                        result = self._output_check(workflow, node, results) or self._run_node(
+                            workflow, node, spec, results, fingerprints, hold_exports, progress, resolution
+                        )
+                        if node.type in drift.SOURCE_TYPES | drift.OUTPUT_TYPES:
+                            stop_reason = self._schema_result(
+                                workflow, node, spec, result, results, unattended
+                            )
+                        cache_points.maybe_freeze(self.cache, workflow.id, node_id, result, signatures)
+                    node_metrics.ensure(
+                        result, self.cache, workflow, node, results
+                    )  # ponto de cache e ramo pulado
+                    stop_reason = stop_reason or limits.workflow_time_stop(result)
+                    results[node_id] = result
+                    progress["done"][node_id] = result.status
+                    if result.status in ("executed", "cached"):
+                        self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
+                    else:
+                        self._ran.get(workflow.id, {}).pop(node_id, None)
+                    if node_id in found.warnings:
+                        result.extra = {
+                            **result.extra,
+                            "warnings": [*result.extra.get("warnings", []), *found.warnings[node_id]],
+                        }
+                    logs.append(log_entry(workflow, node_id, result))
+                    if widget := result.extra.get("bi_widget"):
+                        widgets.append({**widget, "node_id": node_id, "node_label": name})
+            finally:
+                if disk_note := self.cache.end_run(workflow.id):
+                    logs.extend(resume_engine.cache_warning_logs(workflow.id, [disk_note]))
 
         self._last_status[workflow.id] = {nid: r.status for nid, r in results.items()}
         self._last_configs[workflow.id] = {nid: graph.upstream_signature(workflow, nid) for nid in results}
