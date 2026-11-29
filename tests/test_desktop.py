@@ -11,7 +11,8 @@ webview_util = pytest.importorskip("webview.util")
 
 
 def test_file_filters_are_valid_for_pywebview() -> None:
-    for file_filter in (desktop._WORKFLOW_FILTER, "Todos os arquivos (*.*)"):
+    save = f"Fluxo do {desktop._FILTER_NAME} (*{desktop.marca().flow_ext})"  # extensão da marca (spec 057)
+    for file_filter in (desktop._workflow_filter(), save, "Todos os arquivos (*.*)"):
         webview_util.parse_file_type(file_filter)  # lança ValueError se inválido
 
 

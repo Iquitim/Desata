@@ -347,6 +347,8 @@ Entradas: nenhuma. Saídas: `out` (Dados).
 - `encoding` ("auto"): Encoding. Opções: `auto`, `utf-8`, `utf-8-sig`, `cp1252`, `latin-1`. Aparece se `$format` em csv
 - `decimal` ("auto"): Separador decimal. Opções: `auto`, `.`, `,`. Aparece se `$format` em csv
 - `sheet` (""): Aba. Aparece se `$format` em excel. Vazio = primeira aba
+- `sheets` ([]): Abas empilhadas. Aparece se `$format` em excel. Lê estas abas, na ordem, e junta numa tabela só, casando as colunas pelo nome. Vazio = só a aba acima
+- `sheet_column` ("aba"): Coluna com o nome da aba. Aparece se `$format` em excel. Nas abas empilhadas, diz de que aba veio cada linha
 - `skip_rows` (0): Pular linhas iniciais. De 0 a …. Aparece se `$format` em csv, excel. Linhas acima da tabela (título, logotipo…). No Excel, contadas desde a linha 1: cabeçalho na linha 4 → pular 3
 - `skip_columns` (0): Pular colunas iniciais. De 0 a …. Aparece se `$format` em csv, excel. Descarta as N primeiras colunas que aparecem na prévia. No Excel, colunas vazias à esquerda da tabela já são ignoradas sozinhas: só conte as que têm conteúdo
 - `has_header` (true): Primeira linha é cabeçalho. Aparece se `$format` em csv, excel. A primeira linha depois das puladas tem os nomes das colunas
