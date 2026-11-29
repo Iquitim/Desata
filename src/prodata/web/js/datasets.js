@@ -13,6 +13,7 @@ import { chooseDataFile } from './desktop.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 import { brand } from './brand.js';
 import { askSheetsAfterUpload, dropSource } from './excel_sheets.js';
+import { headerBanner, withHeaderHint } from './header_hint.js';
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
@@ -74,7 +75,10 @@ export async function uploadFiles(files, { onUploaded, overwrite = false } = {})
   for (const info of sent) {
     if (onUploaded) onUploaded(store.datasets.find((d) => d.name === info.name) || info);
     // Planilha de uma aba: abre a prévia para ver onde a tabela começa (spec 011).
-    else if (info.format === 'excel' && sent.length === 1 && !asked) openPreview(info.name);
+    else if (info.format === 'excel' && sent.length === 1) { // spec 057, RF-5731: a prévia na primeira aba escolhida
+      const first = store.datasets.find((d) => d.name === info.name)?.chosen?.[0];
+      openPreview(info.name, first && asked ? { options: { sheet: first } } : {});
+    }
   }
 }
 
@@ -106,7 +110,7 @@ export async function linkFile() {
 
 export function addInputNode(name, options = {}) {
   const c = viewportCenter();
-  addNode('io.input_data', c.x - 80, c.y - 28, { ...options, dataset: name, __label: sourceLabel(name) });
+  addNode('io.input_data', c.x - 80, c.y - 28, { ...withHeaderHint(name, options.sheet, options), dataset: name, __label: sourceLabel(name) });
 }
 
 export async function removeDataset(d) {
@@ -234,7 +238,9 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
   const formPane = h('div', { class: 'preview-options' });
   const meta = h('div', { class: 'preview-meta' }, 'Lendo arquivo…');
   const sheetBar = h('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': 'Abas da planilha', hidden: true });
+  const hint = h('div', { class: 'preview-hint' }); // título acima da tabela (spec 057)
   const tablePane = h('div', { class: 'preview-table' });
+  const kept = store.datasets.find((d) => d.name === name)?.chosen || null; // abas escolhidas em Dados (spec 056)
 
   // Abas do Excel como guias, igual ao rodapé do Excel (spec 011).
   const drawSheets = () => {
@@ -243,7 +249,8 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
     const current = chosen.sheet || sheets[0];
     sheetBar.replaceChildren(h('span', { class: 'sheet-tabs-label' }, icon('table', 13), `${sheets.length} abas`),
       ...sheets.map((name) => h('button', {
-        type: 'button', role: 'tab', class: ['sheet-tab', name === current && 'active'], 'aria-selected': String(name === current),
+        type: 'button', role: 'tab', class: ['sheet-tab', name === current && 'active', kept && !kept.includes(name) && 'left-out'], 'aria-selected': String(name === current),
+        title: kept && !kept.includes(name) ? 'Deixada de fora em Dados (Escolher abas… traz de volta)' : null,
         onclick: () => {
           if (name === current) return;
           chosen.sheet = name;
@@ -267,12 +274,16 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
     tablePane.classList.add('loading');
     try {
       preview = await api.previewDataset(name, chosen, 100);
-      const rows = preview.row_count === null ? '' : ` · ${fmt.int(preview.row_count)} linhas`;
+      const rows = preview.row_count === null ? '' : ` · ${fmt.int(preview.row_count)} linha${preview.row_count === 1 ? '' : 's'}`;
       meta.replaceChildren(
         h('span', { class: 'badge' }, icon('check', 12), 'Detectado'),
         h('span', {}, detectedSummary(preview)),
         h('span', { class: 'muted' }, `${preview.columns.length} colunas${rows} · ${fmt.bytes(preview.info.size_bytes)}`));
       tablePane.replaceChildren(previewTable(preview.columns, preview.rows));
+      hint.replaceChildren(headerBanner(preview.header_guess, {
+        dataset: name, sheet: chosen.sheet || '',
+        onUse: (skip) => { chosen.skip_rows = skip; drawForm(); load(); },
+      }) || '');
       drawSheets();
       const formKey = `${preview.options.format}|${preview.sheets.join(',')}`;
       if (formKey !== drawnFor) drawForm();
@@ -288,7 +299,7 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
   const { close } = openDialog({
     title: name,
     size: 'xl',
-    body: h('div', { class: 'preview-layout' }, formPane, h('div', { class: 'preview-main' }, meta, sheetBar, tablePane)),
+    body: h('div', { class: 'preview-layout' }, formPane, h('div', { class: 'preview-main' }, meta, sheetBar, hint, tablePane)),
     actions: [
       button({ label: 'Cancelar', onClick: () => close() }),
       button({

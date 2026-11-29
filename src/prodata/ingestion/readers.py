@@ -85,7 +85,15 @@ def inspect_file(path: Path, options: ReadOptions, rows: int = 50) -> dict[str, 
         "columns": schema_of(df),
         "rows": json_rows(df.head(rows)),
         "row_count": count_rows(path, opts),
+        "header_guess": _header_guess(path, opts),  # título acima da tabela (spec 057)
     }
+
+
+def _header_guess(path: Path, opts: ReadOptions) -> dict[str, Any] | None:
+    from prodata.ingestion.header_guess import guess_header
+
+    guess = guess_header(path, opts)
+    return guess.model_dump() if guess else None
 
 
 def excel_sheets(path: Path) -> list[str]:

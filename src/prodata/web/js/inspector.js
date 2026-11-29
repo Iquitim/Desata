@@ -1,5 +1,6 @@
 // Inspector: propriedades do fluxo (sem seleção) ou configuração do nó selecionado.
 
+import { headerBanner } from './header_hint.js';
 import {
   CONTAINER_COLORS, duplicateNode, fitContainer, nodesInside, removeContainer, removeNodes, renameNode,
   setContainerEnabled, toggleDisabled, updateConfig, updateContainer,
@@ -65,7 +66,7 @@ function workflowPanel() {
   return h('div', { class: 'inspector' },
     h('header', { class: 'inspector-header' },
       h('span', { class: 'inspector-icon neutral' }, icon('workflow', 18)),
-      h('div', {}, h('div', { class: 'inspector-title' }, 'Fluxo'), h('div', { class: 'inspector-sub mono' }, wf.id))),
+      h('div', {}, h('div', { class: 'inspector-title' }, 'Fluxo'), h('div', { class: 'inspector-sub', title: `Identificador do fluxo: ${wf.id}` }, wf.nodes.length === 1 ? '1 caixa' : `${wf.nodes.length} caixas`))),
     h('div', { class: 'form pad' },
       h('div', { class: 'field' }, h('label', { class: 'field-label', for: 'wf-desc' }, 'Descrição'),
         h('textarea', { id: 'wf-desc', class: 'input', rows: 3,
@@ -213,6 +214,21 @@ function multiPanel(ids) {
         h('div', { class: 'member-list' }, nodes.map((n) => h('button', {
           type: 'button', class: ['member', n.disabled && 'disabled'], onclick: () => select(n.id),
         }, icon(toolOf(n)?.icon || 'info', 14), h('span', { class: 'ellipsis' }, n.label || toolOf(n)?.name)))))));
+}
+
+/** Título acima da tabela (spec 057, RF-5733): só quando a leitura atual tem colunas sem nome (__UNNAMED__). */
+function titleHint(n, spec) {
+  const cols = nodeResult(n.id)?.anchors?.out?.columns || [];
+  if (n.type !== 'io.input_data' || !n.config.dataset || !cols.some((c) => String(c.name).startsWith('__UNNAMED__'))) return null;
+  const host = h('div', { class: 'pad-x' });
+  const options = Object.fromEntries(spec.config_fields.filter((f) => f.group).map((f) => [f.name, n.config[f.name]]));
+  api.previewDataset(n.config.dataset, options, 1).then((p) => {
+    host.replaceChildren(headerBanner(p.header_guess, {
+      dataset: n.config.dataset, sheet: n.config.sheet || '',
+      onUse: (skip) => mutate((wf) => { wf.nodes.find((x) => x.id === n.id).config.skip_rows = skip; }, { affects: [n.id], structural: true }),
+    }) || '');
+  }).catch(() => host.replaceChildren());
+  return host;
 }
 
 function banner(kind, iconName, title, detail = null, action = null) {
@@ -489,8 +505,9 @@ function nodePanel(n) {
       h('span', { class: 'inspector-icon' }, icon(spec.icon, 18)),
       h('div', { class: 'grow' },
         h('input', { class: 'inspector-title-input', value: n.label || spec.name, 'aria-label': 'Nome da caixa',
+          title: `Identificador da caixa: ${n.id} (botão direito na caixa → Copiar o identificador)`,
           oninput: (e) => renameNode(n.id, e.target.value) }),
-        h('div', { class: 'inspector-sub' }, spec.name, h('span', { class: 'mono' }, ` · ${n.id}`))),
+        h('div', { class: 'inspector-sub' }, spec.name)), // o identificador interno não aparece na tela (spec 057)
       button({ icon: 'target', title: 'Executar até aqui', variant: 'ghost', onClick: () => handlers.runTo(n.id) }),
       more),
     h('p', { class: 'inspector-desc' }, spec.description),
@@ -504,6 +521,7 @@ function nodePanel(n) {
     statusBanner(n),
     schemaNotice(n),
     sourceBanner(n),
+    titleHint(n, spec),
     n.type === 'transform.append_fields' ? appendBanner(n) : null,
     lead.length ? roFields(h('div', { class: 'pad' }, renderFields(lead, n.config, onChange, leadContext(n, multirow)))) : null,
     recipeFormula,
@@ -528,7 +546,7 @@ function containerPanel(c) {
       h('div', { class: 'grow' },
         h('input', { class: 'inspector-title-input', value: c.title, 'aria-label': 'Nome da etapa',
           oninput: (e) => updateContainer(c.id, { title: e.target.value }, { key: `${c.id}:title` }) }),
-        h('div', { class: 'inspector-sub' }, 'Etapa', h('span', { class: 'mono' }, ` · ${c.id}`))),
+        h('div', { class: 'inspector-sub', title: `Identificador da etapa: ${c.id}` }, 'Etapa')),
       button({ icon: 'trash', title: 'Excluir etapa (mantém as caixas)', variant: 'ghost', onClick: () => removeContainer(c.id) })),
     h('p', { class: 'inspector-desc' }, 'Agrupa visualmente uma parte do fluxo. Arraste o título no canvas para mover a etapa junto com as caixas de dentro.'),
     h('div', { class: ['container-switch', c.disabled && 'off'] },

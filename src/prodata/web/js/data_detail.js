@@ -15,6 +15,7 @@ import { addPdfNode, confirmRemovePdf, deletePdfSource, duplicatePdfSource, pdfS
 import { KINDS, sheetChildren, usageText, usesOf } from './data_sources.js';
 import { emit } from './store.js';
 import { dropSource, openSheetChooser } from './excel_sheets.js';
+import { headerBanner, rememberedSkip, rememberSkip } from './header_hint.js';
 import { usageMap } from './data_map.js';
 import { aboutBlock, originalLine, orgChips, titleEditor } from './data_meta.js';
 import { addInputNode, openPreview, previewTable, removeDataset, uploadFiles } from './datasets.js';
@@ -75,9 +76,15 @@ function fileOverview(source) {
     return box;
   }
   // Aba do Excel (spec 056): a prévia é a da aba; o arquivo com várias abas mostra o resumo delas antes.
-  const options = source.sheet ? { format: 'excel', sheet: source.sheet } : {};
+  const sheetOptions = source.sheet ? { format: 'excel', sheet: source.sheet } : {};
+  const skip = rememberedSkip(source.id, source.sheet || '');
+  const options = skip !== null ? { ...sheetOptions, skip_rows: skip } : sheetOptions;
   api.previewDataset(source.id, options, 100).then((preview) => {
     box.replaceChildren(
+      headerBanner(preview.header_guess, { // título acima da tabela (spec 057, RF-5733)
+        dataset: source.id, sheet: source.sheet || '', useLabel: 'Usar ao adicionar ao fluxo',
+        onUse: (k) => { rememberSkip(source.id, source.sheet || '', k); box.replaceWith(fileOverview(source)); },
+      }) || '',
       ...(source.multiSheet ? [sheetsSummary(source)] : []),
       h('div', { class: 'dv-stats' },
         stat('Linhas', preview.row_count === null ? '—' : fmt.int(preview.row_count)),

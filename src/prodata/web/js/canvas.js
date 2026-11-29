@@ -48,6 +48,7 @@ import { organizeFlow } from './canvas_layout.js';
 import { initBiHover } from './bi_hover.js';
 import { initMinimap } from './canvas_minimap.js';
 import { dropSource, sheetMenuItems } from './excel_sheets.js';
+import { withHeaderHint } from './header_hint.js';
 import { afterDrop, distantGroups, initDistant, limitTip, mainRect, panLimit } from './canvas_distant.js';
 export { heldBy, showProgress } from './canvas_nodes.js';
 export { cacheActions, selectionActions } from './canvas_actions.js';
@@ -575,6 +576,7 @@ function onContextMenu(e) {
       { label: 'Duplicar', icon: 'copy', shortcut: 'Ctrl+D', onSelect: () => duplicateNode(id) },
       'separator',
       { label: 'Renomear', icon: 'edit', onSelect: () => renameNodeInInspector(id) },
+      { label: 'Copiar o identificador', icon: 'copy', title: `${id}: para suporte e para fórmulas que citam caixas`, onSelect: () => navigator.clipboard?.writeText(id).then(() => toast('Identificador copiado', { detail: id })) },
       ...commentItems(id), // espaço da equipe (spec 048)
       { label: n.disabled ? 'Habilitar' : 'Desabilitar', icon: 'power', onSelect: () => toggleDisabled(id) },
       'separator',
@@ -642,7 +644,7 @@ function onDrop(e) {
   const y = world.y - NODE_MIN_H / 2;
   if (dataset) {
     // Aba do Excel, ou arquivo com várias abas: a caixa já lê a aba, ou a pessoa escolhe como trazer (spec 056).
-    if (!dropSource(dataset, e.dataTransfer.getData(DND_SHEET) || null, x, y)) addNode('io.input_data', x, y, { dataset, __label: sourceLabel(dataset) });
+    if (!dropSource(dataset, e.dataTransfer.getData(DND_SHEET) || null, x, y)) addNode('io.input_data', x, y, withHeaderHint(dataset, '', { dataset, __label: sourceLabel(dataset) }));
     return;
   }
   const edgeId = dropEdge(world);

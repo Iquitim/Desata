@@ -202,5 +202,7 @@ def test_digest_ignores_key_order_and_samples(client: TestClient) -> None:
     da = client.post("/api/recovery/digest", json={"workflow": a}).json()["digest"]
     db = client.post("/api/recovery/digest", json={"workflow": b}).json()["digest"]
     assert da == db and len(da) == 64
-    other = client.post("/api/recovery/digest", json={"workflow": flow(3).model_dump(mode="json", by_alias=True)}).json()
+    other = client.post(
+        "/api/recovery/digest", json={"workflow": flow(3).model_dump(mode="json", by_alias=True)}
+    ).json()
     assert other["digest"] != da

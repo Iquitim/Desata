@@ -705,8 +705,181 @@ def abas_excel(pg: Page) -> None:
     )
 
 
+# ---------------------------------------------------------------- spec 057: arquivo do fluxo e título da planilha
+
+ID_RE = r"\bn_[a-z0-9]{6}\b"
+
+
+def arquivo_fluxo(pg: Page) -> None:
+    """RF-5701..5716, RF-5721..5722: extensão da marca, abrir pelo Windows (?abrir= e janela aberta), sem identificador."""
+    import json as _json
+    import re
+    import urllib.parse
+
+    folder = Path(tempfile.mkdtemp(prefix="fluxo-"))
+    ext = pg.evaluate("() => window.__S.store.catalog.flow_ext")
+    check("a marca do pacote grava com a extensão dela", ext in (".desata", ".prodata", ".fluxo"), ext)
+    saved = pg.evaluate(
+        """async (path) => { const wf = structuredClone(window.__S.store.workflow); wf.id = 'fluxo_conferencia'; wf.name = 'Fluxo da conferência';
+          const r = await fetch('/api/files/workflow/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workflow: wf }) });
+          return (await r.json()).path; }""",
+        str(folder / "Fluxo da conferencia"),
+    )
+    check("Salvar sem extensão grava com a da marca", saved.endswith(ext), saved)
+    # Dois cliques com o programa fechado: a primeira tela abre o fluxo (RF-5712).
+    other = pg.context.browser.new_context(viewport={"width": 1500, "height": 950})  # type: ignore[union-attr]
+    second = other.new_page()
+    second.goto(f"{base.URL}?abrir={urllib.parse.quote(saved)}")
+    second.evaluate("() => import('/static/js/store.js').then((S) => { window.__S = S; })")
+    second.wait_for_function(
+        "() => window.__S.store.workflow && window.__S.store.workflow.name === 'Fluxo da conferência'",
+        timeout=60000,
+    )
+    tabs = second.locator(".wf-tab").all_inner_texts()
+    check(
+        "?abrir= abre o fluxo numa aba, já em primeiro plano",
+        any("Fluxo da conferência" in t for t in tabs),
+        tabs,
+    )
+    check("o endereço some depois de abrir", "abrir=" not in second.url, second.url)
+    other.close()
+    # Janela aberta: o desktop chama window.prodataOpenPath (RF-5713); um .prodata.json antigo também abre.
+    legacy = folder / "antigo.prodata.json"
+    data = _json.loads(Path(saved).read_text(encoding="utf-8"))
+    data["id"], data["name"] = "fluxo_antigo", "Fluxo antigo"
+    legacy.write_text(_json.dumps(data), encoding="utf-8")
+    before = pg.locator(".wf-tab").count()
+    pg.evaluate("p => window.prodataOpenPath(p)", str(legacy))
+    pg.wait_for_function("() => window.__S.store.workflow.name === 'Fluxo antigo'", timeout=30000)
+    check(
+        "com a janela aberta, o fluxo abre numa aba nova (inclusive o .prodata.json antigo)",
+        pg.locator(".wf-tab").count() == before + 1,
+    )
+    # Sem identificador interno na tela (RF-5721, RF-5722), no fluxo do exemplo (o de fora está protegido).
+    pg.locator(".wf-tab").first.click()
+    pg.wait_for_timeout(500)
+    node = pg.evaluate("() => window.__S.store.workflow.nodes[0]?.id")
+    if node:
+        pg.evaluate("id => { window.__S.select(id); window.__S.inspect(id); }", node)
+    pg.locator("#leftPanel .tab[data-tab=config]").click()
+    pg.wait_for_timeout(400)
+    visible = pg.evaluate("() => document.body.innerText")
+    check(
+        "nenhum identificador interno (n_xxxxxx) aparece na tela",
+        not re.search(ID_RE, visible),
+        re.findall(ID_RE, visible)[:3],
+    )
+    if node:
+        pg.locator(f'.node[data-id="{node}"]').click(button="right")
+        item = pg.locator(".menu .menu-item", has_text="Copiar o identificador")
+        check("o menu da caixa tem Copiar o identificador", item.count() == 1)
+        pg.keyboard.press("Escape")
+    _shots(pg, "configurar-sem-id")
+
+
+TITLE_SHEETS = {
+    "PC": [
+        ["Lista de jogos PC"],
+        ["Número", "Jogo", "Status", "Nota", "Rejogável"],
+        [1, "Divinity", "Finalizado", 9, "Sim"],
+        [2, "Inside", "Finalizado", 9, "Não"],
+    ],
+    "Xbox One": [
+        ["Lista de jogos Xbox"],
+        ["Número", "Jogo", "Status", "Nota", "Rejogável"],
+        [1, "Halo", "Finalizado", 8, "Sim"],
+    ],
+    "Notas": [["Número", "Texto", "Autor", "Data"], [1, "a", "b", "c"]],
+}
+
+
+def titulo_planilha(pg: Page) -> None:
+    """RF-5731..5734: prévia com as abas depois de escolher, faixa do título com Usar, no Configurar e na vista Dados."""
+    folder = Path(tempfile.mkdtemp(prefix="titulo-"))
+    pg.evaluate(UPLOAD_FILE, ["jogos.xlsx", _xlsx(folder / "jogos.xlsx", TITLE_SHEETS)])
+    chooser = pg.locator("dialog[open]", has_text="Quais você quer usar?")
+    chooser.wait_for(timeout=15000)
+    chooser.locator(".xs-row", has_text="Notas").locator("input").uncheck()
+    chooser.locator("button", has_text="Usar as marcadas").click()
+    prev = pg.locator("dialog[open] .preview-layout")
+    prev.wait_for(timeout=15000)
+    pg.locator("dialog[open] .header-hint").wait_for(timeout=15000)
+    active = pg.locator("dialog[open] .sheet-tab.active").inner_text()
+    left_out = pg.locator("dialog[open] .sheet-tab.left-out").all_inner_texts()
+    check(
+        "depois de escolher as abas, a prévia abre na primeira escolhida, com as guias",
+        active == "PC" and left_out == ["Notas"],
+        {"ativa": active, "de fora": left_out},
+    )
+    hint = pg.locator("dialog[open] .header-hint").inner_text()
+    check(
+        "a faixa cita o título e a linha onde a tabela começa",
+        "Lista de jogos PC" in hint and "linha 2" in hint,
+        hint,
+    )
+    _shots(pg, "titulo-previa")
+    pg.locator("dialog[open] .header-hint button", has_text="Usar").click()
+    pg.wait_for_function(
+        "() => [...document.querySelectorAll('dialog[open] .preview-table th .th-name')].some((t) => t.textContent.startsWith('Número'))",
+        timeout=15000,
+    )
+    check("Usar refaz a prévia com o cabeçalho certo", pg.locator("dialog[open] .header-hint").count() == 0)
+    # A outra aba tem o mesmo desenho: com a linha já pulada, o cabeçalho sai certo e não há o que sugerir.
+    pg.locator("dialog[open] .sheet-tab", has_text="Xbox One").click()
+    pg.wait_for_function(
+        "() => [...document.querySelectorAll('dialog[open] .preview-table td')].some((t) => t.textContent === 'Halo')",
+        timeout=15000,
+    )
+    check(
+        "trocar de aba mantém a linha pulada e não sugere de novo",
+        pg.locator("dialog[open] .header-hint").count() == 0,
+    )
+    pg.locator("dialog[open] button", has_text="Cancelar").click()
+    # Configurar: caixa lendo a aba PC sem pular nada mostra a faixa; Usar muda Pular linhas iniciais.
+    base.new_flow(pg)
+    nid = pg.evaluate(
+        "() => window.__A.addNode('io.input_data', 200, 200, { dataset: 'jogos.xlsx', sheet: 'PC' }).id"
+    )
+    base.run(pg)
+    base.configure(pg, nid)
+    banner = pg.locator("#leftPanel .header-hint")
+    banner.wait_for(timeout=15000)
+    _shots(pg, "titulo-configurar")
+    banner.locator("button", has_text="Usar").click()
+    pg.wait_for_timeout(300)
+    check(
+        "no Configurar, Usar muda Pular linhas iniciais",
+        pg.evaluate("id => window.__S.store.workflow.nodes.find((n) => n.id === id).config.skip_rows", nid)
+        == 1,
+    )
+    # Vista Dados: Usar ao adicionar ao fluxo; a próxima caixa já vem assim.
+    pg.locator("#viewSwitch .segment[data-view=data]").click()
+    pg.locator(".dv-sheet-item", has_text="Xbox One").click()
+    dv = pg.locator(".dv-body .header-hint")
+    dv.wait_for(timeout=15000)
+    _shots(pg, "titulo-dados")
+    dv.locator("button", has_text="Usar ao adicionar ao fluxo").click()
+    pg.wait_for_timeout(800)
+    check(
+        "na vista Dados, a prévia passa a mostrar o cabeçalho certo",
+        "Número" in pg.locator(".dv-body").inner_text(),
+    )
+    pg.locator(".dv-head-actions button", has_text="Adicionar ao fluxo").click()
+    pg.wait_for_timeout(600)
+    made = pg.evaluate(
+        "() => { const n = window.__S.store.workflow.nodes.at(-1); return [n.config.sheet, n.config.skip_rows]; }"
+    )
+    check(
+        "a caixa criada da vista Dados já vem com a tabela começando na linha certa",
+        made == ["Xbox One", 1],
+        made,
+    )
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
+    "arquivo_fluxo": arquivo_fluxo,
+    "titulo_planilha": titulo_planilha,
     "caixa_distante": caixa_distante,
     "minimapa": minimapa,
     "mapa_sql_fios": mapa_sql_fios,

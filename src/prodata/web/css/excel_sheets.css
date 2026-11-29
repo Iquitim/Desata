@@ -128,3 +128,18 @@
 .sheets-field-row input { accent-color: var(--accent); }
 .sheets-field-row.gone { color: var(--err); }
 .sheets-field-row.gone svg { color: var(--err); }
+
+/* ------------------------------------------------------------------ título acima da tabela (spec 057, RF-5732..5734) */
+.header-hint {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 0 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); font-size: var(--fs-sm);
+}
+.header-hint > svg { flex: none; color: var(--accent); }
+.header-hint-text { flex: 1; min-width: 200px; color: var(--text-2); }
+.header-hint-text b { color: var(--text); font-weight: 600; }
+.preview-hint:empty, .pad-x:empty { display: none; }
+.preview-hint { padding: 8px 12px 0; }
+.pad-x { padding: 0 12px; }
+.sheet-tab.left-out { opacity: .55; border-style: dashed; }
+.sheet-tab.left-out.active { opacity: 1; }

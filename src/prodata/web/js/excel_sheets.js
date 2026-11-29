@@ -5,6 +5,7 @@
 import { addNode, updateContainer, wrapInContainer } from './actions.js';
 import { api } from './api.js';
 import { viewportCenter } from './canvas_state.js';
+import { withHeaderHint } from './header_hint.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { emit, mutate, sourceLabel, store } from './store.js';
@@ -147,7 +148,7 @@ export const sheetLabel = (dataset, sheet) => (GENERIC.test(sheet.trim()) ? `${s
 
 export function addSheetNode(dataset, sheet, x = null, y = null) {
   const c = x === null ? viewportCenter() : { x: x + 94, y: y + 28 };
-  return addNode('io.input_data', c.x - 94, c.y - 28, { dataset, sheet, __label: sheetLabel(dataset, sheet) });
+  return addNode('io.input_data', c.x - 94, c.y - 28, withHeaderHint(dataset, sheet, { dataset, sheet, __label: sheetLabel(dataset, sheet) }));
 }
 
 const datasetInfo = (name) => store.datasets.find((d) => d.name === name);
