@@ -226,6 +226,23 @@ class TeamSchedules:
         atomic_write(self._running_path(workflow_id), signed.model_dump_json(indent=1))
         return True, signed
 
+    def renew_running(
+        self,
+        workflow_id: str,
+        mine: RunningMark,
+        ttl_seconds: int,
+        identity: IdentityStore,
+        now: datetime | None = None,
+    ) -> RunningMark:
+        """RF-5254: renova a validade da marca 'rodando' quando a execução começa de fato (após fila/trava local)."""
+        cur = now or datetime.now(UTC)
+        ttl = max(60, int(ttl_seconds))
+        updated = mine.model_copy(update={"desde": cur, "valido_ate": cur + timedelta(seconds=ttl)})
+        signed: RunningMark = _signed("rodando", updated, identity)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        atomic_write(self._running_path(workflow_id), signed.model_dump_json(indent=1))
+        return signed
+
     def release_running(self, workflow_id: str, mine: RunningMark | None) -> None:
         if mine is None:
             return

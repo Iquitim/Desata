@@ -306,6 +306,12 @@ def _run_with_guards(
         if wait_seconds >= 1.0:
             print(f"({format_wait(wait_seconds)})", flush=True)
 
+        # RF-5254: renova a validade da marca no espaço agora que a execução começa de fato.
+        if team_mark is not None and space_id:
+            team_mark = services.team.renew_schedule_run(
+                space_id, workflow.id, team_mark, deadline_s or SCHEDULED_DEFAULT_SECONDS
+            )
+
         if sched_id and deadline_s > 0:
             watchdog = _start_watchdog(
                 services, runner, args, workflow, started, deadline_s, wait_seconds, _release_all

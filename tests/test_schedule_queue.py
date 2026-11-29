@@ -462,3 +462,116 @@ def test_ca05_two_scheduled_subprocesses_run_one_after_another_with_separate_cac
     assert set(records) == {"1111aaaa", "2222bbbb"}
     assert records["1111aaaa"].finished_at <= records["2222bbbb"].finished_at
     assert records["2222bbbb"].wait_seconds >= 0.3
+
+
+def test_team_running_mark_is_renewed_after_local_queue_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RF-5254: a marca 'rodando' no espaço é renovada quando a execução começa de fato (depois da fila
+    e da trava local), para que uma espera longa não faça a marca vencer no meio da execução."""
+    import argparse
+
+    from prodata import cli
+
+    # 1. Nível de marca assinada: espera simulada de 250 s num TTL de 300 s.
+    space_root = tmp_path / "espaco"
+    ana_id = IdentityStore(MemorySecretStore(), tmp_path / "ana.json")
+    ana = ana_id.set_name("Ana")
+    bruno_id = IdentityStore(MemorySecretStore(), tmp_path / "bruno.json")
+    bruno = bruno_id.set_name("Bruno")
+    members = Members(
+        espaco="0123456789abcdef",
+        versao=1,
+        assinada_por=ana.usuario,
+        chave_publica=ana.chave_publica,
+        assinatura="test",
+        membros=[
+            Member(usuario=ana.usuario, nome=ana.nome, papel="publicador", chave_publica=ana.chave_publica),
+            Member(
+                usuario=bruno.usuario, nome=bruno.nome, papel="publicador", chave_publica=bruno.chave_publica
+            ),
+        ],
+    )
+    ts = TeamSchedules(space_root, "0123456789abcdef")
+    t0 = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
+    ok, initial = ts.claim_running("fluxo_esp", "aaaaaaaa", 300, ana_id, "PC-ANA", members, now=t0)
+    assert ok and initial is not None
+
+    # Simula 250 s esperando na fila local: sem renovação, em t0 + 350 s a marca venceria.
+    t_real_start = t0 + timedelta(seconds=250)
+    renewed = ts.renew_running("fluxo_esp", initial, 300, ana_id, now=t_real_start)
+    assert renewed.desde == t_real_start
+    assert renewed.valido_ate == t_real_start + timedelta(seconds=300)
+
+    # Em t0 + 400 s (já passou dos 300 s iniciais, mas só 150 s desde o início real): ainda bloqueia Bruno!
+    ok_bruno, blocker = ts.claim_running(
+        "fluxo_esp", "bbbbbbbb", 300, bruno_id, "PC-BRUNO", members, now=t0 + timedelta(seconds=400)
+    )
+    assert not ok_bruno and blocker is not None and blocker.assinatura == renewed.assinatura
+
+    # 2. Fluxo no cli._run_with_guards: renovação ocorre depois da fila e da trava local, antes do runner.run.
+    storage = tmp_path / "dados"
+    services = build_services(Settings(storage_dir=storage, seed_samples=False, secrets_backend="memory"))
+    wf = Workflow.model_validate(
+        {
+            "id": "fluxo_esp",
+            "name": "Fluxo Espaço",
+            "nodes": [
+                {"id": "a", "type": "io.text_input", "config": {"table": {"columns": ["v"], "rows": [["1"]]}}}
+            ],
+            "edges": [],
+        }
+    )
+    events: list[str] = []
+
+    class FakeTeam:
+        def claim_schedule_run(self, *_a: Any, **_kw: Any) -> tuple[bool, Any]:
+            events.append("claim")
+            return True, "marca_v1"
+
+        def renew_schedule_run(self, _sp: str, _wf: str, mark: Any, ttl: int) -> Any:
+            events.append(f"renew:{mark}:{ttl}")
+            return "marca_v2"
+
+        def release_schedule_run(self, _sp: str, _wf: str, mark: Any) -> None:
+            events.append(f"release:{mark}")
+
+    monkeypatch.setattr(services, "team", FakeTeam())
+    monkeypatch.setattr(cli, "runner_for", lambda s, _sp: s.runner)
+    real_q_acq = ScheduleQueue.acquire
+
+    def spy_q(self: ScheduleQueue, *a: Any, **kw: Any) -> Any:
+        ticket = real_q_acq(self, *a, **kw)
+        assert ticket is not None
+        ticket.wait_seconds = 250.0  # simula espera longa na fila
+        events.append("queue_acquired")
+        return ticket
+
+    real_f_acq = FlowRunLock.acquire
+
+    def spy_f(self: FlowRunLock, *a: Any, **kw: Any) -> Any:
+        mark = real_f_acq(self, *a, **kw)
+        events.append("flow_acquired")
+        return mark
+
+    real_run = services.runner.run
+
+    def spy_run(*a: Any, **kw: Any) -> Any:
+        events.append("runner_run")
+        return real_run(*a, **kw)
+
+    monkeypatch.setattr(ScheduleQueue, "acquire", spy_q)
+    monkeypatch.setattr(FlowRunLock, "acquire", spy_f)
+    monkeypatch.setattr(services.runner, "run", spy_run)
+
+    args = argparse.Namespace(agendamento="aaaaaaaa", ate=None)
+    report, waited = cli._run_with_guards(services, args, wf, "0123456789abcdef", datetime.now())
+    assert report is not None and waited >= 250.0
+    assert events == [
+        "claim",
+        "queue_acquired",
+        "flow_acquired",
+        "renew:marca_v1:7200",
+        "runner_run",
+        "release:marca_v2",
+    ]
