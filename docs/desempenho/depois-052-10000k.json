@@ -1,0 +1,86 @@
+{
+  "versao": "0.9.6",
+  "rotulo": "depois-052",
+  "linhas": 10000000,
+  "quando": "2026-11-29 10:53",
+  "computador": {
+    "sistema": "Windows-11-10.0.26300-SP0",
+    "processador": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+    "nucleos": 16,
+    "python": "3.14.2",
+    "polars": "2.1.0"
+  },
+  "fluxos": [
+    {
+      "id": "medicao_tipico",
+      "nome": "Típico (CSV)",
+      "total_ms": 3830.6,
+      "pico_mb": 4282.5,
+      "subiu_mb": 4125.7,
+      "cpu_s": 20.02,
+      "caixas": {
+        "ler": {
+          "status": "executed",
+          "ms": 2291.3
+        },
+        "produtos": {
+          "status": "executed",
+          "ms": 101.4
+        },
+        "filtrar": {
+          "status": "executed",
+          "ms": 172.6
+        },
+        "calcular": {
+          "status": "executed",
+          "ms": 75.3
+        },
+        "juntar": {
+          "status": "executed",
+          "ms": 100.6
+        },
+        "resumir": {
+          "status": "executed",
+          "ms": 133.2
+        },
+        "ordenar": {
+          "status": "executed",
+          "ms": 0.7
+        },
+        "gravar": {
+          "status": "executed",
+          "ms": 3.9
+        }
+      },
+      "erros": {}
+    },
+    {
+      "id": "medicao_parquet",
+      "nome": "Parquet e ordenação",
+      "total_ms": 1072.2,
+      "pico_mb": 4829.1,
+      "subiu_mb": 639.6,
+      "cpu_s": 12.69,
+      "caixas": {
+        "ler": {
+          "status": "executed",
+          "ms": 50.1
+        },
+        "ordenar": {
+          "status": "executed",
+          "ms": 248.8
+        },
+        "unicos": {
+          "status": "executed",
+          "ms": 244.5
+        },
+        "gravar": {
+          "status": "executed",
+          "ms": 15.9
+        }
+      },
+      "erros": {}
+    }
+  ],
+  "memoria_final_mb": 4663.1
+}

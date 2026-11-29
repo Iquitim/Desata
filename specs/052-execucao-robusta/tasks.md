@@ -7,5 +7,5 @@
 - [x] T05 Retomar: índice do cache em disco, reabrir, Continuar de onde parou (RF-5241..5244)
 - [x] T06 Fila do agendador, cache separado, mesmo fluxo na tela e no agendado, marca no espaço, e vigia que encerra a execução agendada no tempo máximo (gravando "passou do tempo máximo" no histórico antes de sair, mesmo com caixa travada no processo principal) (RF-5251..5255)
 - [x] T07 Tela: fila na aba e na barra, Sair da fila, mensagens de Parar e de limite
-- [ ] T08 Conferências de tela e medição comparada com a linha de base
+- [x] T08 Conferências de tela e medição comparada com a linha de base
 - [ ] T09 Guia, manual, contexto para IA, prints nas duas marcas (RF-5261) *(no fechamento da 0.9.7, depois de todas as specs)*
