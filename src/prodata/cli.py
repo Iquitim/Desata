@@ -20,8 +20,10 @@ from prodata.brand import marca
 from prodata.config import Settings
 from prodata.domain.execution import ExecutionReport
 from prodata.domain.workflow import ID_PATTERN, Workflow
+from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError, ProdataError
 from prodata.scheduling.service import SPACE_TARGET
+from prodata.services.run_history import RunOrigin
 from prodata.services.workflows import is_flow_file, load_from_file
 from prodata.team.runtime import runner_for
 
@@ -206,6 +208,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"Erro: {exc}", file=sys.stderr)
         _record(args, started, "refused", name, str(exc))
         return REFUSED
+    origin: RunOrigin = "agendada" if getattr(args, "agendamento", None) else "linha_de_comando"
+    report.perf_warnings += slower_than_usual(report, services.history.totals(workflow.id))
+    services.history.record(report, workflow, origin)  # histórico das execuções (spec 051)
     failed = _print_report(workflow, report, args.silencioso, args.metricas)
     saved = _save_report(services.settings.storage_dir / "logs" / "execucoes", workflow, report)
     if args.relatorio:

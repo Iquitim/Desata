@@ -20,6 +20,7 @@ from prodata.scheduling.service import SchedulingService
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
 from prodata.services.recovery import RecoveryStore
+from prodata.services.run_history import RunHistory
 from prodata.services.trust import TrustRegistry
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
@@ -45,6 +46,7 @@ class Services:
     schedules: SchedulingService
     versions: VersionStore
     recovery: RecoveryStore
+    history: RunHistory
     team: TeamService
     catalog: CatalogService
 

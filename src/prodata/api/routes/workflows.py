@@ -64,4 +64,5 @@ def delete_workflow(workflow_id: WorkflowId, services: ServicesDep) -> Response:
     services.workflows.delete(workflow_id)
     services.cache.clear_workflow(workflow_id)
     services.versions.delete_all(workflow_id)  # excluir o fluxo leva junto o que se guardava dele
+    services.history.clear(workflow_id)  # e o histórico das execuções (spec 051, RF-5153)
     return Response(status_code=204)

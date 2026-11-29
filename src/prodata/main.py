@@ -57,6 +57,7 @@ from prodata.services.audit import setup_audit
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
 from prodata.services.recovery import RecoveryStore
+from prodata.services.run_history import RunHistory
 from prodata.services.trust import TrustRegistry
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
@@ -166,6 +167,7 @@ def build_services(settings: Settings) -> Services:
         ),
         versions=VersionStore(settings.storage_dir / "versoes"),
         recovery=RecoveryStore(settings.storage_dir / "recuperacao"),  # spec 055
+        history=RunHistory(settings.storage_dir / "historico"),  # spec 051: só neste computador
         team=team,
         catalog=catalog,
     )

@@ -14,6 +14,7 @@ from prodata.api.routes import (
     models,
     organization,
     pdfs,
+    performance,
     portable,
     public_data,
     queries,
@@ -56,4 +57,5 @@ routers = [
     public_data.router,
     recovery.router,
     desktop.router,
+    performance.router,
 ]

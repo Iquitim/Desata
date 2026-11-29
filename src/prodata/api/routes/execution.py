@@ -11,6 +11,7 @@ from prodata.domain.execution import ExecutionReport
 from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.engine import graph, results
 from prodata.engine.loop_run import namespace
+from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.ingestion.datasets import resolve_inside
 from prodata.nodes.io import OutputDataConfig, export_path
@@ -37,7 +38,13 @@ def execute(req: ExecuteRequest, services: ServicesDep) -> ExecutionReport:
     runner = runner_for(services, req.espaco)
     if req.memoria_ok:
         runner = runner.with_stores(memory_ok=frozenset(req.memoria_ok))
-    return runner.run(req.workflow, req.target_node_id, hold_exports=req.hold_exports)
+    report = runner.run(req.workflow, req.target_node_id, hold_exports=req.hold_exports)
+    if (
+        not req.hold_exports and not req.target_node_id
+    ):  # automática ao abrir e "até aqui" não entram (RF-5151)
+        report.perf_warnings += slower_than_usual(report, services.history.totals(req.workflow.id))
+        services.history.record(report, req.workflow, "manual")
+    return report
 
 
 @router.get("/execute/{workflow_id}/progress")

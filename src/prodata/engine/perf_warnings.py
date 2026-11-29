@@ -75,13 +75,20 @@ def check(
             text=f"O programa chegou a {_mb(max(peaks))}, perto do limite de memória dos resultados ({_mb(memory_limit)}).",
             hint="Filtre as linhas e escolha as colunas logo depois de ler, ou use o modo grande volume.",
         ))  # fmt: skip
+    return out + slower_than_usual(report, previous_totals)
+
+
+def slower_than_usual(report: ExecutionReport, previous_totals: Sequence[float]) -> list[PerfWarning]:
+    """RF-5145: mais de 2× a mediana das últimas 5 execuções e mais de 5 s a mais (precisa de 2 anteriores)."""
+    total = report.total_elapsed_ms
     recent = list(previous_totals)[-SLOWER_HISTORY:]
-    if len(recent) >= 2:
-        median = statistics.median(recent)
-        if total > SLOWER_FACTOR * median and total - median > SLOWER_MIN_EXTRA_MS:
-            out.append(PerfWarning(
-                kind="mais_lenta", node_id=None, numbers={"ms": total, "mediana_ms": median},
-                text=f"Esta execução levou {total / 1000:.1f} s, {total / median:.1f}× a mediana das últimas ({median / 1000:.1f} s).",
-                hint="Veja o que mudou: uma fonte maior, uma caixa nova ou outra execução ao mesmo tempo.",
-            ))  # fmt: skip
-    return out
+    if len(recent) < 2:
+        return []
+    median = statistics.median(recent)
+    if not (total > SLOWER_FACTOR * median and total - median > SLOWER_MIN_EXTRA_MS):
+        return []
+    return [PerfWarning(
+        kind="mais_lenta", node_id=None, numbers={"ms": total, "mediana_ms": median},
+        text=f"Esta execução levou {total / 1000:.1f} s, {total / median:.1f}× a mediana das últimas ({median / 1000:.1f} s).",
+        hint="Veja o que mudou: uma fonte maior, uma caixa nova ou outra execução ao mesmo tempo.",
+    )]  # fmt: skip
