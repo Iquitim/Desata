@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     results_page_max: int = 1000
     # Memória para os resultados intermediários (spec 033). 0 = um quarto da memória do computador.
     cache_memory_mb: int = 0
+    # Limite do cache em disco em MB (spec 033 / RF-5244). 0 = padrão (4 GB).
+    cache_disk_mb: int = 0
 
     @cached_property
     def datasets_dir(self) -> Path:

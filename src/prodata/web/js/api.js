@@ -157,6 +157,7 @@ export const api = {
   openWorkflowFile: (path) => request('POST', '/api/files/workflow/open', { path }),
 
   refreshCache: (wfId, nodeId) => request('DELETE', `/api/cache/${enc(wfId)}/${enc(nodeId)}`),
+  clearCache: (wfId = null) => request('DELETE', wfId ? `/api/cache/${enc(wfId)}` : '/api/cache'),
 
   workflows: () => request('GET', '/api/workflows'),
   workflow: (id) => request('GET', `/api/workflows/${enc(id)}`),
@@ -311,9 +312,9 @@ export const api = {
   },
   progress: (workflowId) => request('GET', `/api/execute/${encodeURIComponent(workflowId)}/progress`),
   cancelRun: (workflowId) => request('POST', `/api/execute/${encodeURIComponent(workflowId)}/cancel`),
-  // espaco (spec 048): fluxo do espaço da equipe, que usa as constantes, conexões, consultas e APIs da equipe
-  execute: (workflow, targetNodeId = null, holdExports = false, espaco = null, memoriaOk = []) =>
-    request('POST', '/api/execute', { workflow, target_node_id: targetNodeId, hold_exports: holdExports, espaco, memoria_ok: memoriaOk }),
+  // espaco (spec 048): fluxo do espaço da equipe; resume (spec 052, RF-5242): Continuar de onde parou
+  execute: (workflow, targetNodeId = null, holdExports = false, espaco = null, memoriaOk = [], resume = false) =>
+    request('POST', '/api/execute', { workflow, target_node_id: targetNodeId, hold_exports: holdExports, espaco, memoria_ok: memoriaOk, resume }),
   pendingExports: (workflow, targetNodeId = null) =>
     request('POST', '/api/exports/pending', { workflow, target_node_id: targetNodeId }),
   columnValues: (wfId, nodeId, anchor, column, limit = 500, search = '') =>

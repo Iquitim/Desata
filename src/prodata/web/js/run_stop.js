@@ -21,6 +21,13 @@ on('running', () => { if (!store.running) stopping = false; });
 
 // Depois de parar: avisa quantas caixas ficaram de fora.
 on('execution', () => {
-  const stopped = Object.values(store.execution?.node_results || {}).filter((r) => r.extra?.stopped).length;
-  if (stopped && !runNoticeOn()) toast('Execução interrompida', { detail: `${stopped} caixa(s) não executaram. Clique em Executar para continuar.` });
+  const results = Object.values(store.execution?.node_results || {});
+  const stopped = results.filter((r) => r.extra?.stopped).length;
+  const hadOk = results.some((r) => r.status === 'executed' || r.status === 'cached');
+  if (stopped && !runNoticeOn()) {
+    toast('Execução interrompida', {
+      detail: `${stopped} caixa(s) não executaram.`,
+      actions: hadOk ? [{ label: 'Continuar de onde parou', onClick: () => emit('run:resume') }] : [],
+    });
+  }
 });

@@ -85,7 +85,7 @@ async function resolveExports(targetNodeId) {
  * Executa o fluxo. `auto`: execução que o usuário não pediu (abrir o programa ou um fluxo, trocar de aba):
  * exportações que precisariam perguntar ficam esperando o próximo "Executar".
  */
-async function run(targetNodeId = null, { auto = false, memoryOk = [] } = {}) {
+async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = false } = {}) {
   if (store.running || !store.workflow) return;
   if (await blockedByTrust({ auto })) return; // fluxo de fora, ainda não confirmado: nada executa (spec 028)
   let workflow = store.workflow;
@@ -106,12 +106,12 @@ async function run(targetNodeId = null, { auto = false, memoryOk = [] } = {}) {
   showProgress({ order: [], done: {}, running: null });
   const stop = watchProgress(workflow.id);
   try {
-    const report = await api.execute(workflow, targetNodeId, auto, store.space?.id || null, memoryOk);
+    const report = await api.execute(workflow, targetNodeId, auto, store.space?.id || null, memoryOk, resume);
     lastReport = report;
     setExecution(report, Object.keys(report.node_results));
     const errors = Object.values(report.node_results).filter((r) => r.status === 'error').length;
     // Aviso de fim (spec 044): só na execução pedida pela pessoa; com ele desligado, o erro continua avisando.
-    const notice = !auto && showRunNotice(report, store.workflow?.name, { onLog: showLog });
+    const notice = !auto && showRunNotice(report, store.workflow?.name, { onLog: showLog, onResume: () => run(null, { resume: true }) });
     if (errors) {
       if (!notice) toast(`${errors} caixa(s) com erro`, { kind: 'error', detail: 'Veja os detalhes na caixa ou no Log.' });
       showLog();
@@ -446,6 +446,7 @@ function buildTopbar() {
   const helpBtn = button({ label: '?', title: 'Manual (F1)', variant: 'ghost', onClick: toggleManual });
   helpBtn.classList.add('top-help');
   $('#topActions').replaceChildren(...topMenus(actions), themeBtn, helpBtn, saveButton(), runButton(() => run()));
+  on('run:resume', () => run(null, { resume: true }));
 }
 
 function buildStatusbar() {

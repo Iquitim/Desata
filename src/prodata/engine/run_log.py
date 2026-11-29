@@ -28,7 +28,10 @@ def log_message(result: NodeResult) -> str:
             warnings = result.extra.get("warnings") or []
             return f"{text} · atenção: {' '.join(warnings)}" if warnings else text
         case "cached":
-            return f"{rows:,} linha(s), reaproveitado do cache".replace(",", ".")
+            count = f"{rows:,}".replace(",", ".")
+            if disk_note := result.extra.get("disk_note"):
+                return f"{count} linha(s), reaproveitado ({disk_note})"
+            return f"{count} linha(s), reaproveitado do cache"
         case "disabled":
             return "Desabilitado"
         case _:

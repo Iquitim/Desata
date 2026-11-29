@@ -973,6 +973,79 @@ def limites(pg: Page) -> None:
     dlg.locator("button", has_text="Cancelar").click()
 
 
+def retomar(pg: Page) -> None:
+    """Spec 052 T05 (RF-5241..5244): Continuar de onde parou, banner 'do disco, da execução de HH:MM' e Limpar cache."""
+    base.new_flow(pg)
+    ids = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          const a = A.addNode('io.text_input', 100, 180, { table: { columns: ['valor'], rows: [['10'], ['20']] }, __label: 'Base' }).id;
+          const b = A.addNode('prep.select', 360, 180, { __label: 'Preparar' }).id;
+          const c = A.addNode('prep.formula', 620, 180, { formulas: [{ target: 'new', column: 'dobro', type: 'Auto', expression: '[sumiu] * 2' }], __label: 'Calcular' }).id;
+          const d = A.addNode('prep.select', 880, 180, { __label: 'Final' }).id;
+          A.connect(a, 'out', b, 'in'); A.connect(b, 'out', c, 'in'); A.connect(c, 'out', d, 'in');
+          return { a, b, c, d };
+        }"""
+    )
+    base.run(pg)
+    base.configure(pg, ids["c"])
+    err_resume = pg.locator("#leftPanel .banner-error button", has_text="Continuar de onde parou")
+    check("caixa com erro oferece Continuar de onde parou", err_resume.count() == 1)
+    # Menu do botão Executar oferece Continuar de onde parou no topo.
+    pg.locator("#topActions .run-arrow").click()
+    menu_resume = pg.locator(".menu .menu-item", has_text="Continuar de onde parou")
+    check("menu do botão Executar oferece Continuar de onde parou", menu_resume.count() == 1)
+    _shots(pg, "retomar-menu")
+    pg.keyboard.press("Escape")
+    # Corrige a caixa c e continua de onde parou pelo botão do banner.
+    pg.evaluate(
+        """(id) => window.__S.mutate((wf) => {
+          wf.nodes.find((n) => n.id === id).config.formulas[0].expression = '[valor] * 2';
+        }, { affects: [id] })""",
+        ids["c"],
+    )
+    pg.evaluate("() => { window.__old = window.__S.store.execution; }")
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Continuar de onde parou").click()
+    pg.wait_for_function(
+        "() => window.__S.store.execution !== window.__old && !window.__S.store.running", timeout=20000
+    )
+    pg.wait_for_timeout(400)
+    statuses = pg.evaluate(
+        "ids => ids.map((id) => window.__S.store.execution.node_results[id]?.status)",
+        [ids["a"], ids["b"], ids["c"], ids["d"]],
+    )
+    check(
+        "Continuar de onde parou reaproveita a/b e executa c/d",
+        statuses == ["cached", "cached", "executed", "executed"],
+        statuses,
+    )
+    # Banner da caixa restaurada do disco mostra 'do disco, da execução de HH:MM'.
+    pg.evaluate(
+        """(id) => {
+          const r = window.__S.store.execution.node_results[id];
+          r.status = 'cached';
+          r.extra = { ...(r.extra || {}), from_disk: true, disk_note: 'do disco, da execução de 14:32' };
+          window.__S.emit('execution');
+        }""",
+        ids["b"],
+    )
+    base.configure(pg, ids["b"])
+    pg.wait_for_timeout(300)
+    banner_text = pg.locator("#leftPanel .banner-success").inner_text()
+    check(
+        "caixa restaurada do disco mostra 'do disco, da execução de 14:32'",
+        "do disco, da execução de 14:32" in banner_text,
+        banner_text,
+    )
+    _shots(pg, "retomar-disco")
+    # Limpar o cache deste fluxo pelo menu do botão Executar.
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Limpar o cache deste fluxo").click()
+    pg.locator("#toasts", has_text="Cache deste fluxo limpo").wait_for(timeout=5000)
+    check("Limpar o cache deste fluxo confirma com toast", True)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -982,6 +1055,7 @@ CHECKS_097 = {
     "mapa_sql_fios": mapa_sql_fios,
     "recuperacao": recuperacao,
     "limites": limites,
+    "retomar": retomar,
 }
 
 

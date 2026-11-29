@@ -117,7 +117,8 @@ def held_result(
     """Caixa antes de um ponto de cache: não executa. Mostra o último resultado, se houver."""
     del spec
     entry = cache.get(workflow.id, node.id)
-    if entry is not None:
+    # Se o resultado só existe no disco da sessão anterior, não carrega só para uma caixa pulada pelo ponto de cache.
+    if entry is not None and not entry.from_disk:
         return NodeResult(
             status="cached", anchors=summarize(entry), annotation=annotation, extra={"held": True}
         )

@@ -42,6 +42,9 @@ from prodata.engine import (
     subflow,
 )
 from prodata.engine import constants as constants_engine
+from prodata.engine import (
+    resume as resume_engine,
+)
 from prodata.engine import schema_drift as drift
 from prodata.engine.cache import NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
@@ -159,6 +162,9 @@ class WorkflowRunner:
         self.sampler = MemorySampler()  # uma thread só, ligada por caixa (spec 051, RF-5105)
         # Assinatura de cada caixa na última execução: diz se o resultado guardado vale para o fluxo atual (spec 020).
         self._ran: dict[str, dict[str, str]] = {}
+        # Estado da última execução de cada fluxo, para Continuar de onde parou (spec 052, RF-5242).
+        self._last_status: dict[str, dict[str, str]] = {}
+        self._last_configs: dict[str, dict[str, str]] = {}
 
     def with_stores(self, **stores: Any) -> WorkflowRunner:
         """O mesmo executor (cache, andamento e assinaturas compartilhados) com outras lojas de conexões, consultas,
@@ -178,6 +184,7 @@ class WorkflowRunner:
         hold_exports: bool = False,
         unattended: bool = False,
         default_time_limit_s: int = 0,
+        resume: bool = False,
     ) -> ExecutionReport:
         """Executa o fluxo. ``hold_exports``: execução automática (ao abrir o fluxo, trocar de aba): exportações
         em "Perguntar" cujo arquivo já existe esperam o usuário clicar em Executar (spec 017).
@@ -207,6 +214,7 @@ class WorkflowRunner:
             "done": {},
             "queued": True,
             "default_time_limit_s": default_time_limit_s,
+            "resume": resume,
         }
         self._progress[workflow.id] = progress
         try:
@@ -296,7 +304,24 @@ class WorkflowRunner:
         with self.queue.turn(workflow.id, workflow.name, manual=not hold_exports):
             progress["queued"] = False
             progress["flow_started"] = time.perf_counter()
+            self.cache.restore(
+                workflow.id
+            )  # resultados salvos no disco da sessão anterior (spec 052, RF-5241)
+            logs.extend(
+                resume_engine.cache_warning_logs(workflow.id, self.cache.take_corrupt_warnings(workflow.id))
+            )
             self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
+            progress["resume_reuse"] = (
+                resume_engine.reusable_on_resume(
+                    workflow,
+                    order,
+                    self._last_status.get(workflow.id, {}),
+                    self._last_configs.get(workflow.id, {}),
+                    self.cache,
+                )
+                if progress.get("resume")
+                else set()
+            )
             frozen, signatures = cache_points.valid_cache_points(self.cache, self.datasets, workflow, order)
             needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)
             for node_id in order:
@@ -365,6 +390,8 @@ class WorkflowRunner:
                 if widget := result.extra.get("bi_widget"):
                     widgets.append({**widget, "node_id": node_id, "node_label": name})
 
+        self._last_status[workflow.id] = {nid: r.status for nid, r in results.items()}
+        self._last_configs[workflow.id] = {nid: graph.upstream_signature(workflow, nid) for nid in results}
         node_metrics.mark_spilled(results, self.cache, workflow.id)  # foi para o disco (spec 051)
         telemetry = {
             e.id: EdgeTelemetry(kind=anchor.kind, row_count=anchor.row_count)
@@ -600,18 +627,18 @@ class WorkflowRunner:
         if progress is not None:
             ctx.report = lambda text: progress.__setitem__("detail", text)
         started = time.perf_counter()
+        corrupt_note: str | None = None
         try:
             fp = self._fingerprint(node, spec, cfg, ctx, inputs)
             cached = self.cache.get(workflow.id, node.id)
-            if cached and cached.fingerprint == fp and not spec.side_effect:
-                fingerprints[node.id] = fp
-                return NodeResult(
-                    status="cached",
-                    elapsed_ms=cached.elapsed_ms,
-                    anchors=_summarize(cached),
-                    annotation=annotation,
-                    extra=cached.extra,
+            reusable = progress.get("resume_reuse", set()) if progress is not None else set()
+            reuse, use_fp = resume_engine.can_reuse_entry(node, spec, cached, fp, reusable)
+            if reuse and cached is not None:
+                hit, corrupt_note = resume_engine.try_cached(
+                    self.cache, _summarize, workflow.id, node.id, cached, annotation, fingerprints, use_fp
                 )
+                if hit is not None:
+                    return hit
             if hold and spec.only_on_request and (reason := spec.only_on_request(ctx, cfg)):
                 return NodeResult(
                     status="skipped",
@@ -650,8 +677,13 @@ class WorkflowRunner:
             return self._error_result(exc, inputs, annotation, started)
 
         elapsed = self._ms(started)
+        extra_out = (
+            {**output.extra, "warnings": [*output.extra.get("warnings", []), corrupt_note]}
+            if corrupt_note
+            else output.extra
+        )
         entry = NodeEntry(
-            fingerprint=fp, tables=output.tables, models=output.models, extra=output.extra, elapsed_ms=elapsed
+            fingerprint=fp, tables=output.tables, models=output.models, extra=extra_out, elapsed_ms=elapsed
         )
         self.cache.put(workflow.id, node.id, entry)
         fingerprints[node.id] = fp
@@ -660,7 +692,7 @@ class WorkflowRunner:
             elapsed_ms=elapsed,
             anchors=_summarize(entry),
             annotation=annotation,
-            extra=output.extra,
+            extra=extra_out,
         )
 
     def _gather_inputs(

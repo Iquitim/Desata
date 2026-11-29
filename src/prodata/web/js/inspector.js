@@ -19,7 +19,7 @@ import { formatOf, openPreview } from './datasets.js';
 import { convertLegacyFolder } from './folder_sources.js';
 import { icon } from './icons.js';
 import {
-  API_PREFIX, apiOf, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, mutate, node, nodeResult, on, QUERY_PREFIX, queryOf, select, selectedIds, selectMany, sourceLabel, store, toolOf, upstreamColumns,
+  API_PREFIX, apiOf, emit, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, mutate, node, nodeResult, on, QUERY_PREFIX, queryOf, select, selectedIds, selectMany, sourceLabel, store, toolOf, upstreamColumns,
 } from './store.js';
 import { showMenu, toast, toastError } from './ui.js';
 import { commentItems } from './team_comments.js';
@@ -94,7 +94,9 @@ function statusBanner(n) {
   const pending = store.pending.has(n.id);
   if (n.disabled) return banner('muted', 'power', 'Caixa desabilitada: não é executada, e as caixas depois dela ficam sem entrada.');
   if (res?.status === 'error') {
-    return banner('error', 'alert', res.error, errorDetails(n, res));
+    const hasPrior = Object.values(store.execution?.node_results || {}).some((r) => r.status === 'executed' || r.status === 'cached');
+    return banner('error', 'alert', res.error, errorDetails(n, res),
+      hasPrior ? button({ icon: 'play', label: 'Continuar de onde parou', size: 'sm', onClick: () => emit('run:resume') }) : null);
   }
   if (!res || pending) {
     return banner('muted', 'clock', res ? 'Alterado desde a última execução.' : 'Ainda não executado.',
@@ -104,7 +106,10 @@ function statusBanner(n) {
     return banner('cache', 'database', 'Em cache: não executou nesta rodada.',
       'O ponto de cache adiante já tem o resultado. Mude algo antes dele (ou use "Atualizar cache") para executar de novo.');
   }
-  if (res.status === 'skipped') return banner('muted', 'skip', res.error || 'Não executado.');
+  if (res.status === 'skipped') {
+    return banner('muted', 'skip', res.error || 'Não executado.', null,
+      res.extra?.stopped ? button({ icon: 'play', label: 'Continuar de onde parou', size: 'sm', onClick: () => emit('run:resume') }) : null);
+  }
   // Avisos da execução (spec 018): ex.: valores que o Select não conseguiu converter.
   const warnings = res.extra?.warnings || [];
   if (warnings.length) {
@@ -145,7 +150,7 @@ function statusBanner(n) {
       icon('download', 14), h('span', {}, file));
   }
   return banner('success', 'check-circle',
-    `${parts.join(' · ') || 'Executado'} · ${res.status === 'cached' ? 'cache' : fmt.ms(res.elapsed_ms)}`,
+    `${parts.join(' · ') || 'Executado'} · ${res.status === 'cached' ? (res.extra?.disk_note || 'cache') : fmt.ms(res.elapsed_ms)}`,
     extra.join(' · ') || null, action);
 }
 

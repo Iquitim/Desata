@@ -33,6 +33,8 @@ def origin_of(result: NodeResult) -> Origin:
         return "frozen"
     if result.extra.get("held"):
         return "held"
+    if result.extra.get("from_disk"):
+        return "disk"
     return "cache"
 
 

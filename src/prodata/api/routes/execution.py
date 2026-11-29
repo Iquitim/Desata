@@ -29,6 +29,8 @@ class ExecuteRequest(BaseModel):
     espaco: str | None = Field(None, pattern=r"^[a-f0-9]{16}$")
     # Caixas que a pessoa liberou para passar de 1/4 da memória, só nesta execução (spec 049, RF-4957).
     memoria_ok: list[str] = Field(default_factory=list, max_length=200)
+    # Continuar de onde parou (spec 052, RF-5242): reaproveita caixas anteriores já concluídas.
+    resume: bool = False
 
 
 @router.post("/execute")
@@ -38,7 +40,7 @@ def execute(req: ExecuteRequest, services: ServicesDep) -> ExecutionReport:
     runner = runner_for(services, req.espaco)
     if req.memoria_ok:
         runner = runner.with_stores(memory_ok=frozenset(req.memoria_ok))
-    report = runner.run(req.workflow, req.target_node_id, hold_exports=req.hold_exports)
+    report = runner.run(req.workflow, req.target_node_id, hold_exports=req.hold_exports, resume=req.resume)
     if (
         not req.hold_exports and not req.target_node_id
     ):  # automática ao abrir e "até aqui" não entram (RF-5151)
@@ -144,6 +146,22 @@ def get_distinct_values(
 ) -> dict[str, Any]:
     """Valores distintos de uma coluna com a contagem de linhas (ex.: grupos do Venn)."""
     return results.distinct_values(services.cache, workflow_id, node_id, anchor, column, limit, search)
+
+
+@router.delete("/cache", status_code=204)
+def clear_all_cache(services: ServicesDep) -> Response:
+    """Limpar o cache inteiro: memória, arquivos Arrow e índices (spec 052, RF-5244)."""
+    services.cache.clear_all()
+    return Response(status_code=204)
+
+
+@router.delete("/cache/{workflow_id}", status_code=204)
+def clear_workflow_cache(
+    workflow_id: Annotated[str, Path(pattern=ID_PATTERN)], services: ServicesDep
+) -> Response:
+    """Limpar o cache deste fluxo: memória, arquivos Arrow e indice.json (spec 052, RF-5244)."""
+    services.cache.clear_workflow(workflow_id)
+    return Response(status_code=204)
 
 
 @router.delete("/cache/{workflow_id}/{node_id}", status_code=204)

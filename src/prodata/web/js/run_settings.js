@@ -1,11 +1,12 @@
 // Execução do fluxo… (spec 052, RF-5231..5234): limites de tempo e memória guardados em `workflow.execution`
 // (e removidos quando voltam ao padrão). Modo (053) e Perfil (054) entram aqui nas specs que os implementam.
 
+import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { isStopping, stopRun } from './run_stop.js';
-import { mutate, on, store } from './store.js';
-import { openDialog, showMenu, toast } from './ui.js';
+import { emit, mutate, on, store } from './store.js';
+import { openDialog, showMenu, toast, toastError } from './ui.js';
 
 const DEFAULTS = { limit_seconds: 0, limit_memory_mb: 0, mode: 'auto', profile: 'balanced' };
 
@@ -134,7 +135,25 @@ export function openRunSettings() {
   });
 }
 
-/** Botão Executar do topo com menu (Executar + Execução do fluxo…, RF-5231). Enquanto roda, vira Parar. */
+/** Há caixas já concluídas antes de uma falha ou parada (RF-5242): vale oferecer Continuar de onde parou. */
+export function canResume(ex = store.execution) {
+  const results = Object.values(ex?.node_results || {});
+  const hadOk = results.some((r) => r.status === 'executed' || r.status === 'cached');
+  const hadStop = results.some((r) => r.status === 'error' || r.extra?.stopped);
+  return hadOk && hadStop;
+}
+
+async function clearFlowCache() {
+  if (!store.workflow) return;
+  try {
+    await api.clearCache(store.workflow.id);
+    toast('Cache deste fluxo limpo', { kind: 'success', detail: 'A próxima execução recalcula todas as caixas.' });
+  } catch (err) {
+    toastError(err, 'Não foi possível limpar o cache');
+  }
+}
+
+/** Botão Executar do topo com menu (Continuar de onde parou, Executar, Limpar cache, Execução do fluxo…). */
 export function runButton(onRun) {
   const main = button({
     icon: 'play', label: 'Executar', variant: 'primary', title: 'Executar fluxo (Ctrl+Enter)',
@@ -147,8 +166,15 @@ export function runButton(onRun) {
     'aria-label': 'Opções de execução', 'aria-haspopup': 'menu',
     onClick: (e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      showMenu(Math.max(8, r.right - 250), r.bottom + 4, [
+      const resumeItems = canResume() ? [
+        { label: 'Continuar de onde parou', icon: 'play', disabled: store.running, onSelect: () => emit('run:resume') },
+        { note: 'Reaproveita as caixas já concluídas e roda só a partir da falha ou parada.' },
+        'separator',
+      ] : [];
+      showMenu(Math.max(8, r.right - 260), r.bottom + 4, [
+        ...resumeItems,
         { label: 'Executar o fluxo', icon: 'play', shortcut: 'Ctrl+Enter', disabled: store.running, onSelect: () => onRun() },
+        { label: 'Limpar o cache deste fluxo', icon: 'trash', disabled: store.running || !store.workflow, onSelect: clearFlowCache },
         'separator',
         { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, onSelect: () => openRunSettings() },
         { note: isCustomExecution() ? summaryText(currentExecution()) : 'Limites de tempo e memória deste fluxo.' },

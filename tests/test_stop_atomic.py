@@ -153,8 +153,9 @@ def test_output_data_uses_atomic_replace_for_all_formats(
     assert report.node_results["out"].status == "executed", report.node_results["out"].error
     target = runner.exports_dir / f"saida{_ext(fmt)}"
     assert target.is_file()
-    assert len(replaces) == 1
-    tmp_src, dst = replaces[0]
+    export_replaces = [(s, d) for s, d in replaces if d.parent == runner.exports_dir]
+    assert len(export_replaces) == 1
+    tmp_src, dst = export_replaces[0]
     assert dst == target
     assert tmp_src.parent == target.parent and tmp_src != target and ".tmp" in tmp_src.name
     assert [p.name for p in runner.exports_dir.iterdir()] == [target.name]

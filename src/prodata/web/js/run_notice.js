@@ -41,13 +41,14 @@ export function summarize(report) {
  * A caixinha com as cores da marca. `tone`: done, error ou stopped. `sticky`: só fecha pela pessoa.
  * Em primeiro plano, some sozinha; em segundo plano, espera a pessoa voltar e fechar.
  */
-export function brandNotice({ tone = 'done', title, flow, time = '', detail = '', action = null, sticky = false }) {
+export function brandNotice({ tone = 'done', title, flow, time = '', detail = '', action = null, actions = null, sticky = false }) {
   const close = () => {
     if (!el.isConnected) return;
     el.classList.add('leaving');
     setTimeout(() => el.remove(), 180);
     if (current?.el === el) current = null;
   };
+  const buttons = (actions || (action ? [action] : [])).filter(Boolean);
   const el = h('div', { class: ['run-notice', `run-notice-${tone}`], role: tone === 'error' ? 'alert' : 'status', 'aria-live': 'polite' },
     h('div', { class: 'run-notice-band' },
       h('img', { class: 'run-notice-logo', src: '/marca/icone-escuro.png', alt: '', onerror: (e) => e.target.remove() }),
@@ -57,8 +58,8 @@ export function brandNotice({ tone = 'done', title, flow, time = '', detail = ''
     h('div', { class: 'run-notice-body' },
       h('div', { class: 'run-notice-flow' }, flow, time ? h('span', { class: 'run-notice-time' }, ` · ${time}`) : null),
       detail ? h('div', { class: 'run-notice-detail' }, detail) : null,
-      action ? h('div', { class: 'run-notice-actions' },
-        button({ icon: action.icon, label: action.label, size: 'sm', onClick: () => { action.onClick(); close(); } })) : null));
+      buttons.length ? h('div', { class: 'run-notice-actions' },
+        buttons.map((a) => button({ icon: a.icon, label: a.label, variant: a.variant || '', size: 'sm', onClick: () => { a.onClick(); close(); } }))) : null));
   (document.getElementById('toasts') || document.body).append(el); // empilha com os outros avisos, sem se sobrepor
   let timer = null;
   const arm = () => { clearTimeout(timer); timer = setTimeout(close, tone === 'error' ? VISIBLE_MS * 2 : VISIBLE_MS); };
@@ -69,7 +70,7 @@ export function brandNotice({ tone = 'done', title, flow, time = '', detail = ''
 }
 
 /** Fim da execução pedida pela pessoa. `onLog` abre o Log. Desligado em Exibir: não mostra (devolve null). */
-export function showRunNotice(report, workflowName, { onLog } = {}) {
+export function showRunNotice(report, workflowName, { onLog, onResume } = {}) {
   if (!on || !report) return null;
   current?.close();
   const s = summarize(report);
@@ -79,13 +80,18 @@ export function showRunNotice(report, workflowName, { onLog } = {}) {
   else if (s.cached) parts.push(`${fmt.int(s.cached)} do cache`);
   if (s.stopped) parts.push(`${fmt.int(s.stopped)} ficaram de fora`);
   if (s.files) parts.push(plural(s.files, 'arquivo gravado', 'arquivos gravados'));
+  const canContinue = Boolean(onResume && (s.errors || s.stopped) && (s.executed + s.cached > 0));
+  const actions = [
+    canContinue ? { icon: 'play', label: 'Continuar de onde parou', variant: 'primary', onClick: onResume } : null,
+    onLog ? { icon: s.errors ? 'alert' : 'list', label: s.errors ? 'Ver os erros' : 'Ver o Log', onClick: onLog } : null,
+  ].filter(Boolean);
   current = brandNotice({
     tone: s.errors ? 'error' : s.stopped ? 'stopped' : 'done',
     title: s.errors ? `Terminou com ${plural(s.errors, 'erro', 'erros')}` : s.stopped ? 'Execução interrompida' : 'Fluxo executado',
     flow: workflowName || 'Fluxo',
     time: seconds(s.ms),
     detail: parts.join(' · '),
-    action: onLog ? { icon: s.errors ? 'alert' : 'list', label: s.errors ? 'Ver os erros' : 'Ver o Log', onClick: onLog } : null,
+    actions,
   });
   return current;
 }

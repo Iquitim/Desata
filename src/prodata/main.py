@@ -74,7 +74,11 @@ def build_services(settings: Settings) -> Services:
     settings.ensure_dirs()
     setup_audit(settings.storage_dir)
     datasets = DatasetStore(settings.datasets_dir, settings.max_upload_mb * 1024 * 1024)
-    cache = ResultCache(settings.cache_dir, settings.cache_memory_mb * 1024 * 1024)
+    cache = ResultCache(
+        settings.cache_dir,
+        settings.cache_memory_mb * 1024 * 1024,
+        settings.cache_disk_mb * 1024 * 1024,
+    )
     workflows = WorkflowRepository(settings.workflows_dir)
     secrets: SecretStore = (
         KeyringSecretStore() if settings.secrets_backend == "keyring" else MemorySecretStore()

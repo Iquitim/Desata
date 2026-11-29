@@ -98,7 +98,7 @@ function buildNode(n, hidden) {
   },
   h('div', {
     class: 'node-card',
-    title: [n.label || spec?.name, res?.annotation, res?.error,
+    title: [n.label || spec?.name, res?.annotation, res?.extra?.disk_note, res?.error,
       cp && status === 'held' ? `Não executou: o ponto de cache “${cp.label || toolOf(cp)?.name}” já tem o resultado.` : null,
     ].filter(Boolean).join('\n'),
   },
@@ -132,7 +132,7 @@ function buildNode(n, hidden) {
 function nodeKey(n, hidden) {
   const res = nodeResult(n.id);
   return JSON.stringify([n.collapsed, hidden, n.type, n.label, n.disabled, n.cache_point, statusOf(n), res?.annotation, res?.error, visibleInputs(n).map((p) => p.id),
-    res?.extra?.frozen_at, res?.extra?.dq_failed, isSelected(n.id), !store.inspect.via && store.inspect.nodeId === n.id && store.inspect.anchor,
+    res?.extra?.frozen_at, res?.extra?.disk_note, res?.extra?.dq_failed, isSelected(n.id), !store.inspect.via && store.inspect.nodeId === n.id && store.inspect.anchor,
     state.held.get(n.id)?.id, state.held.get(n.id) && store.selection.nodeId === state.held.get(n.id).id,
     store.inspect.via?.nodeId === n.id && store.inspect.via.port, sourceProblem(n.id)?.state || null, // fonte que falta ou amostra (spec 040)
     timingOf(n.id)?.text || null, timingOf(n.id)?.level || null, // tempo nas caixas (spec 041)

@@ -18,8 +18,9 @@ from typing import Any
 
 import polars as pl
 
-from prodata.engine import profiling
+from prodata.engine import cache_index, profiling
 from prodata.errors import InvalidInputError
+from prodata.nodes.atomic import atomic_path
 
 log = logging.getLogger(__name__)
 FALLBACK_MEMORY = 8 * 1024**3
@@ -56,11 +57,23 @@ class StoredTables(Mapping[str, pl.DataFrame]):
         loaded: Mapping[str, pl.DataFrame],
         reload: Callable[[str], pl.DataFrame],
         touched: Callable[[], None],
+        *,
+        ports: list[str] | None = None,
     ) -> None:
-        self._ports = list(loaded)
+        self._ports = list(ports) if ports is not None else list(loaded)
         self._loaded = dict(loaded)
         self._reload = reload
         self._touched = touched
+
+    @classmethod
+    def lazy(
+        cls,
+        ports: list[str],
+        reload: Callable[[str], pl.DataFrame],
+        touched: Callable[[], None],
+    ) -> StoredTables:
+        """Restaurado do disco (RF-5241): só lê cada porta quando alguém precisar dela."""
+        return cls({}, reload, touched, ports=ports)
 
     def __getitem__(self, port: str) -> pl.DataFrame:
         if port not in self._ports:
@@ -103,6 +116,9 @@ class NodeEntry:
     summary: Any = None
     # Tamanho de cada tabela na memória, medido ao guardar (spec 051): continua certo depois de ir para o disco.
     port_bytes: dict[str, int] = field(default_factory=dict)
+    # Quando foi gravado no disco e se veio restaurado do índice em disco (spec 052, RF-5241).
+    saved_at: str = ""
+    from_disk: bool = False
 
 
 @dataclass
@@ -121,10 +137,12 @@ class ResultCache:
     para inspeção externa (DuckDB, Polars, pandas). Modelos de ML ficam só em memória.
     """
 
-    def __init__(self, cache_dir: Path, memory_bytes: int = 0) -> None:
+    def __init__(self, cache_dir: Path, memory_bytes: int = 0, disk_bytes: int = 0) -> None:
         self.cache_dir = cache_dir
         # Um quarto da memória do computador, ou o que PRODATA_CACHE_MEMORY_MB mandar.
         self.memory_limit = memory_bytes or total_memory() // 4
+        # Limite em disco para resultados e índice (spec 033 / RF-5244); -1 desliga.
+        self.disk_limit = cache_index.DEFAULT_DISK_BYTES if disk_bytes == 0 else disk_bytes
         self._order: OrderedDict[tuple[str, str], None] = OrderedDict()
         self._entries: dict[tuple[str, str], NodeEntry] = {}
         self._profiles: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -137,6 +155,8 @@ class ResultCache:
         self._spilled: set[tuple[str, str]] = (
             set()
         )  # saíram da memória (ficaram só no disco), para os avisos (spec 051)
+        self._restored: set[str] = set()  # fluxos cujo indice.json já foi lido nesta sessão (RF-5241)
+        self._corrupt: dict[str, list[str]] = {}  # avisos de cache estragado para o Log (RF-5243)
 
     def get(self, workflow_id: str, node_id: str) -> NodeEntry | None:
         with self._lock:
@@ -238,15 +258,89 @@ class ResultCache:
             self._spilled -= mine
         return {k[1] for k in mine}
 
+    def restore(self, workflow_id: str) -> int:
+        """Lê ``indice.json`` do disco e registra as caixas para recarga sob demanda (RF-5241, RF-5243)."""
+        if "~" in workflow_id:
+            return 0
+        with self._lock:
+            if workflow_id in self._restored:
+                return 0
+            self._restored.add(workflow_id)
+        folder = self.cache_dir / _safe(workflow_id)
+        nodes, warning = cache_index.load_index(folder)
+        if warning:
+            with self._lock:
+                self._corrupt.setdefault(workflow_id, []).append(warning)
+        if not nodes:
+            return 0
+        loaded = 0
+        missing_nodes: list[str] = []
+        for node_id, rec in nodes.items():
+            key = (workflow_id, node_id)
+            if rec.get("has_models"):
+                continue
+            ports = [str(p) for p in (rec.get("ports") or [])]
+            if not all((folder / f"{_safe(node_id)}__{_safe(p)}.arrow").is_file() for p in ports):
+                missing_nodes.append(node_id)
+                continue
+            with self._lock:
+                if key in self._entries:
+                    continue
+                lazy_tables = self._make_lazy_tables(workflow_id, node_id, ports, key)
+                self._entries[key] = NodeEntry(
+                    fingerprint=str(rec.get("fingerprint") or ""),
+                    tables=lazy_tables,
+                    extra=dict(rec.get("extra") or {}),
+                    elapsed_ms=float(rec.get("elapsed_ms") or 0.0),
+                    port_bytes={str(k): int(v) for k, v in (rec.get("port_bytes") or {}).items()},
+                    saved_at=str(rec.get("saved_at") or ""),
+                    from_disk=True,
+                )
+                self._order[key] = None
+                self._resize(key)
+                loaded += 1
+        if missing_nodes:
+            for nid in missing_nodes:
+                nodes.pop(nid, None)
+            cache_index.save_index(folder, nodes)
+        return loaded
+
+    def _make_lazy_tables(
+        self,
+        workflow_id: str,
+        node_id: str,
+        ports: list[str],
+        key: tuple[str, str],
+    ) -> StoredTables:
+        def _reload(port: str) -> pl.DataFrame:
+            return self._read(workflow_id, node_id, port)
+
+        def _touch() -> None:
+            self._touched(key)
+
+        return StoredTables.lazy(ports, reload=_reload, touched=_touch)
+
+    def take_corrupt_warnings(self, workflow_id: str) -> list[str]:
+        with self._lock:
+            return self._corrupt.pop(workflow_id, [])
+
+    def discard_corrupt(self, workflow_id: str, node_id: str) -> None:
+        """RF-5243: descarta arquivo de resultado estragado da memória, do disco e do índice."""
+        self.drop(workflow_id, node_id)
+        folder = self.cache_dir / _safe(workflow_id)
+        for arrow in folder.glob(f"{_safe(node_id)}__*.arrow") if folder.is_dir() else []:
+            arrow.unlink(missing_ok=True)
+        cache_index.remove_node(folder, node_id)
+
     def _read(self, workflow_id: str, node_id: str, anchor: str) -> pl.DataFrame:
         path = self.cache_dir / _safe(workflow_id) / f"{_safe(node_id)}__{_safe(anchor)}.arrow"
         try:
             # Lê para a memória: um arquivo mapeado ficaria travado no Windows ao atualizar o cache.
             return pl.read_ipc(io.BytesIO(path.read_bytes()))
         except (OSError, pl.exceptions.PolarsError) as exc:
-            self.drop(workflow_id, node_id)
+            self.discard_corrupt(workflow_id, node_id)
             raise InvalidInputError(
-                "O resultado guardado desta caixa não está mais no disco: execute o fluxo de novo."
+                "O resultado guardado desta caixa não está mais no disco ou estava estragado: execute o fluxo de novo."
             ) from exc
 
     # ------------------------------------------------------------------ pontos de cache (spec 012)
@@ -263,7 +357,8 @@ class ResultCache:
         try:
             folder.mkdir(parents=True, exist_ok=True)
             for anchor, df in entry.tables.items():
-                df.write_ipc(folder / f"{_safe(node_id)}__{_safe(anchor)}.arrow", compression="zstd")
+                with atomic_path(folder / f"{_safe(node_id)}__{_safe(anchor)}.arrow") as tmp:
+                    df.write_ipc(tmp, compression="zstd")
             meta = {
                 "signature": signature,
                 "frozen_at": frozen.frozen_at,
@@ -272,7 +367,8 @@ class ResultCache:
                 "elapsed_ms": entry.elapsed_ms,
                 "extra": entry.extra,
             }
-            (folder / f"{_safe(node_id)}.json").write_text(json.dumps(meta, default=str), encoding="utf-8")
+            with atomic_path(folder / f"{_safe(node_id)}.json") as tmp:
+                tmp.write_text(json.dumps(meta, default=str), encoding="utf-8")
         except (OSError, TypeError, pl.exceptions.PolarsError) as exc:
             log.warning("Ponto de cache %s/%s ficou só em memória: %s", workflow_id, node_id, exc)
         return frozen
@@ -335,6 +431,8 @@ class ResultCache:
             self._entries.pop((workflow_id, node_id), None)
             self._order.pop((workflow_id, node_id), None)
             self._resize((workflow_id, node_id))
+        if "~" not in workflow_id:
+            cache_index.remove_node(self.cache_dir / _safe(workflow_id), node_id)
 
     def prune(self, workflow_id: str, keep: set[str]) -> None:
         """Remove entradas de nós que não existem mais no workflow."""
@@ -343,6 +441,8 @@ class ResultCache:
                 del self._entries[key]
                 self._order.pop(key, None)
                 self._resize(key)
+        if "~" not in workflow_id:
+            cache_index.prune_nodes(self.cache_dir / _safe(workflow_id), keep, _safe)
 
     def clear_workflow(self, workflow_id: str) -> None:
         with self._lock:
@@ -350,7 +450,34 @@ class ResultCache:
                 del self._entries[key]
                 self._order.pop(key, None)
                 self._resize(key)
+            for key in [k for k in self._frozen if k[0] == workflow_id]:
+                del self._frozen[key]
+            for pk in [k for k in self._profiles if k[0] == workflow_id]:
+                del self._profiles[pk]
+            self._restored.discard(workflow_id)
+            self._corrupt.pop(workflow_id, None)
         shutil.rmtree(self.cache_dir / _safe(workflow_id), ignore_errors=True)
+
+    def clear_all(self) -> None:
+        """RF-5244: Limpar o cache inteiro (memória, arquivos Arrow e todos os indice.json)."""
+        with self._lock:
+            self._entries.clear()
+            self._order.clear()
+            self._profiles.clear()
+            self._frozen.clear()
+            self._sizes.clear()
+            self._spilled.clear()
+            self._used = 0
+            self._restored.clear()
+            self._corrupt.clear()
+        if self.cache_dir.is_dir():
+            for child in self.cache_dir.iterdir():
+                if child.name == "_isolada":
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
 
     def table(self, workflow_id: str, node_id: str, anchor: str) -> pl.DataFrame | None:
         entry = self.get(workflow_id, node_id)
@@ -370,7 +497,7 @@ class ResultCache:
         return result
 
     def _persist(self, workflow_id: str, node_id: str, entry: NodeEntry) -> bool:
-        """Grava as tabelas em Arrow. Devolve se todas foram gravadas."""
+        """Grava as tabelas em Arrow de forma atômica (RF-5243) e atualiza ``indice.json`` (RF-5241, RF-5244)."""
         folder = self.cache_dir / _safe(workflow_id)
         saved = True
         try:
@@ -381,8 +508,35 @@ class ResultCache:
         for anchor, df in entry.tables.items():
             path = folder / f"{_safe(node_id)}__{_safe(anchor)}.arrow"
             try:
-                df.write_ipc(path, compression="zstd")
+                with atomic_path(path) as tmp:
+                    df.write_ipc(tmp, compression="zstd")
             except (OSError, pl.exceptions.PolarsError) as exc:
                 log.warning("Não foi possível persistir %s: %s", path, exc)
                 saved = False
+        if saved and "~" not in workflow_id and not entry.models:
+            entry.saved_at = entry.saved_at or datetime.now(UTC).isoformat(timespec="seconds")
+            record = {
+                "fingerprint": entry.fingerprint,
+                "ports": list(entry.tables),
+                "port_bytes": entry.port_bytes,
+                "elapsed_ms": entry.elapsed_ms,
+                "extra": {
+                    k: v for k, v in entry.extra.items() if k not in ("from_disk", "disk_at", "disk_note")
+                },
+                "saved_at": entry.saved_at,
+                "has_models": False,
+            }
+            cache_index.upsert_node(folder, node_id, record)
+            evicted = cache_index.enforce_disk_limit(
+                self.cache_dir, self.disk_limit, protect_wf=_safe(workflow_id), protect_node=_safe(node_id)
+            )
+            if evicted:
+                evicted_set = set(evicted)
+                with self._lock:
+                    for key in [k for k in self._entries if (_safe(k[0]), _safe(k[1])) in evicted_set]:
+                        tables = self._entries[key].tables
+                        if isinstance(tables, StoredTables) and tables.in_memory() == 0:
+                            del self._entries[key]
+                            self._order.pop(key, None)
+                            self._resize(key)
         return saved
