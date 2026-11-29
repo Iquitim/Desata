@@ -166,8 +166,7 @@ class WorkflowRunner:
         # Assinatura de cada caixa na última execução: diz se o resultado guardado vale para o fluxo atual (spec 020).
         self._ran: dict[str, dict[str, str]] = {}
         # Estado da última execução de cada fluxo, para Continuar de onde parou (spec 052, RF-5242).
-        self._last_status: dict[str, dict[str, str]] = {}
-        self._last_configs: dict[str, dict[str, str]] = {}
+        self._resume = resume_engine.ResumeState()
 
     def with_stores(self, **stores: Any) -> WorkflowRunner:
         """O mesmo executor (cache, andamento e assinaturas compartilhados) com outras lojas de conexões, consultas,
@@ -323,17 +322,10 @@ class WorkflowRunner:
                     )
                 )
                 self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
-                progress["resume_reuse"] = (
-                    resume_engine.reusable_on_resume(
-                        workflow,
-                        order,
-                        self._last_status.get(workflow.id, {}),
-                        self._last_configs.get(workflow.id, {}),
-                        self.cache,
-                    )
-                    if progress.get("resume")
-                    else set()
+                progress["resume_reuse"], resume_logs = self._resume.prepare(
+                    workflow, order, self.datasets, self.cache, bool(progress.get("resume"))
                 )
+                logs.extend(resume_logs)
                 frozen, signatures = cache_points.valid_cache_points(
                     self.cache, self.datasets, workflow, order
                 )
@@ -411,8 +403,7 @@ class WorkflowRunner:
                 if disk_note := self.cache.end_run(workflow.id):
                     logs.extend(resume_engine.cache_warning_logs(workflow.id, [disk_note]))
 
-        self._last_status[workflow.id] = {nid: r.status for nid, r in results.items()}
-        self._last_configs[workflow.id] = {nid: graph.upstream_signature(workflow, nid) for nid in results}
+        self._resume.record(workflow, results, self.datasets)
         node_metrics.mark_spilled(results, self.cache, workflow.id)  # foi para o disco (spec 051)
         telemetry = {
             e.id: EdgeTelemetry(kind=anchor.kind, row_count=anchor.row_count)

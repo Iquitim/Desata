@@ -481,3 +481,82 @@ def test_disk_limit_never_evicts_running_flow_and_cleans_after_with_log_warning(
     assert any(
         "limite" in entry.message.lower() and "disco" in entry.message.lower() for entry in report.logs
     ), [e.message for e in report.logs]
+
+
+def test_resume_recomputes_when_source_csv_changes_and_logs_reason(
+    tmp_path: Path, store: DatasetStore
+) -> None:
+    """RF-5241 e RF-5242: Continuar de onde parou detecta arquivo de origem alterado, refaz a fonte e
+    tudo o que depende dela, e registra '<arquivo> mudou desde a parada; refeito a partir daqui' no Log."""
+    import io
+
+    cache_dir, exports = tmp_path / "cache", tmp_path / "exports"
+    exports.mkdir()
+    store.save("vendas.csv", io.BytesIO(b"valor\n10\n20\n"), overwrite=True)
+
+    wf_fail = Workflow.model_validate(
+        {
+            "id": "res_csv",
+            "name": "Vendas CSV",
+            "nodes": [
+                {"id": "inp", "type": "io.input_data", "config": {"dataset": "vendas.csv"}},
+                {"id": "sel", "type": "prep.select", "config": {}},
+                {
+                    "id": "bad",
+                    "type": "prep.formula",
+                    "config": {
+                        "formulas": [
+                            {"target": "new", "column": "dobro", "type": "Auto", "expression": "[sumiu] * 2"}
+                        ]
+                    },
+                },
+            ],
+            "edges": [
+                {"id": "e1", "source": "inp", "sourceHandle": "out", "target": "sel", "targetHandle": "in"},
+                {"id": "e2", "source": "sel", "sourceHandle": "out", "target": "bad", "targetHandle": "in"},
+            ],
+        }
+    )
+    runner = _new_runner(cache_dir, store, exports)
+    rep1 = runner.run(wf_fail)
+    assert rep1.node_results["inp"].status == "executed"
+    assert rep1.node_results["sel"].status == "executed"
+    assert rep1.node_results["bad"].status == "error"
+
+    # Altera o conteúdo (e tamanho) de vendas.csv e corrige a fórmula antes de Continuar de onde parou.
+    time.sleep(0.05)
+    store.save("vendas.csv", io.BytesIO(b"valor\n100\n200\n300\n"), overwrite=True)
+    wf_ok = wf_fail.model_copy(
+        update={
+            "nodes": [
+                wf_fail.nodes[0],
+                wf_fail.nodes[1],
+                wf_fail.nodes[2].model_copy(
+                    update={
+                        "config": {
+                            "formulas": [
+                                {
+                                    "target": "new",
+                                    "column": "dobro",
+                                    "type": "Auto",
+                                    "expression": "[valor] * 2",
+                                }
+                            ]
+                        }
+                    }
+                ),
+            ]
+        }
+    )
+
+    rep2 = runner.run(wf_ok, resume=True)
+    # A fonte mudou → ela e todos os descendentes executam de novo com os novos dados (3 linhas, não 2!).
+    assert rep2.node_results["inp"].status == "executed"
+    assert rep2.node_results["sel"].status == "executed"
+    assert rep2.node_results["bad"].status == "executed"
+    assert rep2.node_results["bad"].anchors["out"].row_count == 3
+    table = runner.cache.table("res_csv", "bad", "out")
+    assert table is not None and table["dobro"].to_list() == [200, 400, 600]
+    assert any(
+        "vendas.csv mudou desde a parada; refeito a partir daqui" in entry.message for entry in rep2.logs
+    ), [e.message for e in rep2.logs]
