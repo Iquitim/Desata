@@ -32,6 +32,7 @@ from prodata.ingestion.folders import read_source, source_folder_id
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import read_table_noted
 from prodata.nodes import output_names
+from prodata.nodes.atomic import write_table_atomic
 from prodata.nodes.base import NodeContext, NodeOutput, Port, SchemaPolicy, ToolConfig, tool
 from prodata.nodes.excel_output import (
     MAX_SHEETS,
@@ -675,8 +676,6 @@ def _write_one(
         else {"replace": "substituído", "add_sheet": "planilha atualizada"}.get(cfg.if_exists, "novo arquivo")
     )
     match cfg.format:
-        case "csv":
-            df.write_csv(path, separator=";", decimal_comma=cfg.decimal == ",")
         case "excel" if template:
             # "Dados" é o padrão do campo: com modelo, vale como "a primeira planilha".
             write_template(
@@ -696,12 +695,8 @@ def _write_one(
             write_excel_book(
                 sheets, path, cfg.if_exists == "add_sheet", cfg.confidentiality, ctx.column_formats
             )
-        case "json":
-            df.write_json(path)
-        case "arrow":
-            df.write_ipc(path, compression="zstd")
         case _:
-            df.write_parquet(path)
+            write_table_atomic(df, path, cfg.format, decimal_comma=cfg.decimal == ",")
     extra: dict[str, Any] = {
         "exported_file": path.name,
         "export_action": action,

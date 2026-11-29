@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import zipfile
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -21,6 +20,7 @@ from prodata.domain.labels import (
     most_restrictive,
 )
 from prodata.errors import InvalidInputError
+from prodata.nodes.atomic import atomic_path
 from prodata.nodes.excel_output import excel_formats, format_cells
 
 MAX_TEMPLATE_ROWS = 200_000
@@ -151,6 +151,5 @@ def write_template(
     ws.sheet_properties.tabColor = LABEL_COLORS[label].lstrip("#")
     ws.oddHeader.center.text = LABEL_NAMES[label]
     ws.oddFooter.center.text = LABEL_NAMES[label]
-    tmp = target.with_name(target.name + ".tmp")
-    book.save(tmp)
-    os.replace(tmp, target)
+    with atomic_path(target) as tmp:
+        book.save(tmp)

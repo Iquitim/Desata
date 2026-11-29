@@ -30,7 +30,16 @@ from prodata.domain.execution import (
 )
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
-from prodata.engine import errors_pt, graph, isolated, loops, node_metrics, perf_warnings, subflow
+from prodata.engine import (
+    errors_pt,
+    graph,
+    isolated,
+    loops,
+    node_metrics,
+    perf_warnings,
+    run_progress,
+    subflow,
+)
 from prodata.engine import schema_drift as drift
 from prodata.engine.cache import FrozenEntry, NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
@@ -222,17 +231,16 @@ class WorkflowRunner:
         return constants_engine.resolve(workflow, shared, self.api_texts, loop_members=loop_members)
 
     def cancel(self, workflow_id: str) -> bool:
-        """Pede para parar a execução em curso (spec 041): confere antes de cada caixa e a cada volta de um laço.
-
-        A caixa que já está rodando termina; as seguintes ficam como "não executado".
-        """
+        """Pede para parar a execução em curso (spec 041, 052): encerra na hora caixa isolada; nas demais,
+        confere antes de cada caixa e a cada volta de um laço."""
         if self.queue.leave(workflow_id):  # ainda na fila: sai dela (spec 052, RF-5201)
             return True
-        isolated.abort(self)  # a caixa isolada em curso para na hora (spec 052, RF-5221)
         current = self._progress.get(workflow_id)
         if current is None:
             return False
-        current["cancel"] = True
+        current["cancel"] = True  # antes de encerrar a isolada: evita corrida ao passar para a caixa seguinte
+        if not current.get("queued"):
+            isolated.abort(self, workflow_id)  # a caixa isolada em curso para na hora (spec 052, RF-5221)
         return True
 
     def snapshot(self, workflow: Workflow) -> Workflow:
@@ -250,20 +258,8 @@ class WorkflowRunner:
         return ran is not None and ran == self._freshness(self.resolve(workflow).workflow, node_id)
 
     def progress(self, workflow_id: str) -> dict[str, Any]:
-        """Caixa em execução e caixas já concluídas da execução em curso (vazio se nada roda)."""
-        current = self._progress.get(workflow_id)
-        if current is None:
-            return {"running": None, "done": {}, "order": [], "active": False}
-        if current.get("queued"):  # esperando a vez (spec 052, RF-5201)
-            return {"running": None, "done": {}, "order": list(current["order"]), "active": True,
-                    "queue": self.queue.status(workflow_id)}  # fmt: skip
-        return {
-            "running": current["running"],
-            "done": dict(current["done"]),
-            "detail": current.get("detail"),
-            "order": list(current["order"]),
-            "active": True,
-        }
+        """Caixa em execução, fila e mensagem de Parar da execução em curso (vazio se nada roda)."""
+        return run_progress.snapshot(self._progress.get(workflow_id), self.queue, workflow_id)
 
     def _run_locked(
         self,
@@ -297,9 +293,9 @@ class WorkflowRunner:
                     continue
                 node = workflow.node(node_id)
                 spec = REGISTRY.get(node.type)
+                name = node.label or (spec.name if spec else node.type)
                 waiting = self._waiting_export(node) if hold_exports else None
-                progress["running"] = node_id
-                progress["detail"] = None
+                run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
                 if progress.get("cancel") or stop_reason:  # Parar (spec 041) ou formato perigoso (spec 046)
                     result = self._halted(stop_reason)
                 elif node_id not in needed:
@@ -343,7 +339,6 @@ class WorkflowRunner:
                     self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
                 else:
                     self._ran.get(workflow.id, {}).pop(node_id, None)
-                name = node.label or (spec.name if spec else node.type)
                 if node_id in found.warnings:
                     result.extra = {
                         **result.extra,
@@ -670,7 +665,7 @@ class WorkflowRunner:
                     extra={"api_waiting": True},
                 )
             output = isolated.run_node(
-                self, workflow, node, spec, cfg, ctx
+                self, workflow, node, spec, cfg, ctx, progress=progress
             )  # processo separado, quando vale a pena (spec 052)
         except (ProdataError, ValueError, KeyError, pl.exceptions.PolarsError) as exc:
             self.cache.drop(workflow.id, node.id)

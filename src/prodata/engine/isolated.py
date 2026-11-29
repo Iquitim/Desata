@@ -17,6 +17,7 @@ import shutil
 import sys
 import threading
 import uuid
+from collections.abc import Callable
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
@@ -145,6 +146,7 @@ class IsolatedWorker:
         self._job: int | None = None
         self._aborted = False
         self._busy = False  # uma caixa isolada em curso (desde antes de o processo abrir)
+        self._workflow_id: str | None = None
 
     def _start(self, memory_mb: int) -> None:
         ctx = mp.get_context("spawn")
@@ -174,17 +176,22 @@ class IsolatedWorker:
             self._conn.close()
         if self._proc is not None and self._proc.is_alive():
             self._proc.terminate()
-            self._proc.join(timeout=5)
+            self._proc.join(timeout=0.5)
+            if self._proc.is_alive():
+                self._proc.kill()
+                self._proc.join(timeout=1)
         if self._job is not None:
             from prodata.documents.worker import _close_job
 
             _close_job(self._job)
         self._proc, self._conn, self._job = None, None, None
 
-    def abort(self) -> bool:
+    def abort(self, workflow_id: str | None = None) -> bool:
         """Parar (RF-5221): encerra o processo da caixa em curso. Vale também enquanto o processo ainda abre: a caixa
         não começa depois de um Parar. Devolve se havia uma caixa isolada em curso."""
         if not self._busy:
+            return False
+        if workflow_id is not None and self._workflow_id != workflow_id:
             return False
         self._aborted = True
         proc = self._proc
@@ -205,16 +212,22 @@ class IsolatedWorker:
         ids: tuple[str, str],
         memory_mb: int = 0,
         ready: dict[str, Path] | None = None,
+        cancelled: Callable[[], bool] | None = None,
     ) -> tuple[dict[str, pl.DataFrame], dict[str, Any], int, int]:
         """Roda a caixa no processo separado. Devolve (saídas, extra, pico absoluto, subida do pico)."""
         limit = memory_mb or self.memory_mb
         folder = self.cache_dir / "_isolada" / uuid.uuid4().hex
         folder.mkdir(parents=True, exist_ok=True)
+        self._workflow_id = ids[0]
         self._aborted = False  # antes de "ocupado": um Parar que chegue logo depois não é apagado
         self._busy = True
         try:
+            if cancelled and cancelled():
+                self._aborted = True
+                self._check_aborted()
             paths = {}
             for port, df in inputs.items():
+                self._check_aborted()
                 if ready and port in ready and ready[port].is_file():
                     paths[port] = str(ready[port])  # já está no disco, gravado pelo cache: não grava de novo
                     continue
@@ -234,12 +247,17 @@ class IsolatedWorker:
                 assert self._conn is not None
                 try:
                     self._conn.send((node_type, config, paths, str(folder), ids))
-                    # Pergunta a cada 0,2 s em vez de esperar sem prazo: no Windows, a espera não percebe que o
+                    # Pergunta a cada 0,05 s em vez de esperar sem prazo: no Windows, a espera não percebe que o
                     # processo foi encerrado pelo Parar e ficaria parada para sempre.
-                    while not self._conn.poll(0.2):
+                    while not self._conn.poll(0.05):
+                        if cancelled and cancelled():
+                            self._aborted = True
                         if self._aborted or self._proc is None or not self._proc.is_alive():
                             raise EOFError
                     answer = self._conn.recv()
+                    if self._aborted or (cancelled and cancelled()):
+                        self._aborted = True
+                        self._check_aborted()
                 except EOFError, BrokenPipeError, ConnectionResetError, OSError:
                     code = self._proc.exitcode if self._proc is not None else None
                     aborted = self._aborted
@@ -258,6 +276,7 @@ class IsolatedWorker:
             return tables, dict(answer[2] or {}), int(answer[3]), int(answer[4])
         finally:
             self._busy = False
+            self._workflow_id = None
             shutil.rmtree(folder, ignore_errors=True)
 
     def close(self) -> None:
@@ -284,10 +303,10 @@ def worker_of(runner: Any) -> IsolatedWorker:
     return worker
 
 
-def abort(runner: Any) -> bool:
-    """Parar: encerra a caixa isolada em curso, se houver."""
+def abort(runner: Any, workflow_id: str | None = None) -> bool:
+    """Parar: encerra a caixa isolada em curso, se houver (e se pertencer ao fluxo pedido)."""
     worker = getattr(runner, "_isolated", None)
-    return bool(worker and worker.abort())
+    return bool(worker and worker.abort(workflow_id))
 
 
 def _cached_inputs(runner: Any, workflow: Any, node: Any) -> dict[str, Path]:
@@ -302,7 +321,15 @@ def _cached_inputs(runner: Any, workflow: Any, node: Any) -> dict[str, Path]:
     }
 
 
-def run_node(runner: Any, workflow: Any, node: Any, spec: Any, cfg: Any, ctx: Any) -> Any:
+def run_node(
+    runner: Any,
+    workflow: Any,
+    node: Any,
+    spec: Any,
+    cfg: Any,
+    ctx: Any,
+    progress: dict[str, Any] | None = None,
+) -> Any:
     """Roda a caixa no processo principal ou, quando há ganho (RF-5211), no processo separado."""
     from prodata.nodes.base import NodeOutput
 
@@ -311,8 +338,11 @@ def run_node(runner: Any, workflow: Any, node: Any, spec: Any, cfg: Any, ctx: An
     last = before.elapsed_ms if before else 0.0
     if not should_isolate(node.type, spec, ctx.inputs, bool(ctx.models), force, last):
         return spec.run(ctx, cfg)
+    if progress is not None:
+        progress["interruptible"] = True
     ready = None if ctx.injected else _cached_inputs(runner, workflow, node)
+    cancelled = (lambda: bool(progress.get("cancel"))) if progress is not None else None
     tables, extra, peak, delta = worker_of(runner).run(
-        node.type, dict(node.config), ctx.inputs, (ctx.workflow_id, node.id), ready=ready
+        node.type, dict(node.config), ctx.inputs, (ctx.workflow_id, node.id), ready=ready, cancelled=cancelled
     )
     return NodeOutput(tables=tables, extra={**extra, "isolada": {"pico": peak, "subida": delta}})

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +18,7 @@ from prodata.domain.labels import (
     most_restrictive,
 )
 from prodata.errors import InvalidInputError
+from prodata.nodes.atomic import atomic_path
 
 _BAD_SHEET_CHARS = set("[]:*?/\\")
 
@@ -109,18 +109,13 @@ def sheet_title(raw: str) -> str:
     return name
 
 
-def write_excel_sheet(
-    df: pl.DataFrame,
+def _add_sheets_atomic(
+    sheets: list[tuple[str, pl.DataFrame]],
     path: Path,
-    sheet: str,
-    add: bool,
     label: str = DEFAULT_LABEL,
     formats: dict[str, DisplayFormat] | None = None,
 ) -> None:
-    """Grava a planilha. Com ``add`` e arquivo existente, mantém as outras planilhas (e a posição desta)."""
-    if not (add and path.exists()):
-        write_excel_book([(sheet, df)], path, False, label, formats)
-        return
+    """Atualiza ou adiciona uma ou mais planilhas num arquivo Excel existente, com uma única troca atômica."""
     from openpyxl import load_workbook
     from openpyxl.packaging.custom import StringProperty
 
@@ -130,18 +125,22 @@ def write_excel_sheet(
         raise InvalidInputError(
             f"Não foi possível abrir {path.name} para adicionar a planilha: {exc}"
         ) from exc
-    position = len(book.sheetnames)
-    if sheet in book.sheetnames:
-        position = book.sheetnames.index(sheet)
-        del book[sheet]
-    ws = book.create_sheet(sheet, position)
-    ws.append(df.columns)
-    for row in df.iter_rows():
-        ws.append(list(row))
-    format_cells(ws, df, excel_formats(df, formats), 2)
-    for i, col in enumerate(df.columns, start=1):  # largura aproximada, como o autofit do write_excel
-        sample = [len(str(v)) for v in df[col].head(200).to_list() if v is not None]
-        ws.column_dimensions[ws.cell(1, i).column_letter].width = min(60, max([len(col), *sample]) + 2)
+    for sheet, df in sheets:
+        position = len(book.sheetnames)
+        if sheet in book.sheetnames:
+            position = book.sheetnames.index(sheet)
+            del book[sheet]
+        ws = book.create_sheet(sheet, position)
+        ws.append(df.columns)
+        for row in df.iter_rows():
+            ws.append(list(row))
+        format_cells(ws, df, excel_formats(df, formats), 2)
+        for i, col in enumerate(df.columns, start=1):  # largura aproximada, como o autofit do write_excel
+            sample = [len(str(v)) for v in df[col].head(200).to_list() if v is not None]
+            ws.column_dimensions[ws.cell(1, i).column_letter].width = min(60, max([len(col), *sample]) + 2)
+        ws.sheet_properties.tabColor = LABEL_COLORS[label].lstrip("#")
+        ws.oddHeader.center.text = LABEL_NAMES[label]
+        ws.oddFooter.center.text = LABEL_NAMES[label]
     # O arquivo fica com o nível mais restrito entre o que já tinha e o da planilha nova.
     current = next((p.value for p in book.custom_doc_props.props if p.name == EXCEL_PROPERTY), None)
     level = most_restrictive(level_from_name(current) or label, label)
@@ -150,12 +149,20 @@ def write_excel_sheet(
     book.custom_doc_props.append(StringProperty(name=EXCEL_PROPERTY, value=title))
     book.properties.category = title
     book.properties.keywords = f"Classificação: {title}"
-    ws.sheet_properties.tabColor = LABEL_COLORS[label].lstrip("#")
-    ws.oddHeader.center.text = LABEL_NAMES[label]
-    ws.oddFooter.center.text = LABEL_NAMES[label]
-    tmp = path.with_name(path.name + ".tmp")
-    book.save(tmp)
-    os.replace(tmp, path)
+    with atomic_path(path) as tmp:
+        book.save(tmp)
+
+
+def write_excel_sheet(
+    df: pl.DataFrame,
+    path: Path,
+    sheet: str,
+    add: bool,
+    label: str = DEFAULT_LABEL,
+    formats: dict[str, DisplayFormat] | None = None,
+) -> None:
+    """Grava a planilha. Com ``add`` e arquivo existente, mantém as outras planilhas (e a posição desta)."""
+    write_excel_book([(sheet, df)], path, add, label, formats)
 
 
 def _sheet_list(
@@ -191,16 +198,13 @@ def write_excel_book(
 ) -> None:
     """Grava as planilhas com o rótulo, sem tocar nas células. Sem ``add``, o arquivo é criado de uma vez."""
     if add and path.exists():
-        for name, table in sheets:
-            write_excel_sheet(table, path, name, True, label, formats)
+        _add_sheets_atomic(sheets, path, label, formats)
         return
-    tmp = path.with_name(path.name + ".tmp.xlsx")
     name = LABEL_NAMES[label]
-    with xlsxwriter.Workbook(tmp) as book:
+    with atomic_path(path) as tmp, xlsxwriter.Workbook(tmp) as book:
         book.set_properties({"category": name, "keywords": f"Classificação: {name}"})
         book.set_custom_property(EXCEL_PROPERTY, name)
         for sheet_name, table in sheets:
             codes: dict[Any, str] = excel_formats(table, formats)  # polars aceita seletor como chave
             table.write_excel(book, worksheet=sheet_name, autofit=True, column_formats=codes or None)
             _label_new_sheet(book.get_worksheet_by_name(sheet_name), label)
-    os.replace(tmp, path)

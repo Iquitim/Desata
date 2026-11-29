@@ -129,10 +129,32 @@ def test_error_text_is_the_same(iso_runner: WorkflowRunner, monkeypatch: pytest.
     assert far.error == here.error
 
 
-def _start_slow(iso_runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Thread, list]:
+def _start_slow(
+    iso_runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch, *, with_downstream: bool = False
+) -> tuple[threading.Thread, list]:
     monkeypatch.setattr(isolated, "FREE_SHARE", 0)
     slow = "SELECT COUNT(*) AS n FROM range(4000000000) t(i) WHERE i % 7 = 3"  # minutos no DuckDB
     wf = _flow({"id": "x", "type": "transform.sql_query", "config": {"sql": slow}})
+    if with_downstream:
+        wf = Workflow.model_validate(
+            {
+                **wf.model_dump(by_alias=True),
+                "nodes": [
+                    *[n.model_dump(by_alias=True) for n in wf.nodes],
+                    {"id": "depois", "type": "prep.select", "config": {}},
+                ],
+                "edges": [
+                    *[e.model_dump(by_alias=True) for e in wf.edges],
+                    {
+                        "id": "e_dep",
+                        "source": "x",
+                        "sourceHandle": "out",
+                        "target": "depois",
+                        "targetHandle": "in",
+                    },
+                ],
+            }
+        )
     out: list = []
     t = threading.Thread(target=lambda: out.append(iso_runner.run(wf)), daemon=True)
     t.start()
@@ -163,17 +185,25 @@ def test_stop_while_the_process_opens(iso_runner: WorkflowRunner, monkeypatch: p
 def test_stop_ends_the_isolated_box_at_once(
     iso_runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RF-5221, CA-02: com a caixa já rodando no processo separado, Parar encerra o processo na hora."""
-    t, out = _start_slow(iso_runner, monkeypatch)
+    """RF-5221, CA-02: Parar encerra o processo na hora, marca as caixas seguintes como paradas e permite reexecutar."""
+    t, out = _start_slow(iso_runner, monkeypatch, with_downstream=True)
     worker = iso_runner._isolated  # type: ignore[attr-defined]
     for _ in range(1200):  # espera o processo abrir e a caixa começar
         if worker._lock.locked() and worker._proc is not None and worker._conn is not None:
             break
         time.sleep(0.05)
     time.sleep(1.0)
+    assert not iso_runner.cancel("outro_fluxo")  # outro fluxo não derruba esta caixa isolada
+    assert worker._busy and worker._proc is not None and worker._proc.is_alive()
     asked = time.perf_counter()
     assert iso_runner.cancel("iso")
     _assert_stopped(t, out, asked)
+    downstream = out[0].node_results["depois"]
+    assert downstream.status == "skipped" and downstream.extra.get("stopped") is True
+    # Depois de parar, o worker reabre limpo na execução seguinte.
+    fast = _flow({"id": "x", "type": "prep.sort", "config": {"sorts": [{"column": "valor"}]}})
+    again = iso_runner.run(fast)
+    assert again.node_results["x"].status == "executed" and "isolada" in again.node_results["x"].extra
 
 
 def test_memory_ceiling(tmp_path: Path) -> None:

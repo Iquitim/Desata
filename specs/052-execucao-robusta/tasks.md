@@ -2,7 +2,7 @@
 
 - [x] T01 Fila de execução no motor e leitura sem a trava de execução (RF-5201..5204)
 - [x] T02 Caixa isolada: processo aquecido, teto de memória, Arrow de ida e volta, equivalência (RF-5211..5215)
-- [ ] T03 Parar no meio e gravação sempre atômica (RF-5221..5223)
+- [x] T03 Parar no meio e gravação sempre atômica (RF-5221..5223)
 - [ ] T04 Limites de tempo e memória: `Workflow.execution`, Avançado da caixa, diálogo Execução do fluxo… (RF-5231..5234)
 - [ ] T05 Retomar: índice do cache em disco, reabrir, Continuar de onde parou (RF-5241..5244)
 - [ ] T06 Fila do agendador, cache separado, mesmo fluxo na tela e no agendado, marca no espaço (RF-5251..5255)
