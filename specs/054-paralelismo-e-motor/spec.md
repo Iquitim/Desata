@@ -65,13 +65,15 @@ Situação conferida no código:
 | RF-5422 | O resultado é o mesmo do Polars (tipos, nulos, ordem quando a caixa ordena); o que o DuckDB não faz igual fica no Polars (a lista está no Manual de cada ferramenta). |
 | RF-5423 | O verso da caixa e o painel dizem qual motor rodou a caixa ("DuckDB, com 1,2 GB no disco"). |
 
-### D. Perfil de execução
+### D. Perfil de execução e memória para os resultados
 
 | ID | Requisito |
 |----|-----------|
 | RF-5431 | **Perfil** em **Execução do fluxo…** (spec 052) e como padrão do programa (Exibir → **Desempenho do programa**): **Equilibrado** (padrão: paralelo até a metade dos núcleos, modo automático da 053), **Alta performance** (todos os núcleos menos um, DuckDB nas caixas grandes, limite de memória dos resultados em 1/2 da RAM) e **Baixo consumo** (uma caixa por vez, limite em 1/8 da RAM, grande volume sempre que a fonte passar de 100 MB). Cada um com um desenho, a frase do que muda e o efeito estimado neste computador. |
 | RF-5432 | O perfil do fluxo vale mais que o do programa; execução agendada usa o do fluxo ou, sem ele, **Equilibrado**. |
 | RF-5433 | O perfil aparece no histórico de cada execução (051), para comparar o tempo e o pico entre perfis. |
+| RF-5434 | **Memória para os resultados** (pedido do usuário em 2026-11-28): em **Desempenho do programa → Avançado**, quanto o programa usa da RAM para os resultados antes de mandá-los para o disco. Controle deslizante em GB, de 512 MB a 75% da RAM, com a memória do computador e o valor do perfil marcados; acima de 50%, o aviso de que o Windows pode usar o disco como memória e deixar tudo lento. **Voltar ao do perfil** desfaz. |
+| RF-5435 | O valor personalizado vale mais que o do perfil, passa a valer na hora, sem reiniciar, e fica na pasta de dados deste computador (`<dados>/desempenho.json`), para a linha de comando e os agendamentos respeitarem também. A variável `PRODATA_CACHE_MEMORY_MB`, que existe hoje, continua valendo mais que tudo (para testes e servidores). O painel de desempenho mostra "personalizado: 6 GB". Não existe por fluxo: a memória do computador é uma só, e o limite por caixa já existe (spec 052). |
 
 ### E. Guia e manual
 
@@ -88,3 +90,5 @@ Situação conferida no código:
 - CA-04: dois fluxos em abas que leem o mesmo CSV leem uma vez só.
 - CA-05: Join de 5 mi × 5 mi no perfil Alta performance roda no DuckDB com transbordo e dá a mesma tabela do Polars.
 - CA-06: no perfil Baixo consumo, o pico do fluxo de referência fica abaixo de 1/8 da RAM.
+- CA-07: mudar a memória para os resultados para 2 GB vale na hora (o cache solta resultados até caber), aparece no
+  painel e é respeitado por um agendamento; voltar ao do perfil desfaz.

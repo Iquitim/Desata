@@ -29,6 +29,14 @@
 - Escolha do motor por caixa: perfil, linhas estimadas e a lista do que só o Polars faz igual.
 - Testes de equivalência Polars × DuckDB com dados que exercitam nulos, tipos mistos, chaves repetidas, datas.
 
+## Memória para os resultados (RF-5434, RF-5435)
+
+- `services/perf_settings.py` (novo): `<dados>/desempenho.json` com `results_memory_mb` (ou ausente = do perfil),
+  validado entre 512 MB e 75% da RAM; `GET/PUT /api/desempenho`. Ordem: `PRODATA_CACHE_MEMORY_MB` > personalizado >
+  perfil.
+- `ResultCache.set_limit(bytes)`: muda o limite na hora e chama `make_room` (053) se passou.
+- `cli.py` lê o mesmo arquivo. Tela: controle deslizante em **Desempenho do programa → Avançado**.
+
 ## Perfil (RF-5431..5433)
 
 - `ExecutionSettings.profile` (052) e a preferência do programa (`localStorage` na tela; o servidor recebe o perfil

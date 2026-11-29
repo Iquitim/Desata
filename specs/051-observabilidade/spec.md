@@ -2,8 +2,13 @@
 
 Status: Em andamento · Versão 0.9.7 · Criada: 2026-11-28
 
-Segunda spec da 0.9.7 a ser implementada (depois da 055). Não muda **como** o fluxo executa: mostra onde o tempo e
-a memória vão, e os números dela orientam as specs 052, 053 e 054.
+Não muda **como** o fluxo executa: mostra onde o tempo e a memória vão, e os números dela orientam as specs 052,
+053 e 054. Feita em duas partes (revisado em 2026-11-28, a pedido do usuário):
+
+1. **Parte do motor, primeiro** (seções A, E, F gravado e G): a medição de referência é o "antes" que prova as specs
+   052 a 054, e o amostrador de memória é usado pelos limites (052) e pelo transbordo (053).
+2. **Telas, por último**, depois da 054 (seções B, C, D e a tela do histórico em F): o painel e o verso da caixa nascem
+   já com a fila, a caixa isolada com pico exato, as faixas do paralelismo e o progresso real, sem refazer.
 
 ## Contexto
 
