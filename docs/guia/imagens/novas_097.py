@@ -1,0 +1,139 @@
+"""Capturas da 0.9.7 (specs 051 a 057): vai crescendo a cada tarefa com tela; no fechamento da versão, gera os prints
+nas duas marcas e nos dois temas.
+
+Por enquanto (spec 052 T03–T04):
+- ``execucao-fluxo``: diálogo **Execução do fluxo…** com tempo máximo e memória por caixa;
+- ``caixa-limites-avancado``: seção **Avançado** de uma caixa (Tempo máximo, Memória máxima, Rodar isolada);
+- ``limite-erro``: caixa parada por limite de memória, com sugestão e botão **Mudar o limite**.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+Shot = Callable[..., None]
+
+
+def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
+    del tmp
+    steps: list[tuple[str, Callable[[], None]]] = [
+        ("limites_fluxo", lambda: _limites_fluxo(pg, shot)),
+        ("caixa_avancado", lambda: _caixa_avancado(pg, shot)),
+        ("limite_erro", lambda: _limite_erro(pg, shot)),
+    ]
+    only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
+    for name, step in steps:
+        if not only or name in only.split(","):
+            step()
+
+
+# ---------------------------------------------------------------- auxiliares
+
+
+def _quiet(pg: Any) -> None:
+    pg.evaluate(
+        "() => document.querySelectorAll('.toast, .canvas-hint, .bi-hover, .run-notice').forEach((e) => e.remove())"
+    )
+
+
+def _new_flow(pg: Any) -> None:
+    active = pg.locator(".wf-tab.active", has_text="Novo fluxo")
+    if active.count():
+        active.locator(".wf-tab-close").dispatch_event("click")
+        pg.wait_for_timeout(400)
+        ask = pg.locator("dialog[open] button", has_text="Não salvar")
+        if ask.count():
+            ask.click()
+        pg.wait_for_timeout(500)
+    pg.locator(".top-menu", has_text="Arquivo").click()
+    pg.locator(".menu .menu-item", has_text="Novo fluxo").click()
+    pg.wait_for_timeout(600)
+
+
+def _configure(pg: Any, node_id: str) -> None:
+    pg.evaluate("id => window.__S.select(id)", node_id)
+    pg.locator("#leftPanel .tab[data-tab=config]").click()
+    pg.wait_for_timeout(400)
+
+
+# ---------------------------------------------------------------- spec 052 T04: limites e Execução do fluxo
+
+
+def _limites_fluxo(pg: Any, shot: Shot) -> None:
+    """RF-5231: diálogo Execução do fluxo… aberto pelo menu do botão Executar."""
+    _new_flow(pg)
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Execução do fluxo").click()
+    dlg = pg.locator("dialog[open]")
+    dlg.wait_for(timeout=10000)
+    dlg.locator(".run-cfg-preset", has_text="15 min").click()
+    dlg.locator(".run-cfg-preset", has_text="2 GB").click()
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(dlg, "execucao-fluxo")
+    dlg.locator("button", has_text="Cancelar").click()
+    pg.wait_for_timeout(300)
+
+
+def _caixa_avancado(pg: Any, shot: Shot) -> None:
+    """RF-5232: seção Avançado da caixa com Tempo máximo, Memória máxima e Rodar isolada."""
+    _new_flow(pg)
+    nid = pg.evaluate(
+        """() => window.__A.addNode('prep.sort', 260, 180, {
+          sorts: [{ column: 'valor', descending: true }],
+          limit_seconds: 300, limit_memory_mb: 1024, isolate: true,
+        }).id"""
+    )
+    _configure(pg, nid)
+    adv = pg.locator("#leftPanel details.form-section", has_text="Avançado")
+    adv.locator("summary").click()
+    adv.scroll_into_view_if_needed()
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg.locator("#leftPanel"), "caixa-limites-avancado")
+
+
+def _limite_erro(pg: Any, shot: Shot) -> None:
+    """RF-5234: caixa parada por limite de memória, com sugestão e botão Mudar o limite."""
+    _new_flow(pg)
+    nid = pg.evaluate(
+        "() => window.__A.addNode('prep.sort', 260, 180, { sorts: [{ column: 'valor', descending: true }] }).id"
+    )
+    _configure(pg, nid)
+    pg.evaluate(
+        """(id) => {
+          window.__S.store.execution = {
+            workflow_id: window.__S.store.workflow.id,
+            total_elapsed_ms: 1840,
+            node_results: {
+              [id]: {
+                status: 'error',
+                error: 'Passou do limite de memória de 2 GB (pico 2,3 GB).',
+                annotation: 'Passou do limite de memória',
+                elapsed_ms: 1840,
+                anchors: {},
+                extra: {
+                  limit_hit: {
+                    kind: 'memory',
+                    scope: 'workflow',
+                    limit: 2048,
+                    peak_bytes: 2469606195,
+                    peak_exact: true,
+                    hint: 'Filtre linhas ou escolha só as colunas necessárias antes desta caixa, ou aumente o limite.',
+                  },
+                },
+              },
+            },
+            edge_telemetry: {}, bi_widgets: [], logs: [], perf_warnings: [],
+          };
+          window.__S.emit('execution');
+        }""",
+        nid,
+    )
+    pg.locator("#leftPanel .banner-error button", has_text="Mudar o limite").wait_for(timeout=10000)
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg.locator("#leftPanel"), "limite-erro")
