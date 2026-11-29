@@ -27,7 +27,8 @@ que já existiam na pasta de saída.
 - Se uma caixa pesada (como **Join**, **Sort**, **Summarize** ou **SQL**) costuma demorar e você quer poder parar na
   hora, marque **Rodar isolada** no grupo **Avançado** dela.
 
-*(Print de Parar / fila será adicionado na T07.)*
+- **Print:** `parar-no-meio.png` (barra de status com *"Parando depois de Ordenar (esta caixa não pode ser
+  interrompida no meio) · 12 s"* e o botão **Parando…**).
 
 ---
 
@@ -154,5 +155,27 @@ do computador ao mesmo tempo nem interferem no que você está fazendo na tela a
 
 ---
 
-## Pendente para as próximas tarefas da spec 052
-- **T07:** Fila na aba e na barra, **Sair da fila** e prints da fila e de Parar.
+## Fila de execução entre abas e Sair da fila (T07 — RF-5201..5204)
+
+### Para que serve
+Enquanto um fluxo pesado está rodando numa aba, o programa continua livre: você pode trocar de aba, consultar
+resultados já guardados, editar outro fluxo ou abrir a vista **SQL** sem esperar o primeiro terminar.
+
+### Como funciona
+1. Se você clicar em **Executar** numa segunda aba enquanto a primeira ainda está rodando, o segundo fluxo entra numa
+   **fila visível**:
+   - a primeira aba mostra o selo **rodando**;
+   - a segunda aba mostra o selo **na fila**;
+   - a barra de status mostra *"Na fila: 1º, depois de Vendas do mês"*;
+   - o botão **Executar** vira **Sair da fila**.
+2. A fila segue a ordem de chegada, e uma execução **manual** (pedida por você) passa na frente de uma execução
+   **automática** (a que roda ao abrir uma aba).
+3. Para desistir antes de começar, clique em **Sair da fila** — o fluxo sai da fila sem afetar o que está rodando.
+4. Assim que o fluxo da frente termina (ou é parado), o seguinte sai da fila e começa automaticamente.
+
+- **Print:** `fila-execucao.png` (aba **Vendas do mês** rodando, aba **Relatório** com selo **na fila**, resultados
+  anteriores acessíveis, barra *"Na fila: 1º, depois de Vendas do mês"* e botão **Sair da fila**).
+
+---
+
+*Rascunho completo da spec 052 (T03 a T07). Vai para `docs/guia/guia.html` e para o Manual no fechamento da 0.9.7.*

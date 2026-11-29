@@ -1,12 +1,14 @@
 """Capturas da 0.9.7 (specs 051 a 057): vai crescendo a cada tarefa com tela; no fechamento da versão, gera os prints
 nas duas marcas e nos dois temas.
 
-Por enquanto (spec 052 T03–T05):
+Por enquanto (spec 052 T03–T07):
 - ``execucao-fluxo``: diálogo **Execução do fluxo…** com tempo máximo e memória por caixa;
 - ``caixa-limites-avancado``: seção **Avançado** de uma caixa (Tempo máximo, Memória máxima, Rodar isolada);
 - ``limite-erro``: caixa parada por limite de memória, com sugestão e botão **Mudar o limite**;
 - ``retomar-continuar``: fluxo parado com erro oferecendo **Continuar de onde parou** (menu, aviso e caixa);
-- ``retomar-disco``: caixa reaproveitada do disco após reabrir, mostrando ``do disco, da execução de HH:MM``.
+- ``retomar-disco``: caixa reaproveitada do disco após reabrir, mostrando ``do disco, da execução de HH:MM``;
+- ``fila-execucao``: aba B na fila esperando a aba A, com selo ``na fila``, barra ``Na fila: 1º, depois de ...`` e **Sair da fila**;
+- ``parar-no-meio``: barra de status com a mensagem de Parar em caixa no processo principal e botão **Parando…**.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("limite_erro", lambda: _limite_erro(pg, shot)),
         ("retomar_continuar", lambda: _retomar_continuar(pg, shot)),
         ("retomar_disco", lambda: _retomar_disco(pg, shot)),
+        ("fila_execucao", lambda: _fila_execucao(pg, shot)),
+        ("parar_no_meio", lambda: _parar_no_meio(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -221,3 +225,86 @@ def _retomar_disco(pg: Any, shot: Shot) -> None:
     pg.wait_for_timeout(400)
     _quiet(pg)
     shot(pg.locator("#leftPanel"), "retomar-disco")
+
+
+# ---------------------------------------------------------------- spec 052 T07: fila e Parar no meio
+
+
+def _fila_execucao(pg: Any, shot: Shot) -> None:
+    """RF-5201: fluxo B esperando o fluxo A na fila, com selo na aba, barra de status e Sair da fila."""
+    _new_flow(pg)
+    id_a: str = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          window.__S.mutate((wf) => { wf.name = 'Vendas do mês'; });
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
+          const s = A.addNode('prep.select', 380, 180, { __label: 'Consolidar' }).id;
+          A.connect(a, 'out', s, 'in');
+          return window.__S.store.workflow.id;
+        }"""
+    )
+    pg.locator(".wf-tab-new").click()
+    pg.wait_for_timeout(400)
+    id_b: str = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          window.__S.mutate((wf) => { wf.name = 'Relatório'; });
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['10'], ['20']] }, __label: 'Dados' }).id;
+          const s = A.addNode('prep.select', 380, 180, { __label: 'Saída' }).id;
+          A.connect(a, 'out', s, 'in');
+          return window.__S.store.workflow.id;
+        }"""
+    )
+    pg.evaluate("() => { window.__old = window.__S.store.execution; }")
+    pg.locator("#topActions button.btn-primary", has_text="Executar").click()
+    pg.wait_for_function(
+        "() => window.__S.store.execution !== window.__old && !window.__S.store.running", timeout=15000
+    )
+    pg.evaluate(
+        """async ([a, b]) => {
+          const Q = await import('/static/js/run_queue_ui.js');
+          Q.beginRun(a, 'Vendas do mês');
+          Q.updateRunProgress(a, { active: true, running: 's', done: {}, order: ['a', 's'] });
+          Q.beginRun(b, 'Relatório');
+          Q.updateRunProgress(b, { active: true, running: null, done: {}, order: ['a', 's'], queue: { position: 1, waiting_for: 'Vendas do mês' } });
+        }""",
+        [id_a, id_b],
+    )
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg, "fila-execucao")
+    pg.evaluate(
+        """async ([a, b]) => {
+          const Q = await import('/static/js/run_queue_ui.js');
+          Q.endRun(b); Q.endRun(a);
+        }""",
+        [id_a, id_b],
+    )
+
+
+def _parar_no_meio(pg: Any, shot: Shot) -> None:
+    """RF-5222: barra de status mostrando que a caixa atual não pode ser interrompida no meio."""
+    _new_flow(pg)
+    pg.evaluate(
+        """async () => {
+          const A = window.__A;
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
+          const j = A.addNode('prep.sort', 380, 180, { __label: 'Ordenar' }).id;
+          const c = A.addNode('prep.select', 640, 180, { __label: 'Final' }).id;
+          A.connect(a, 'out', j, 'in'); A.connect(j, 'out', c, 'in');
+          const Q = await import('/static/js/run_queue_ui.js');
+          const id = window.__S.store.workflow.id;
+          Q.beginRun(id, window.__S.store.workflow.name);
+          Q.updateRunProgress(id, {
+            active: true, running: j, done: { [a]: 'executed' }, order: [a, j, c],
+            cancelling: true, interruptible: false,
+            detail: 'Parando depois de Ordenar (esta caixa não pode ser interrompida no meio) · 12 s',
+          });
+        }"""
+    )
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg, "parar-no-meio")
+    pg.evaluate(
+        "async () => { (await import('/static/js/run_queue_ui.js')).endRun(window.__S.store.workflow.id); }"
+    )
