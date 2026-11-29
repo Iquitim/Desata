@@ -88,9 +88,13 @@ def test_atualizar_em_segundo_plano(client: TestClient, catalog_server: Server) 
 
 
 def test_orgao_desconhecido_e_ignorado(client: TestClient, catalog_server: Server) -> None:
-    catalog_server(_orgaos)
+    """Só órgão desconhecido: nada começa. Antes, a lista vazia virava "todos" e o catálogo inteiro era lido."""
+    calls = catalog_server(_orgaos)
     started = client.post("/api/catalogo/atualizar", json={"orgaos": ["nao-existe"]}).json()
-    assert started["orgaos"] == {}
+    assert started["orgaos"] == {} and started["rodando"] is False
+    time.sleep(0.3)  # uma leitura em segundo plano, se tivesse começado, já teria feito pedidos
+    assert not calls
+    assert client.get("/api/catalogo/atualizar").json()["rodando"] is False
 
 
 # ------------------------------------------------------------------ lugares (revisão de 2026-11-26)

@@ -399,6 +399,9 @@ class CatalogService:
     def start_refresh(self, agencies: list[str] | None = None) -> dict[str, Any]:
         """Lê de novo os catálogos dos órgãos em segundo plano. Uma atualização por vez."""
         chosen = [a for a in (agencies or list(AGENCY_BY_ID)) if a in AGENCY_BY_ID]
+        # Só órgãos desconhecidos: nada a ler (a lista vazia não pode virar "todos" lá adiante).
+        if not chosen:
+            return {"rodando": False, "orgaos": {}, "inicio": None, "fim": None}
         with self._job_lock:
             if self._job["rodando"]:
                 return json.loads(json.dumps(self._job, default=str))
