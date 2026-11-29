@@ -220,7 +220,7 @@ export async function shareDialog({ onSaved } = {}) {
     const over = used > preview.limit;
     saveBtn.disabled = over || !choice.size;
     body.replaceChildren(...[
-      h('p', {}, `A amostra vai junto no arquivo .prodata.json, para quem receber rodar o fluxo sem as fontes. Só a amostra é mascarada: a fonte e o fluxo não mudam. Para salvar sem amostra, use Salvar como.`),
+      h('p', {}, `A amostra vai junto no arquivo ${store.catalog.flow_ext || '.prodata.json'}, para quem receber rodar o fluxo sem as fontes. Só a amostra é mascarada: a fonte e o fluxo não mudam. Para salvar sem amostra, use Salvar como.`),
       h('ul', { class: 'pt-list' }, preview.sources.map(sourceRow)),
       h('div', { class: ['pt-meter', over && 'over'] }, h('i', { style: { width: `${Math.min(100, (used / preview.limit) * 100)}%` } }),
         h('span', {}, `${fmt.bytes(used)} de ${fmt.bytes(preview.limit)}`)),
@@ -239,7 +239,7 @@ export async function shareDialog({ onSaved } = {}) {
     saving = true;
     saveBtn.disabled = true;
     const name = (store.workflow.name || 'fluxo').normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'fluxo';
-    const path = await chooseSaveFile(`${name}.prodata.json`, '');
+    const path = await chooseSaveFile(`${name}${store.catalog.flow_ext || '.prodata.json'}`, '');
     if (!path) { saving = false; saveBtn.disabled = false; return; }
     try {
       const res = await api.portableShare(store.workflow, path, Object.fromEntries(choice));

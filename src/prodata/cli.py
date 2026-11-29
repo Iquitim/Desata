@@ -21,7 +21,7 @@ from prodata.domain.execution import ExecutionReport
 from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.errors import InvalidInputError, NotFoundError, ProdataError
 from prodata.scheduling.service import SPACE_TARGET
-from prodata.services.workflows import SUFFIX, load_from_file
+from prodata.services.workflows import is_flow_file, load_from_file
 from prodata.team.runtime import runner_for
 
 OK, FAILED, REFUSED = 0, 1, 2
@@ -46,9 +46,9 @@ def _services() -> Services:
 
 
 def find_workflow(services: Services, name: str) -> Workflow:
-    """Arquivo ``.prodata.json`` (caminho) ou fluxo da biblioteca (ID ou nome)."""
+    """Arquivo de fluxo (caminho, com a extensão de uma marca ou ``.prodata.json``) ou fluxo da biblioteca (ID ou nome)."""
     as_path = Path(name)
-    if name.lower().endswith(".json") or as_path.is_file():
+    if is_flow_file(name) or name.lower().endswith(".json") or as_path.is_file():
         workflow, _ = load_from_file(str(as_path.resolve()))
         return workflow
     if re.fullmatch(ID_PATTERN, name) and services.workflows.exists(name):
@@ -60,7 +60,7 @@ def find_workflow(services: Services, name: str) -> Workflow:
         ids = ", ".join(m.id for m in matches)
         raise InvalidInputError(f"Há mais de um fluxo chamado '{name}'. Use o ID: {ids}")
     raise NotFoundError(
-        f"Fluxo não encontrado: {name}. Use o caminho de um arquivo {SUFFIX}, ou veja os da biblioteca com 'prodata list'."
+        f"Fluxo não encontrado: {name}. Use o caminho de um arquivo {marca().flow_ext}, ou veja os da biblioteca com 'prodata list'."
     )
 
 
@@ -222,7 +222,9 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--version", action="version", version=f"{marca().nome} {__version__}")
     commands = root.add_subparsers(dest="command")
     run_cmd = commands.add_parser("run", help="Executa um fluxo e sai (para o Agendador do Windows).")
-    run_cmd.add_argument("fluxo", help=f"Arquivo {SUFFIX}, ou ID ou nome de um fluxo da biblioteca.")
+    run_cmd.add_argument(
+        "fluxo", help=f"Arquivo {marca().flow_ext}, ou ID ou nome de um fluxo da biblioteca."
+    )
     run_cmd.add_argument("--ate", metavar="CAIXA", help="Executa só até esta caixa (ID).")
     run_cmd.add_argument(
         "--relatorio", metavar="ARQUIVO.json", help="Grava o relatório também neste arquivo."

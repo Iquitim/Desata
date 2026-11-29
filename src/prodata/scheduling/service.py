@@ -20,7 +20,7 @@ from prodata.scheduling.store import ScheduleStore, read_seen, seen_file
 from prodata.scheduling.task_xml import task_xml
 from prodata.scheduling.windows import SchedulerError, TaskScheduler, supported
 from prodata.services.trust import TrustRegistry
-from prodata.services.workflows import SUFFIX, WorkflowRepository, load_from_file
+from prodata.services.workflows import WorkflowRepository, is_flow_file, load_from_file
 
 if TYPE_CHECKING:
     from prodata.team.service import TeamService
@@ -102,8 +102,10 @@ class SchedulingService:
             target = data.workflow_id
         else:
             path = Path(data.file_path)
-            if not path.is_absolute() or not path.is_file() or not path.name.lower().endswith(SUFFIX):
-                raise InvalidInputError(f"O arquivo do fluxo precisa existir e terminar em {SUFFIX}.")
+            if not path.is_absolute() or not path.is_file() or not is_flow_file(path.name):
+                raise InvalidInputError(
+                    f"O arquivo do fluxo precisa existir e terminar em {marca().flow_ext}."
+                )
             workflow, _ = load_from_file(str(path.resolve()))
             target = str(path.resolve())
         if not self.trust.opened(workflow):

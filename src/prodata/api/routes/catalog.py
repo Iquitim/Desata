@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from prodata import __version__
 from prodata.api.deps import ServicesDep
+from prodata.brand import flow_extensions, marca
 from prodata.domain.constants import Constant
 from prodata.engine import constants as constants_engine
 from prodata.engine import formula, multirow
@@ -31,6 +32,9 @@ def get_catalog() -> dict[str, Any]:
         "categories": CATEGORIES,
         "tools": catalog(),
         "file_formats": EXTENSIONS,
+        # Arquivo do fluxo (spec 057): grava com a da marca; abre todas.
+        "flow_ext": marca().flow_ext,
+        "flow_extensions": flow_extensions(),
         "formula_functions": formula.function_catalog(),
         "formula_keywords": {"control": formula.KEYWORDS, "logical": formula.LOGICAL},
         "cli_command": cli_command(),

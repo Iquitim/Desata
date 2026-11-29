@@ -135,14 +135,14 @@ class DesktopApi:
 
         return self._dialog(webview.FileDialog.FOLDER, directory=start if Path(start).is_dir() else "")
 
-    def save_file(self, suggested: str = "fluxo.prodata.json", start: str = "") -> str | None:
+    def save_file(self, suggested: str = "", start: str = "") -> str | None:
         import webview
 
         return self._dialog(
             webview.FileDialog.SAVE,
             directory=start if Path(start).is_dir() else "",
-            save_filename=suggested,
-            file_types=(_WORKFLOW_FILTER,),
+            save_filename=suggested or f"fluxo{marca().flow_ext}",
+            file_types=(f"Fluxo do {_FILTER_NAME} (*{marca().flow_ext})",),
         )
 
     def open_file(self, start: str = "") -> str | None:
@@ -151,7 +151,7 @@ class DesktopApi:
         return self._dialog(
             webview.FileDialog.OPEN,
             directory=start if Path(start).is_dir() else "",
-            file_types=(_WORKFLOW_FILTER, "Todos os arquivos (*.*)"),
+            file_types=(_workflow_filter(), "Todos os arquivos (*.*)"),
         )
 
     def open_data_file(self, start: str = "") -> str | None:
@@ -239,7 +239,13 @@ class DesktopApi:
 
 
 # O pywebview só aceita letras, dígitos e espaços na descrição do filtro: "PRO.DATA" quebrava o diálogo.
-_WORKFLOW_FILTER = "Fluxos PRODATA (*.prodata.json)"
+def _workflow_filter() -> str:
+    """Todas as extensões de fluxo (spec 057): a da marca, as das outras marcas do pacote e a antiga."""
+    from prodata.brand import flow_extensions
+
+    return f"Fluxos do {_FILTER_NAME} ({';'.join('*' + e for e in flow_extensions())})"
+
+
 _PNG_FILTER = "Imagem PNG (*.png)"
 _DATA_FILTER = "Planilhas e dados (*.csv;*.txt;*.tsv;*.tab;*.xlsx;*.xlsm;*.xls;*.xlsb;*.parquet;*.pq;*.json;*.jsonl;*.ndjson;*.arrow;*.feather)"
 _SQL_FILTER = "Código SQL (*.sql)"

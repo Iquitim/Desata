@@ -10,12 +10,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from prodata.brand import marca
+from prodata.brand import flow_ext_of, marca
 from prodata.domain.workflow import Workflow
 from prodata.errors import InvalidInputError, NotFoundError
 
 log = logging.getLogger(__name__)
-SUFFIX = ".prodata.json"
+SUFFIX = ".prodata.json"  # biblioteca, na pasta de dados; o arquivo que a pessoa salva tem a extensão da marca (spec 057)
 
 
 class WorkflowSummary(BaseModel):
@@ -83,15 +83,19 @@ class WorkflowRepository:
 # ---------------------------------------------------------------- arquivos fora da biblioteca (spec 009)
 
 
+def is_flow_file(name: str) -> bool:
+    """Termina com a extensão de fluxo de alguma marca do pacote, ou com a antiga ``.prodata.json`` (spec 057)."""
+    return flow_ext_of(name) is not None
+
+
 def external_path(raw: str) -> Path:
-    """Caminho de um ``.prodata.json`` escolhido pelo usuário: absoluto, com pasta existente."""
+    """Arquivo de fluxo escolhido pelo usuário: absoluto, com pasta existente. Sem extensão de fluxo, ganha a da marca."""
     path = Path(raw.strip())
+    ext = marca().flow_ext
     if not raw.strip() or not path.is_absolute():
-        raise InvalidInputError(
-            "Informe o caminho completo do arquivo, como D:\\Fluxos\\vendas.prodata.json."
-        )
-    if not path.name.lower().endswith(SUFFIX):
-        path = path.with_name(path.name.removesuffix(".json") + SUFFIX)
+        raise InvalidInputError(f"Informe o caminho completo do arquivo, como D:\\Fluxos\\vendas{ext}.")
+    if not is_flow_file(path.name):
+        path = path.with_name(path.name.removesuffix(".json") + ext)
     if not path.parent.is_dir():
         raise InvalidInputError(f"A pasta não existe: {path.parent}")
     return path.resolve()

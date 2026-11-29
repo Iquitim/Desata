@@ -1,8 +1,8 @@
 # Tarefas da spec 057 (0.9.7)
 
 - [x] T00 Constituição IV com a extensão da marca (commit separado, antes do código) (RF-5705)
-- [ ] T01 `[arquivo]` na marca: extensão, descrição, validação, as três marcas, lista para abrir (RF-5701..5703)
-- [ ] T02 Gravar e abrir com a extensão da marca, `.prodata.json` antigo, diálogos (RF-5704)
+- [x] T01 `[arquivo]` na marca: extensão, descrição, validação, as três marcas, lista para abrir (RF-5701..5703)
+- [x] T02 Gravar e abrir com a extensão da marca, `.prodata.json` antigo, diálogos (RF-5704)
 - [ ] T03 Ícone do arquivo e registro no instalador (RF-5711)
 - [ ] T03b Portátil: registro a cada abertura, prioridade da instalada, aviso de primeira vez, Desfazer a associação (RF-5717..5720)
 - [ ] T04 Uma janela só: caminho na abertura, pedido autenticado, aba nova, arrastar do Explorer (RF-5712..5716)

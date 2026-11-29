@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
+from prodata.brand import marca
 from prodata.connectors import Connection, ConnectionStore, MemorySecretStore, sql
 from prodata.connectors.queries import QueryStore, SavedQuery
 from prodata.domain.workflow import Workflow
@@ -152,7 +153,7 @@ def test_workflow_file_save_and_open(client: TestClient, demo: Workflow, tmp_pat
     )
     assert res.status_code == 200
     saved = Path(res.json()["path"])
-    assert saved.name == "vendas.prodata.json" and saved.is_file()
+    assert saved.name == f"vendas{marca().flow_ext}" and saved.is_file()  # extensão da marca (spec 057)
 
     opened = client.post("/api/files/workflow/open", json={"path": str(saved)}).json()
     assert opened["workflow"]["id"] == demo.id and len(opened["workflow"]["nodes"]) == len(demo.nodes)

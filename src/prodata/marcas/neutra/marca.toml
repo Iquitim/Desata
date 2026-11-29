@@ -6,6 +6,12 @@ nome_curto = "Neutro"
 fonte_texto = "Inter"
 fonte_codigo = "JetBrains Mono"
 
+[arquivo]
+# Arquivo do fluxo salvo pela pessoa (spec 057): extensão e nome do tipo no Windows. Ícone: icone-arquivo.png
+# (opcional; sem ele, o build desenha a partir do icone.png).
+extensao = "fluxo"
+descricao = "Fluxo"
+
 [instalacao]
 app_id = "3F0B8C52-7A41-4D6E-9B1F-2C8E5A7D9013"
 pasta_dados = "Neutro"

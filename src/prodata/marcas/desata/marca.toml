@@ -15,6 +15,12 @@ gradiente = ["#003F46", "#007E7D"]
 # Capa do guia com o logo grande ao centro.
 capa = "centralizada"
 
+[arquivo]
+# Arquivo do fluxo salvo pela pessoa (spec 057): extensão e nome do tipo no Windows. Ícone: icone-arquivo.png
+# (opcional; sem ele, o build desenha a partir do icone.png).
+extensao = "desata"
+descricao = "Fluxo do Desata"
+
 [instalacao]
 app_id = "F73F722E-C478-445D-A511-5EECD65804F6"
 editora = "Desata"

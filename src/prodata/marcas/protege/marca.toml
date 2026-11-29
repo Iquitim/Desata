@@ -8,6 +8,12 @@ site = "https://www.protege.com.br"
 fonte_texto = "Open Sans"
 fonte_codigo = "JetBrains Mono"
 
+[arquivo]
+# Arquivo do fluxo salvo pela pessoa (spec 057): extensão e nome do tipo no Windows. Ícone: icone-arquivo.png
+# (opcional; sem ele, o build desenha a partir do icone.png).
+extensao = "prodata"
+descricao = "Fluxo do PRO.DATA"
+
 [instalacao]
 # Mesmo identificador da 0.7.7: o instalador atualiza a instalação que já existe.
 app_id = "6C1C7E0B-4F9B-4B2A-9C1E-7E3B9D2A5F10"

@@ -2,7 +2,8 @@
 
 Cada marca é uma pasta em ``prodata/marcas/<id>/`` com ``marca.toml`` e os arquivos visuais. A marca ativa vem de
 ``PRODATA_MARCA``, senão do ``_ativa.txt`` que o build grava no pacote, senão da marca padrão do repositório.
-Identificadores técnicos (pacote ``prodata``, ``PRODATA_*``, ``.prodata.json``) não dependem da marca.
+Identificadores técnicos (pacote ``prodata``, ``PRODATA_*``, a biblioteca em ``.prodata.json``) não dependem da marca;
+o arquivo do fluxo que a pessoa salva tem a extensão e o ícone da marca (spec 057, ``[arquivo]``).
 """
 
 from __future__ import annotations
@@ -132,6 +133,29 @@ DARK_BAR = Palette(
 )
 
 
+LEGACY_FLOW_EXT = ".prodata.json"  # arquivo de fluxo até a 0.9.6: continua abrindo para sempre
+# Extensões que um arquivo de fluxo nunca pode ter: são de outros tipos que a pessoa usa (spec 057, RF-5701).
+RESERVED_EXT = frozenset({
+    "json", "csv", "tsv", "txt", "xml", "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "svg", "zip", "rar", "7z",
+    "exe", "dll", "bat", "cmd", "ps1", "msi", "lnk", "xlsx", "xlsm", "xls", "xlsb", "docx", "doc", "pptx", "ppt",
+    "parquet", "arrow", "feather", "sql", "py", "js", "ini", "log", "tmp", "modelo",
+})  # fmt: skip
+
+
+class FileType(BaseModel):
+    """O arquivo do fluxo salvo pela pessoa (spec 057): extensão e nome do tipo no Windows."""
+
+    extensao: str = Field(pattern=r"^[a-z][a-z0-9]{2,11}$")
+    descricao: str = Field("", max_length=60)
+
+    @field_validator("extensao")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value in RESERVED_EXT:
+            raise ValueError(f"a extensão '{value}' é de outro tipo de arquivo; escolha uma própria da marca")
+        return value
+
+
 class Install(BaseModel):
     app_id: str = Field(
         pattern=r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
@@ -159,6 +183,7 @@ class Brand(BaseModel):
     # Capa do guia: "padrao" (logo e nome à esquerda, como na 0.7.7) ou "centralizada" (logo grande ao centro).
     capa: Literal["padrao", "centralizada"] = "padrao"
     instalacao: Install
+    arquivo: FileType | None = None
     claro: Palette
     escuro: Palette | None = None
 
@@ -193,6 +218,18 @@ class Brand(BaseModel):
     def title(self) -> str:
         """ "PRO.DATA · Grupo Protege", ou só o nome quando não há organização."""
         return f"{self.nome} · {self.organizacao}" if self.organizacao else self.nome
+
+    @property
+    def flow_ext(self) -> str:
+        """Extensão do arquivo do fluxo, com o ponto: a do ``[arquivo]``, ou o nome curto em minúsculas."""
+        if self.arquivo:
+            return f".{self.arquivo.extensao}"
+        ext = re.sub(r"[^a-z0-9]", "", self.nome_curto.lower())
+        return f".{FileType(extensao=ext).extensao}"
+
+    @property
+    def flow_description(self) -> str:
+        return (self.arquivo.descricao if self.arquivo else "") or f"Fluxo do {self.nome}"
 
     @property
     def tagline(self) -> str:
@@ -326,6 +363,27 @@ def load(brand_id: str) -> Brand:
         return Brand(id=brand_id, claro=colors.get("claro", {}), escuro=colors.get("escuro"), **data)
     except ValueError as exc:
         raise BrandError(f"{toml}: {exc}") from exc
+
+
+def flow_extensions() -> list[str]:
+    """Extensões que abrem como fluxo: a da marca ativa primeiro, as das outras marcas do pacote e a antiga."""
+    out = [marca().flow_ext]
+    for brand_id in available():
+        try:
+            ext = load(brand_id).flow_ext
+        except BrandError:
+            continue
+        if ext not in out:
+            out.append(ext)
+    return [*out, LEGACY_FLOW_EXT]
+
+
+def flow_ext_of(name: str) -> str | None:
+    """A extensão de fluxo com que o nome termina (``.prodata.json`` antes de ``.json``), ou None."""
+    lower = name.lower()
+    return next(
+        (ext for ext in sorted(flow_extensions(), key=len, reverse=True) if lower.endswith(ext)), None
+    )
 
 
 def available() -> list[str]:

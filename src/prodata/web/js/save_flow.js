@@ -230,7 +230,8 @@ export async function saveToSpace() {
 }
 
 export async function saveAs() {
-  const path = await chooseSaveFile(`${fileSlug(store.workflow.name)}.prodata.json`, dirname(store.filePath));
+  // Extensão da marca (spec 057); um .prodata.json antigo continua gravando no mesmo arquivo pelo Salvar.
+  const path = await chooseSaveFile(`${fileSlug(store.workflow.name)}${store.catalog.flow_ext || '.prodata.json'}`, dirname(store.filePath));
   return path ? saveToFile(path) : false;
 }
 

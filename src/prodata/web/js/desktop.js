@@ -3,6 +3,10 @@
 
 import { button, h } from './dom.js';
 import { openDialog, toastError } from './ui.js';
+import { store } from './store.js';
+
+/** Extensão do arquivo do fluxo da marca (spec 057). */
+const flowExt = () => store.catalog?.flow_ext || '.prodata.json';
 
 const native = () => window.pywebview?.api || null;
 
@@ -46,7 +50,7 @@ export async function chooseFolder(start = '', title = 'Pasta de destino', place
 
 export async function chooseSaveFile(suggested, start = '') {
   if (native()) return call('save_file', suggested, start);
-  return askPath({ title: 'Salvar fluxo como', label: 'Arquivo', value: start ? `${start}\\${suggested}` : suggested, placeholder: 'D:\\Fluxos\\vendas.prodata.json' });
+  return askPath({ title: 'Salvar fluxo como', label: 'Arquivo', value: start ? `${start}\\${suggested}` : suggested, placeholder: `D:\\Fluxos\\vendas${flowExt()}` });
 }
 
 /** Arquivo de dados para vincular (spec 017). No navegador, o caminho é digitado. */
@@ -63,7 +67,7 @@ export async function choosePdfFile(start = '') {
 
 export async function chooseOpenFile(start = '') {
   if (native()) return call('open_file', start);
-  return askPath({ title: 'Abrir fluxo de arquivo', label: 'Arquivo', placeholder: 'D:\\Fluxos\\vendas.prodata.json' });
+  return askPath({ title: 'Abrir fluxo de arquivo', label: 'Arquivo', placeholder: `D:\\Fluxos\\vendas${flowExt()}` });
 }
 
 /**
