@@ -21,7 +21,7 @@ import { initDataView, openInData, showDataView } from './data_view.js';
 import { enableFileDropOnCanvas, refreshDatasets } from './datasets.js';
 import { basename, chooseOpenFile, dirname } from './desktop.js';
 import {
-  activeIndex, anyDirty, dirtyTabs, findTab, openTab, persistTabs, removeTab, savedTabs, switchTab, tabCount, tabInfo,
+  activeIndex, anyDirty, dirtyTabs, findTab, openTab, persistTabs, removeTab, savedTabs, setTabExecution, switchTab, tabCount, tabInfo,
 } from './tabs.js';
 import { $, button, debounce, fmt, h, isTyping, persist, storage } from './dom.js';
 import { icon } from './icons.js';
@@ -32,6 +32,9 @@ import { initManual, manualEntries, toggleManual } from './manual.js';
 import { initSelectPicker } from './select_picker.js';
 import { commandList, slowestNote, topMenus } from './top_menus.js';
 import { runButton } from './run_settings.js';
+import {
+  beginRun, endRun, isWorkflowQueued, isWorkflowRunning, statusRunText, tabRunBadge, updateRunProgress,
+} from './run_queue_ui.js';
 import { RECENT_FILES, rememberRecent, saveAs, saveButton, saveFlow as save } from './save_flow.js';
 import { enterFocus, inFocus, initLayout, leaveFocus, panelControls } from './layout.js';
 import { renderPalette } from './palette.js';
@@ -86,55 +89,47 @@ async function resolveExports(targetNodeId) {
  * exportações que precisariam perguntar ficam esperando o próximo "Executar".
  */
 async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = false } = {}) {
-  if (store.running || !store.workflow) return;
+  if (!store.workflow || isWorkflowRunning(store.workflow.id)) return;
   if (await blockedByTrust({ auto })) return; // fluxo de fora, ainda não confirmado: nada executa (spec 028)
   let workflow = store.workflow;
   if (!auto) {
-    try {
-      workflow = await resolveExports(targetNodeId);
-    } catch (err) {
-      toastError(err, 'Não foi possível verificar os arquivos de saída');
-      return;
-    }
-    if (!workflow) return; // cancelou: nada executa
-    // espaço da equipe (spec 048): as senhas que faltam para as conexões e APIs da equipe, de uma vez, antes
+    try { workflow = await resolveExports(targetNodeId); } catch (err) { toastError(err, 'Não foi possível verificar os arquivos de saída'); return; }
+    if (!workflow) return;
     if (store.space && !(await ensureSecrets(store.space.id, workflow))) return;
   }
-  store.running = true;
-  store.progress = null;
-  emit('running');
-  showProgress({ order: [], done: {}, running: null });
-  const stop = watchProgress(workflow.id);
+  const wfId = workflow.id;
+  const wfName = workflow.name;
+  const spaceId = store.space?.id || null;
+  const entry = beginRun(wfId, wfName);
+  if (store.workflow?.id === wfId) showProgress({ order: [], done: {}, running: null });
+  const stop = watchProgress(wfId);
+  let report = null;
   try {
-    const report = await api.execute(workflow, targetNodeId, auto, store.space?.id || null, memoryOk, resume);
-    lastReport = report;
-    setExecution(report, Object.keys(report.node_results));
+    report = await api.execute(workflow, targetNodeId, auto, spaceId, memoryOk, resume);
+    const onActive = store.workflow?.id === wfId;
+    if (onActive) setExecution(report, Object.keys(report.node_results));
+    else setTabExecution(wfId, report);
     const errors = Object.values(report.node_results).filter((r) => r.status === 'error').length;
-    // Aviso de fim (spec 044): só na execução pedida pela pessoa; com ele desligado, o erro continua avisando.
-    const notice = !auto && showRunNotice(report, store.workflow?.name, { onLog: showLog, onResume: () => run(null, { resume: true }) });
-    if (errors) {
+    const notice = !auto && showRunNotice(report, wfName, { onLog: showLog, onResume: () => run(null, { resume: true }) });
+    if (errors && onActive) {
       if (!notice) toast(`${errors} caixa(s) com erro`, { kind: 'error', detail: 'Veja os detalhes na caixa ou no Log.' });
       showLog();
     }
-    const focus = targetNodeId || store.inspect.nodeId || store.selection.nodeId;
+    const focus = onActive && (targetNodeId || store.inspect.nodeId || store.selection.nodeId);
     if (focus) inspect(focus, store.inspect.nodeId === focus ? store.inspect.anchor : null);
   } catch (err) {
-    toastError(err, 'Falha ao executar o fluxo');
+    if (entry.leftQueue || /saiu da fila/i.test(err.message || '')) toast('Saiu da fila', { kind: 'info', detail: wfName });
+    else toastError(err, 'Falha ao executar o fluxo');
   } finally {
     stop();
-    showProgress(null);
-    store.running = false;
-    store.progress = null;
-    emit('running');
+    if (store.workflow?.id === wfId) showProgress(null);
+    endRun(wfId);
   }
-  // Leitura acima de 1/4 da memória (spec 049, RF-4957): Parar ou Continuar assim mesmo, só nesta execução.
-  const allowed = !auto && lastReport ? await askMemory(lastReport) : [];
-  lastReport = null;
+  const allowed = !auto && report && store.workflow?.id === wfId ? await askMemory(report) : [];
   if (allowed.length) await run(targetNodeId, { memoryOk: allowed });
 }
-let lastReport = null;
 
-/** Consulta o andamento enquanto o fluxo executa (spec 018) e acende a caixa da vez. */
+/** Consulta o andamento enquanto o fluxo executa (spec 018, 052) e acende a caixa da vez. */
 function watchProgress(workflowId) {
   let alive = true;
   const tick = async () => {
@@ -142,9 +137,8 @@ function watchProgress(workflowId) {
     try {
       const p = await api.progress(workflowId);
       if (alive && p.active) {
-        store.progress = p;
-        showProgress(p);
-        emit('running');
+        updateRunProgress(workflowId, p);
+        if (store.workflow?.id === workflowId) showProgress(p.queue ? null : p);
       }
     } catch { /* o resultado final chega pela própria execução */ }
     if (alive) setTimeout(tick, 250);
@@ -223,11 +217,11 @@ function newWorkflow() {
 
 /** Fecha a aba perguntando o que fazer com as alterações (RF-1012). */
 async function closeTab(i) {
-  if (store.running) {
-    toast('Aguarde a execução terminar', { kind: 'info' });
+  const info = tabInfo(i);
+  if (isWorkflowRunning(info.id)) {
+    toast('Aguarde a execução terminar ou clique em Parar', { kind: 'info' });
     return false;
   }
-  const info = tabInfo(i);
   if (info.dirty) {
     switchTab(i);
     const answer = await askSave(info.name);
@@ -268,18 +262,20 @@ function buildTabs() {
     bar.replaceChildren(
       ...Array.from({ length: tabCount() }, (_, i) => {
         const info = tabInfo(i);
+        const badge = tabRunBadge(info.id);
         return h('div', {
           class: ['wf-tab', i === activeIndex() && 'active', info.dirty && 'dirty'], role: 'tab',
           'aria-selected': String(i === activeIndex()), title: info.filePath || (info.space ? `${info.name} · espaço ${info.space.nome}` : `${info.name} · biblioteca do ${brand.nome}`),
           onclick: () => {
-            if (store.running && i !== activeIndex()) { toast('Aguarde a execução terminar', { kind: 'info' }); return; }
             switchTab(i);
-            if (!store.execution && store.workflow.nodes.length) run(null, { auto: true });
+            showProgress(store.progress && !store.progress.queue ? store.progress : null);
+            if (!store.execution && !store.running && store.workflow.nodes.length) run(null, { auto: true });
           },
           onauxclick: (e) => { if (e.button === 1) closeTab(i); },
         },
         icon(info.filePath ? 'file' : info.space ? 'folder' : 'workflow', 13),
         h('span', { class: 'wf-tab-name' }, info.name),
+        badge ? h('span', { class: ['wf-tab-badge', badge.kind], title: badge.title }, badge.label) : null,
         h('span', { class: 'wf-tab-dot', title: 'Alterações não salvas' }),
         h('button', {
           type: 'button', class: 'wf-tab-close', title: 'Fechar aba', 'aria-label': `Fechar ${info.name}`,
@@ -291,6 +287,7 @@ function buildTabs() {
   };
   on('tabs', draw);
   on('dirty', draw);
+  on('running', draw);
   on('workflow:changed', draw);
   window.addEventListener('pywebviewready', reportDirty);
 }
@@ -460,11 +457,11 @@ function buildStatusbar() {
     const errors = results.filter((r) => r.status === 'error').length;
     const stale = store.pending.size > 0 && ex && !store.running;
     const skipped = ex ? heldBy().size : 0;
+    const queued = store.running && isWorkflowQueued();
+    const runText = store.running ? statusRunText(store.progress) : null;
     left.replaceChildren(...[
-      h('span', { class: ['status-dot', store.running ? 'busy' : errors ? 'error' : ex ? 'ok' : ''] }),
-      store.running ? (store.progress?.order?.length
-        ? `Executando… ${Object.keys(store.progress.done).length}/${store.progress.order.length}${store.progress.detail ? ` · ${store.progress.detail}` : ''}`
-        : 'Executando…')
+      h('span', { class: ['status-dot', queued ? 'queued' : store.running ? 'busy' : errors ? 'error' : ex ? 'ok' : ''] }),
+      store.running ? (store.progress?.cancelling && store.progress?.detail ? h('span', { class: 'status-stop-msg' }, runText) : runText)
         : ex ? `${results.length} caixas · ${fmt.ms(ex.total_elapsed_ms)}${errors ? ` · ${errors} com erro` : ''}` : 'Pronto',
       stale ? h('span', { class: 'muted' }, `· ${store.pending.size} alterado(s) desde a execução`) : null,
       skipped && !store.running ? h('span', { class: 'status-held', title: 'Caixas antes de um ponto de cache: não precisaram executar' },

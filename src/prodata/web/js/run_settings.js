@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { isWorkflowQueued } from './run_queue_ui.js';
 import { isStopping, stopRun } from './run_stop.js';
 import { emit, mutate, on, store } from './store.js';
 import { openDialog, showMenu, toast, toastError } from './ui.js';
@@ -185,11 +186,19 @@ export function runButton(onRun) {
   arrow.append(dot);
   const wrap = h('div', { class: 'run-split' }, main, arrow);
   const draw = () => {
+    const queued = store.running && isWorkflowQueued();
+    const stopping = store.running && isStopping();
     wrap.classList.toggle('is-running', Boolean(store.running));
     wrap.classList.toggle('has-custom', isCustomExecution());
-    main.disabled = store.running && isStopping(); // enquanto executa, o botão vira Parar (spec 041)
+    main.disabled = stopping; // enquanto executa vira Parar; na fila vira Sair da fila (RF-5201)
     main.classList.toggle('stop', store.running);
-    main.replaceChildren(icon(store.running ? 'x' : 'play', 16), h('span', {}, store.running ? (isStopping() ? 'Parando…' : 'Parar') : 'Executar'));
+    main.classList.toggle('queued', queued);
+    const label = !store.running ? 'Executar'
+      : queued ? (stopping ? 'Saindo…' : 'Sair da fila')
+        : (stopping ? 'Parando…' : 'Parar');
+    main.title = !store.running ? 'Executar fluxo (Ctrl+Enter)'
+      : queued ? 'Tirar este fluxo da fila de execução' : 'Parar a execução';
+    main.replaceChildren(icon(store.running ? 'x' : 'play', 16), h('span', {}, label));
   };
   on('running', draw);
   on('workflow:loaded', draw);

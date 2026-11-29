@@ -1073,6 +1073,148 @@ def retomar(pg: Page) -> None:
     check("Limpar o cache deste fluxo confirma com toast", True)
 
 
+def fila(pg: Page) -> None:
+    """Spec 052 T07 (RF-5201..5203, CA-01): fila na aba e na barra, navegar entre abas e Sair da fila."""
+    # Aba A: Vendas do mês (SQL lento isolado para segurar a vez enquanto testamos a fila).
+    base.new_flow(pg)
+    pg.evaluate(
+        """() => {
+          const A = window.__A;
+          window.__S.mutate((wf) => { wf.name = 'Vendas do mês'; });
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
+          const q = A.addNode('transform.sql_query', 380, 180, {
+            sql: 'SELECT COUNT(*) AS n FROM range(8000000000) t(i) WHERE i % 7 = 3',
+            isolate: true, __label: 'Cálculo pesado',
+          }).id;
+          A.connect(a, 'out', q, 'in');
+        }"""
+    )
+    # Aba B: Relatório (rápido, roda uma vez antes para ter resultado guardado durante a espera).
+    pg.locator(".wf-tab-new").click()
+    pg.wait_for_timeout(400)
+    id_b = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          window.__S.mutate((wf) => { wf.name = 'Relatório'; });
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['10'], ['20']] }, __label: 'Dados' }).id;
+          const s = A.addNode('prep.select', 380, 180, { __label: 'Saída' }).id;
+          A.connect(a, 'out', s, 'in');
+          return s;
+        }"""
+    )
+    base.run(pg)
+    # Volta para a aba A (trocar para aba sem execução já dispara a execução; se ainda estiver parado, clica em Executar).
+    tab_a = pg.locator(".wf-tab", has_text="Vendas do mês")
+    tab_b = pg.locator(".wf-tab", has_text="Relatório")
+    tab_a.click()
+    pg.wait_for_timeout(300)
+    if pg.locator("#topActions .run-main").inner_text().strip() == "Executar":
+        pg.locator("#topActions .run-main").click()
+    tab_a.locator(".wf-tab-badge.running").wait_for(timeout=8000)
+    # RF-5203 / CA-01: troca para a aba B enquanto A roda e confere resultado guardado acessível.
+    tab_b.click()
+    pg.wait_for_timeout(300)
+    check(
+        "trocar para a aba B enquanto A executa mantém o resultado guardado visível",
+        pg.evaluate("id => window.__S.store.execution?.node_results?.[id]?.status === 'executed'", id_b),
+    )
+    # Dispara B: entra na fila.
+    pg.locator("#topActions .run-main").click()
+    tab_b.locator(".wf-tab-badge.queued").wait_for(timeout=10000)
+    status_txt = pg.locator("#statusbar .status-left").inner_text()
+    btn_txt = pg.locator("#topActions .run-main").inner_text().strip()
+    check(
+        "aba B mostra selo 'na fila', barra mostra 'Na fila: 1º, depois de Vendas do mês' e botão vira 'Sair da fila'",
+        "Na fila: 1º, depois de Vendas do mês" in status_txt
+        and btn_txt == "Sair da fila"
+        and tab_a.locator(".wf-tab-badge.running").count() == 1,
+        {"status": status_txt, "btn": btn_txt},
+    )
+    _shots(pg, "fila")
+    # Sair da fila tira B sem erro.
+    pg.locator("#topActions .run-main").click()
+    pg.locator("#toasts", has_text="Saiu da fila").wait_for(timeout=8000)
+    pg.wait_for_timeout(300)
+    check(
+        "Sair da fila devolve o botão para Executar",
+        pg.locator("#topActions .run-main").inner_text().strip() == "Executar",
+    )
+    # Coloca B na fila de novo, para A e confirma que B entra e conclui automaticamente.
+    pg.locator("#topActions .run-main").click()
+    tab_b.locator(".wf-tab-badge.queued").wait_for(timeout=10000)
+    tab_a.click()
+    pg.wait_for_timeout(200)
+    pg.locator("#topActions .run-main").click()  # Parar em A
+    tab_b.click()
+    pg.wait_for_function("() => !window.__S.store.running", timeout=15000)
+    pg.wait_for_timeout(400)
+    check(
+        "quando A para, B sai da fila e executa até o fim",
+        pg.evaluate(
+            "id => window.__S.store.execution?.node_results?.[id]?.status in {executed:1, cached:1}", id_b
+        ),
+    )
+
+
+def parar_isolada(pg: Page) -> None:
+    """Spec 052 T07 (RF-5221, RF-5222, CA-02): Parar encerra caixa isolada rápido e mostra mensagem no processo principal."""
+    base.new_flow(pg)
+    ids = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
+          const q = A.addNode('transform.sql_query', 380, 180, {
+            sql: 'SELECT COUNT(*) AS n FROM range(8000000000) t(i) WHERE i % 7 = 3',
+            isolate: true, __label: 'SQL lento',
+          }).id;
+          const c = A.addNode('prep.select', 640, 180, { __label: 'Final' }).id;
+          A.connect(a, 'out', q, 'in'); A.connect(q, 'out', c, 'in');
+          return { a, q, c };
+        }"""
+    )
+    pg.locator("#topActions .run-main").click()
+    pg.wait_for_function("(id) => window.__S.store.progress?.running === id", arg=ids["q"], timeout=15000)
+    t0 = pg.evaluate("() => performance.now()")
+    pg.locator("#topActions .run-main").click()  # Parar
+    pg.wait_for_function("() => !window.__S.store.running", timeout=10000)
+    elapsed_ms = pg.evaluate("(t0) => performance.now() - t0", t0)
+    st = pg.evaluate(
+        "ids => ids.map((id) => window.__S.store.execution?.node_results?.[id]?.status)",
+        [ids["a"], ids["q"], ids["c"]],
+    )
+    check(
+        "Parar encerra caixa isolada rápido e deixa a seguinte como não executada",
+        elapsed_ms < 4000 and st[0] in ("executed", "cached") and st[2] == "skipped",
+        {"ms": round(elapsed_ms), "status": st},
+    )
+    # RF-5222: mensagem clara na barra quando uma caixa no processo principal não pode ser interrompida no meio.
+    pg.evaluate(
+        """async () => {
+          const Q = await import('/static/js/run_queue_ui.js');
+          const id = window.__S.store.workflow.id;
+          Q.beginRun(id, window.__S.store.workflow.name);
+          Q.updateRunProgress(id, {
+            active: true, running: 'q', done: { a: 'executed' }, order: ['a', 'q', 'c'],
+            cancelling: true, interruptible: false,
+            detail: 'Parando depois de Join (esta caixa não pode ser interrompida no meio) · 12 s',
+          });
+        }"""
+    )
+    pg.wait_for_timeout(200)
+    bar_text = pg.locator("#statusbar .status-left").inner_text()
+    btn_text = pg.locator("#topActions .run-main").inner_text().strip()
+    check(
+        "barra mostra mensagem de RF-5222 ('Parando depois de ...') e botão mostra 'Parando…'",
+        "Parando depois de Join (esta caixa não pode ser interrompida no meio) · 12 s" in bar_text
+        and btn_text == "Parando…",
+        {"bar": bar_text, "btn": btn_text},
+    )
+    _shots(pg, "parar-msg")
+    pg.evaluate(
+        "async () => { (await import('/static/js/run_queue_ui.js')).endRun(window.__S.store.workflow.id); }"
+    )
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1083,6 +1225,8 @@ CHECKS_097 = {
     "recuperacao": recuperacao,
     "limites": limites,
     "retomar": retomar,
+    "fila": fila,
+    "parar_isolada": parar_isolada,
 }
 
 

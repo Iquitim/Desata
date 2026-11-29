@@ -51,3 +51,19 @@
 }
 .run-cfg-summary > .icon { color: var(--accent); flex-shrink: 0; }
 .run-cfg-summary strong { color: var(--text); font-weight: 600; }
+
+/* Selo de fila e andamento nas abas e na barra de status (spec 052, RF-5201, RF-5222). */
+.wf-tab-badge {
+  padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: 600;
+  line-height: 1.4; white-space: nowrap; flex-shrink: 0;
+}
+.wf-tab-badge.queued {
+  color: var(--text); background: color-mix(in srgb, var(--warn, #e6a700) 26%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn, #e6a700) 55%, var(--border));
+}
+.wf-tab-badge.running, .wf-tab-badge.stopping {
+  color: var(--accent); background: var(--accent-weak);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.status-dot.queued { background: var(--warn, #e6a700); }
+.status-stop-msg { color: var(--text); font-weight: 500; }

@@ -106,6 +106,24 @@ export function persistTabs() {
   persist(TABS_KEY, { items, active: activeItem });
 }
 
+export function findTabById(workflowId) {
+  return tabs.findIndex((_, i) => stateOf(i)?.workflow?.id === workflowId);
+}
+
+/** Grava o resultado de uma execução que terminou enquanto o usuário estava olhando outra aba (spec 052). */
+export function setTabExecution(workflowId, report) {
+  for (let i = 0; i < tabs.length; i += 1) {
+    if (i === active) continue;
+    const frozen = tabs[i].frozen;
+    if (frozen?.workflow?.id !== workflowId) continue;
+    frozen.execution = report;
+    const ran = Object.keys(report?.node_results || {});
+    if (frozen.pending instanceof Set) for (const id of ran) frozen.pending.delete(id);
+    return true;
+  }
+  return false;
+}
+
 export const savedTabs = () => storage(TABS_KEY, null);
 
 function changed() {

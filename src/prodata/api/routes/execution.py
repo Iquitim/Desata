@@ -71,6 +71,14 @@ def execution_queue(services: ServicesDep) -> dict[str, Any]:
     return services.runner.queue.snapshot()
 
 
+@router.delete("/execute/fila/{workflow_id}")
+def leave_execution_queue(
+    workflow_id: Annotated[str, Path(pattern=ID_PATTERN)], services: ServicesDep
+) -> dict[str, bool]:
+    """Sair da fila de execução (spec 052, RF-5201)."""
+    return {"left": services.runner.queue.leave(workflow_id)}
+
+
 @router.get("/results/{workflow_id}/{node_id}/{anchor}")
 def get_results(
     workflow_id: Annotated[str, Path(pattern=ID_PATTERN)],
