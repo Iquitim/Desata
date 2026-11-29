@@ -20,6 +20,15 @@
   `shell\open\command` = `"{app}\{ShortName}.exe" "%1"`; `Flags: uninsdeletekey`. `build.py` passa `/DFileExt`,
   `/DFileDesc`.
 
+## Portátil (RF-5717..5720)
+
+- `desktop_assoc.py` (novo): `is_portable()` (sem `unins*.exe` ao lado do executável), `current_handler(ext)` (lê
+  `HKCU\Software\Classes\<ProgID>\shell\open\command` e o `HKLM` da instalada com `winreg`), `register(ext,
+  progid, desc, icon, exe)` e `unregister`; `SHChangeNotify(SHCNE_ASSOCCHANGED)` por `ctypes`. Só no Windows.
+- `desktop.main()`: na portátil, registra se não há instalada válida e o registro atual não é desta cópia; grava
+  `<dados>/associacao.json` para o aviso de primeira vez. O build copia `arquivo.ico` para a pasta do app.
+- Menu Arquivo: **Desfazer a associação** só aparece com registro desta cópia (`GET /api/desktop/associacao`).
+
 ## Uma janela só (RF-5712..5716)
 
 - `desktop.py`: `main()` lê o caminho de `sys.argv`. Antes de abrir uma janela, procura a que já está aberta:

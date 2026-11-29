@@ -60,6 +60,17 @@ Situação conferida no código:
 | RF-5715 | O fluxo aberto assim passa pela **abertura protegida** (spec 046) quando é de fora, como qualquer arquivo aberto pelo menu; arquivo que não é um fluxo válido aparece com a mensagem de erro de sempre, numa aba nenhuma. |
 | RF-5716 | Arrastar um arquivo de fluxo do Windows Explorer para a janela também abre numa aba nova. |
 
+### B2. Versão portátil (decisão do usuário em 2026-11-28: "a portátil vai ser uma das mais usadas")
+
+Sem instalador, ninguém registra a extensão. A portátil se registra sozinha, de um jeito simples e seguro:
+
+| ID | Requisito |
+|----|-----------|
+| RF-5717 | **A portátil se registra a cada abertura:** grava a extensão da marca para o usuário (sem administrador), com a descrição, o ícone do arquivo (`arquivo.ico` da pasta dela) e o comando Abrir apontando para o executável dela. Na primeira vez, um aviso uma vez só: "Os arquivos .prodata agora abrem com esta cópia". O programa avisa o Windows da mudança (`SHChangeNotify`), e os ícones dos arquivos (inclusive os salvos antes) mudam na hora. |
+| RF-5718 | **Pasta movida, pendrive em outra letra:** a próxima abertura atualiza o endereço sozinha. Enquanto isso, os arquivos aparecem com o ícone genérico e dois cliques perguntam com qual programa abrir; nada quebra. |
+| RF-5719 | **Quem manda:** a versão **instalada** tem prioridade: a portátil não toma o registro enquanto o executável da instalada existir. Entre cópias portáteis, vale a última aberta. Instalada removida: a portátil assume na próxima abertura. |
+| RF-5720 | **A portátil sabe que é portátil:** não há desinstalador (`unins*.exe`) ao lado do executável. **Arquivo → Desfazer a associação** apaga o registro (para quem quer limpar; ninguém precisa usar). Fora do Windows, nada disso roda. |
+
 ### C. Sem o identificador interno na tela
 
 | ID | Requisito |
@@ -89,6 +100,8 @@ Situação conferida no código:
 - CA-02: depois de instalar, o arquivo aparece no Explorer com o ícone da marca; dois cliques com o programa fechado
   abrem o fluxo; com o programa aberto, abrem numa aba nova da mesma janela.
 - CA-03: um pedido de abrir sem o segredo é recusado.
+- CA-03b: a portátil aberta pela primeira vez registra a extensão e avisa uma vez; movida para outra pasta, a abertura
+  seguinte atualiza o endereço; com a instalada presente, não toma o registro.
 - CA-04: o Configurar não mostra `n_…`; **Copiar o identificador** copia.
 - CA-05: um Excel com "Lista de jogos PC" na linha 1 mostra a faixa; **Usar** deixa as colunas Número, Jogo, Status…
 - CA-06: marca com extensão inválida (`json`) para o build com a mensagem.
