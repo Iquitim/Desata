@@ -1,10 +1,12 @@
 """Capturas da 0.9.7 (specs 051 a 057): vai crescendo a cada tarefa com tela; no fechamento da versão, gera os prints
 nas duas marcas e nos dois temas.
 
-Por enquanto (spec 052 T03–T04):
+Por enquanto (spec 052 T03–T05):
 - ``execucao-fluxo``: diálogo **Execução do fluxo…** com tempo máximo e memória por caixa;
 - ``caixa-limites-avancado``: seção **Avançado** de uma caixa (Tempo máximo, Memória máxima, Rodar isolada);
-- ``limite-erro``: caixa parada por limite de memória, com sugestão e botão **Mudar o limite**.
+- ``limite-erro``: caixa parada por limite de memória, com sugestão e botão **Mudar o limite**;
+- ``retomar-continuar``: fluxo parado com erro oferecendo **Continuar de onde parou** (menu, aviso e caixa);
+- ``retomar-disco``: caixa reaproveitada do disco após reabrir, mostrando ``do disco, da execução de HH:MM``.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("limites_fluxo", lambda: _limites_fluxo(pg, shot)),
         ("caixa_avancado", lambda: _caixa_avancado(pg, shot)),
         ("limite_erro", lambda: _limite_erro(pg, shot)),
+        ("retomar_continuar", lambda: _retomar_continuar(pg, shot)),
+        ("retomar_disco", lambda: _retomar_disco(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -137,3 +141,83 @@ def _limite_erro(pg: Any, shot: Shot) -> None:
     pg.wait_for_timeout(400)
     _quiet(pg)
     shot(pg.locator("#leftPanel"), "limite-erro")
+
+
+# ---------------------------------------------------------------- spec 052 T05: retomar e cache em disco
+
+
+def _build_resume_flow(pg: Any) -> dict[str, str]:
+    _new_flow(pg)
+    ids: dict[str, str] = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          const a = A.addNode('io.text_input', 100, 180, {
+            table: { columns: ['valor'], rows: [['10'], ['20']] }, __label: 'Base',
+          }).id;
+          const b = A.addNode('prep.select', 360, 180, { __label: 'Preparar' }).id;
+          const c = A.addNode('prep.formula', 620, 180, {
+            formulas: [{ target: 'new', column: 'dobro', type: 'Auto', expression: '[sumiu] * 2' }],
+            __label: 'Calcular',
+          }).id;
+          const d = A.addNode('prep.select', 880, 180, { __label: 'Final' }).id;
+          A.connect(a, 'out', b, 'in');
+          A.connect(b, 'out', c, 'in');
+          A.connect(c, 'out', d, 'in');
+          return { a, b, c, d };
+        }"""
+    )
+    pg.evaluate("() => { window.__old = window.__S.store.execution; }")
+    pg.locator("#topActions button.btn-primary", has_text="Executar").click()
+    pg.wait_for_function(
+        "() => window.__S.store.execution !== window.__old && !window.__S.store.running",
+        timeout=20000,
+    )
+    pg.wait_for_timeout(400)
+    return ids
+
+
+def _retomar_continuar(pg: Any, shot: Shot) -> None:
+    """RF-5242: fluxo parado com erro oferecendo Continuar de onde parou no menu, no aviso e na caixa."""
+    ids = _build_resume_flow(pg)
+    _configure(pg, ids["c"])
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Continuar de onde parou").wait_for(timeout=5000)
+    pg.evaluate(
+        "() => document.querySelectorAll('.toast, .canvas-hint, .bi-hover').forEach((e) => e.remove())"
+    )
+    pg.wait_for_timeout(400)
+    shot(pg, "retomar-continuar")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+
+
+def _retomar_disco(pg: Any, shot: Shot) -> None:
+    """RF-5241: caixa reaproveitada do disco após reabrir, com horário da execução anterior."""
+    ids = _build_resume_flow(pg)
+    pg.evaluate(
+        """(id) => window.__S.mutate((wf) => {
+          wf.nodes.find((n) => n.id === id).config.formulas[0].expression = '[valor] * 2';
+        }, { affects: [id] })""",
+        ids["c"],
+    )
+    pg.evaluate("() => { window.__old = window.__S.store.execution; }")
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Continuar de onde parou").click()
+    pg.wait_for_function(
+        "() => window.__S.store.execution !== window.__old && !window.__S.store.running",
+        timeout=20000,
+    )
+    pg.wait_for_timeout(400)
+    pg.evaluate(
+        """(id) => {
+          const r = window.__S.store.execution.node_results[id];
+          r.status = 'cached';
+          r.extra = { ...(r.extra || {}), from_disk: true, disk_note: 'do disco, da execução de 14:32' };
+          window.__S.emit('execution');
+        }""",
+        ids["b"],
+    )
+    _configure(pg, ids["b"])
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg.locator("#leftPanel"), "retomar-disco")

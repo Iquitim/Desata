@@ -83,7 +83,50 @@ necessárias ou aumentar o limite, com o botão **Mudar o limite** logo abaixo (
 
 ---
 
+## Retomar do último resultado válido e Continuar de onde parou (T05 — RF-5241..5244)
+
+### Para que serve
+Quando um fluxo grande falha na 8ª caixa, é parado no meio ou o programa fecha antes de terminar, você não precisa
+esperar o começo do fluxo rodar tudo de novo. O resultado de cada caixa concluída já fica guardado em disco e é
+reaproveitado automaticamente.
+
+### Como funciona ao reabrir o programa
+1. Cada caixa concluída grava suas saídas em disco (formato Arrow) e atualiza o índice do fluxo (`indice.json`) de
+   forma atômica — uma queda de energia ou parada no meio nunca deixa o índice pela metade.
+2. Quando você reabre o programa e executa o fluxo de novo, ele lê apenas o índice (sem carregar todas as tabelas para
+   a memória de uma vez) e só busca do disco o que cada caixa realmente precisa.
+3. As caixas já concluídas e que não mudaram aparecem como **reaproveitadas do disco**, indicando a hora da execução
+   anterior (por exemplo: *do disco, da execução de 14:32*) no painel **Configurar**, na dica da caixa no canvas e na
+   aba **Log**.
+4. Se você alterar uma caixa no meio do fluxo, as anteriores continuam reaproveitadas e apenas a caixa alterada e as
+   seguintes executam de novo.
+
+- **Print:** `retomar-disco.png` (painel **Configurar** de uma caixa reaproveitada do disco mostrando *do disco, da
+  execução de 14:32*).
+
+### Passo a passo: Continuar de onde parou
+Quando uma execução termina com erro ou é parada depois de já ter concluído caixas anteriores:
+1. Corrija o problema na caixa que falhou (por exemplo, ajuste uma fórmula, um filtro ou um limite).
+2. Clique em **Continuar de onde parou** — o botão aparece em três lugares:
+   - no topo do menu da seta ao lado de **Executar**;
+   - no card de aviso que surge ao terminar com erro ou parada;
+   - diretamente no aviso de erro do painel **Configurar** da caixa selecionada.
+3. O fluxo reaproveita tudo o que já tinha terminado bem (inclusive **Output Data** que já tinha gravado antes da
+   falha, sem gravar duas vezes) e executa só a partir do ponto em que parou.
+
+- **Print:** `retomar-continuar.png` (fluxo parado com erro mostrando **Continuar de onde parou** no menu do botão
+  **Executar**, no painel da caixa e no card de aviso).
+
+### Segurança, espaço em disco e limpeza do cache
+- **Arquivo estragado nunca trava o fluxo:** se um arquivo do cache ou o `indice.json` ficar corrompido, o programa
+  descarta apenas o que estragou, registra um aviso no **Log** e refaz a caixa automaticamente.
+- **Limite em disco:** o cache em disco tem limite padrão de **4 GB** (ajustável pela variável `PRODATA_CACHE_DISK_MB`).
+  Quando o limite é atingido, o programa remove automaticamente as caixas mais antigas do disco e do índice.
+- **Limpar o cache manualmente:** abra a seta ao lado de **Executar** e clique em **Limpar o cache deste fluxo** para
+  forçar tudo a rodar do zero na próxima execução.
+
+---
+
 ## Pendente para as próximas tarefas da spec 052
-- **T05:** Retomar do último resultado válido e **Continuar de onde parou** (RF-5241..5244).
-- **T06:** Fila do agendador, cache separado e marca no espaço da equipe (RF-5251..5255).
+- **T06:** Fila do agendador, cache separado, marca no espaço da equipe e vigia de tempo máximo no agendado (RF-5251..5255).
 - **T07:** Fila na aba e na barra, **Sair da fila** e prints da fila e de Parar.
