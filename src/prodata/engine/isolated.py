@@ -109,26 +109,36 @@ class IsolatedError(errors.ProdataError):
 _ONE_THREAD = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
 
-def _address_space_limit(extra_bytes: int) -> None:
-    """Fora do Windows: o teto vale para o que a caixa usar além do que o processo já ocupa (RF-5213)."""
-    import resource
+def _resident(pid: int) -> int:
+    """Fora do Windows: memória residente (``VmRSS``) de outro processo, em bytes; 0 se o sistema não disser.
 
-    rlimit_as = getattr(resource, "RLIMIT_AS")  # noqa: B009
-    _soft, hard = getattr(resource, "getrlimit")(rlimit_as)  # noqa: B009
-    if extra_bytes <= 0:
-        getattr(resource, "setrlimit")(rlimit_as, (hard, hard))  # noqa: B009
-        return
-    page = int(getattr(os, "sysconf")("SC_PAGE_SIZE"))  # noqa: B009 (não existe no Windows)
-    used = int(Path("/proc/self/statm").read_text(encoding="ascii").split()[0]) * page
-    soft = used + extra_bytes
-    if hard != getattr(resource, "RLIM_INFINITY"):  # noqa: B009
-        soft = min(soft, hard)
-    getattr(resource, "setrlimit")(rlimit_as, (soft, hard))  # noqa: B009
+    Os limites do próprio sistema (``RLIMIT_AS``, ``RLIMIT_DATA``) contam memória reservada e não usada: cada
+    biblioteca carregada e a pilha e as áreas de cada thread do Polars. Com 16 núcleos, uma caixa de 2 linhas já
+    passaria de 100 MB. Por isso o programa vigia o que o processo usa de fato e o encerra ao passar do teto.
+    """
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text(encoding="ascii").splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) * 1024
+    except OSError, ValueError, IndexError:
+        pass
+    return 0
+
+
+def _warm_up() -> None:
+    """Carrega antes do "pronto" o que a primeira caixa carregaria: o DuckDB lendo uma tabela do Polars puxa as
+    bibliotecas do Arrow. Assim elas entram na base do processo, não na conta da caixa (e a 1ª caixa fica mais rápida).
+    """
+    from prodata.engine import sandbox
+
+    with sandbox.sandboxed_connection() as con:  # o mesmo caminho do SQL (DuckDB) e das caixas que o usam
+        con.register("input_1", pl.DataFrame({"a": [1, 2]}))
+        con.sql("SELECT a, SUM(a) OVER () AS s FROM input_1 ORDER BY a").pl()
 
 
 def _serve(conn: Connection, data_root: str, exports: str) -> None:
     """Laço do processo filho: avisa "pronto" depois de carregar tudo; então (tipo, configuração, entradas, pasta,
-    ids, teto) → ("ok", saídas, extra, pico, subida) ou ("erro", …)."""
+    ids) → ("ok", saídas, extra, pico, subida) ou ("erro", …). O teto de memória é aplicado de fora, pelo programa."""
     for var in _ONE_THREAD:
         os.environ.setdefault(var, "1")
     from prodata.engine.metrics import MemorySampler
@@ -138,18 +148,14 @@ def _serve(conn: Connection, data_root: str, exports: str) -> None:
 
     datasets = DatasetStore(Path(data_root), max_bytes=0)
     sampler = MemorySampler()
-    conn.send(
-        ("pronto",)
-    )  # o programa mede a memória do processo depois daqui (a base do teto de cada caixa)
+    _warm_up()
+    # O programa mede a memória do processo depois daqui: é a base do teto de cada caixa.
+    conn.send(("pronto",))
     while True:
         try:
-            node_type, config, inputs, folder, ids, limit_bytes = conn.recv()
+            node_type, config, inputs, folder, ids = conn.recv()
         except EOFError, OSError:
             return
-        if (
-            sys.platform != "win32"
-        ):  # no Windows, o teto é o Job Object, ajustado pelo programa antes do pedido
-            _address_space_limit(limit_bytes)
         try:
             spec = REGISTRY[node_type]
             cfg = spec.config.model_validate(config)
@@ -176,9 +182,6 @@ def _serve(conn: Connection, data_root: str, exports: str) -> None:
                 conn.send(("erro", "MemoryLimit", str(reading.peak_delta)))
             else:
                 conn.send(("erro", type(exc).__name__, str(exc)))
-        finally:
-            if sys.platform != "win32":
-                _address_space_limit(0)
 
 
 def _rebuild(kind: str, message: str) -> BaseException:
@@ -264,8 +267,14 @@ class IsolatedWorker:
     def _limit_for_box(self, limit_mb: int) -> int:
         """RF-5213: o limite vale para o que a caixa usar. O teto do processo passa a ser o que ele já ocupa (Python e
         bibliotecas carregados, sobras da caixa anterior) mais o limite. Devolve essa base, em bytes."""
-        if sys.platform != "win32" or self._job is None or self._proc is None:
-            return 0  # fora do Windows, o próprio processo ajusta o teto antes da caixa (``_address_space_limit``)
+        if self._proc is None:
+            return 0
+        if (
+            sys.platform != "win32"
+        ):  # o teto é vigiado pelo programa enquanto a caixa roda (a cada 0,05 s, em ``run``)
+            return _resident(int(self._proc.pid or 0))
+        if self._job is None:
+            return 0
         from prodata.documents.worker import _process_commit, _set_job_memory_limit
 
         base = _process_commit(int(self._proc.pid or 0))
@@ -357,8 +366,9 @@ class IsolatedWorker:
                 assert self._conn is not None
                 base = self._limit_for_box(limit)
                 peak_before = self._job_peak()
+                watch = sys.platform != "win32" and base > 0  # fora do Windows, o programa vigia a memória
                 try:
-                    self._conn.send((node_type, config, paths, str(folder), ids, limit * 2**20))
+                    self._conn.send((node_type, config, paths, str(folder), ids))
                     # Pergunta a cada 0,05 s em vez de esperar sem prazo: no Windows, a espera não percebe que o
                     # processo foi encerrado pelo Parar e ficaria parada para sempre.
                     while not self._conn.poll(0.05):
@@ -366,6 +376,10 @@ class IsolatedWorker:
                             self._aborted = True
                         if self._aborted or self._proc is None or not self._proc.is_alive():
                             raise EOFError
+                        used = _resident(int(self._proc.pid or 0)) - base if watch else 0
+                        if used > limit * 2**20:
+                            self._stop()
+                            raise limits.memory_error(limit, peak_bytes=used, scope=memory_scope)
                         if deadline is not None and time.perf_counter() >= deadline:
                             self._stop()
                             raise limits.time_error(
