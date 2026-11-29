@@ -16,6 +16,12 @@ from typing import TYPE_CHECKING, Any
 from prodata.brand import marca
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.scheduling.model import Schedule, ScheduleIn, next_run, sentence, when_text
+from prodata.scheduling.queue import (
+    ScheduleQueue,
+    format_wait,
+    read_max_concurrent,
+    write_max_concurrent,
+)
 from prodata.scheduling.store import ScheduleStore, read_seen, seen_file
 from prodata.scheduling.task_xml import task_xml
 from prodata.scheduling.windows import SchedulerError, TaskScheduler, supported
@@ -233,11 +239,24 @@ class SchedulingService:
 
     # ------------------------------------------------------------------ leitura
 
-    def item(self, s: Schedule, last: dict[str, Any] | None = None) -> dict[str, Any]:
+    def max_concurrent(self) -> int:
+        return read_max_concurrent(self.store.path.parent)
+
+    def set_max_concurrent(self, value: int) -> int:
+        return write_max_concurrent(self.store.path.parent, value)
+
+    def item(
+        self,
+        s: Schedule,
+        last: dict[str, Any] | None = None,
+        queue_info: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         now = self.clock()
         state = self.scheduler.state(task_name(s)) if self.windows() else "unsupported"
         paused = state == "paused" or (state != "active" and s.paused)
         moment = None if paused or state == "missing" else next_run(s, now)
+        if last and (wait_s := float(last.get("wait_seconds") or 0.0)) >= 1.0:
+            last = {**last, "wait_text": format_wait(wait_s)}
         return {
             **s.model_dump(mode="json"),
             "paused": paused,
@@ -247,17 +266,19 @@ class SchedulingService:
             "next_run": moment.isoformat() if moment else None,
             "next_text": when_text(moment, now) if moment else None,
             "last": last,
+            "queue": queue_info,
             # assumido por outra pessoa: este computador não roda mais (RF-4753)
             "substituido_por": self.team.substitution(s.space_id, s.id) if s.space_id and self.team else None,
         }
 
     def items(self) -> list[dict[str, Any]]:
         last = self.store.last_runs()
+        queue = ScheduleQueue(self.store.path.parent).snapshot()
         out = []
         for s in self.store.list():
             done = last[s.id].model_dump(mode="json") if s.id in last else None
             self._share(s, done)  # mantém o estado do espaço em dia (só grava se mudou)
-            out.append(self.item(s, done))
+            out.append(self.item(s, done, queue.get(s.id)))
         return out
 
     def failures(self) -> list[dict[str, Any]]:

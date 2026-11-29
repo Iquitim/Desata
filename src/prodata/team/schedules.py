@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +62,24 @@ class Substitution(BaseModel):
     quando: datetime = Field(default_factory=lambda: datetime.now(UTC))
     chave_publica: str = ""
     assinatura: str = ""
+
+
+class RunningMark(BaseModel):
+    """Marca assinada 'rodando' (spec 052, RF-5254): impede o mesmo agendamento em dois computadores."""
+
+    espaco: str
+    fluxo: str = Field(pattern=ID_PATTERN)
+    agendamento_id: str = Field(pattern=r"^[a-f0-9]{8}$")
+    usuario: str = Field(pattern=USER_PATTERN)
+    nome: str = ""
+    maquina: str = ""
+    desde: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    valido_ate: datetime
+    chave_publica: str = ""
+    assinatura: str = ""
+
+
+_WF_ID = re.compile(ID_PATTERN)
 
 
 def _payload(kind: str, doc: BaseModel) -> bytes:
@@ -157,3 +175,64 @@ class TeamSchedules:
             ok = doc.id == path.stem and _valid("agendamento", doc, self.space_id, members)
             out.append((doc, ok, self.substitution(path.stem, members)))
         return out
+
+    # ------------------------------------------------------------------ marca 'rodando' (RF-5254)
+
+    def _running_path(self, workflow_id: str) -> Path:
+        if not _WF_ID.match(workflow_id):
+            raise InvalidInputError("Identificador de fluxo inválido.")
+        return self.folder / f"rodando_{workflow_id}.json"
+
+    def running_mark(
+        self, workflow_id: str, members: Members | None, now: datetime | None = None
+    ) -> RunningMark | None:
+        """Marca 'rodando' ainda válida e assinada por um membro; marca vencida é ignorada."""
+        try:
+            doc = RunningMark.model_validate_json(self._running_path(workflow_id).read_text(encoding="utf-8"))
+        except OSError, ValidationError, ValueError:
+            return None
+        cur = now or datetime.now(UTC)
+        if doc.fluxo != workflow_id or not _valid("rodando", doc, self.space_id, members, "leitor"):
+            return None
+        return doc if cur < doc.valido_ate else None
+
+    def claim_running(
+        self,
+        workflow_id: str,
+        schedule_id: str,
+        ttl_seconds: int,
+        identity: IdentityStore,
+        machine: str,
+        members: Members | None,
+        now: datetime | None = None,
+    ) -> tuple[bool, RunningMark | None]:
+        """Tenta assumir a marca 'rodando'. Se já está ativa em outro computador, devolve ``(False, marca)``."""
+        existing = self.running_mark(workflow_id, members, now)
+        if existing is not None:
+            return False, existing
+        cur = now or datetime.now(UTC)
+        ttl = max(60, int(ttl_seconds))
+        doc = RunningMark(
+            espaco=self.space_id,
+            fluxo=workflow_id,
+            agendamento_id=schedule_id,
+            usuario="x",
+            maquina=machine[:64],
+            desde=cur,
+            valido_ate=cur + timedelta(seconds=ttl),
+        )
+        signed: RunningMark = _signed("rodando", doc, identity)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        atomic_write(self._running_path(workflow_id), signed.model_dump_json(indent=1))
+        return True, signed
+
+    def release_running(self, workflow_id: str, mine: RunningMark | None) -> None:
+        if mine is None:
+            return
+        path = self._running_path(workflow_id)
+        try:
+            cur = RunningMark.model_validate_json(path.read_text(encoding="utf-8"))
+            if cur.assinatura == mine.assinatura:
+                path.unlink(missing_ok=True)
+        except OSError, ValidationError, ValueError:
+            pass

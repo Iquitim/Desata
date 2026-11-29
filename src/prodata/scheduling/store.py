@@ -30,6 +30,7 @@ class RunRecord(BaseModel):
     errors: int = 0
     files: int = 0
     message: str = ""
+    wait_seconds: float = 0.0
 
 
 class ScheduleStore:

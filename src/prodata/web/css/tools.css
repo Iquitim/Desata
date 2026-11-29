@@ -153,6 +153,12 @@ body[data-view="designer"] .center, body[data-view="data"] .data-view, body[data
 .sch-summary.off { background: var(--surface-2); border-color: var(--border); }
 .sch-summary.off .sch-summary-icon, .sch-summary.off .sch-day.on { color: var(--text-3); background: none; }
 .sch-summary.off .sch-day.on { background: var(--surface-3); }
+.sch-concurrency { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.sch-concurrency .field-label { margin: 0; }
+.sch-concurrency .field-help { flex-basis: 100%; margin: 0; }
+.sch-tag-queued { color: var(--warn-text, var(--text)); background: color-mix(in srgb, var(--warn, #e6a700) 22%, var(--surface)); }
+.sch-tag-running { color: var(--accent-text, #fff); background: var(--accent); }
+.sch-limit { max-width: 260px; margin-top: 4px; }
 
 /* ------------------------------------------------------------------ pílula deslizante (spec 046, RF-4651) */
 .segmented.has-pill { position: relative; isolation: isolate; }

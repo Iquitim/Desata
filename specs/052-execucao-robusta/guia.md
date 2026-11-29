@@ -129,6 +129,30 @@ Quando uma execução termina com erro ou é parada depois de já ter concluído
 
 ---
 
+## Fila do agendador, cache separado e tempo máximo no agendado (T06 — RF-5251..5255)
+
+### Para que serve
+Quando vários fluxos estão agendados para o mesmo horário (por exemplo, todos às 06:00), eles não disputam a memória
+do computador ao mesmo tempo nem interferem no que você está fazendo na tela aberta.
+
+### Como funciona
+- **Fila de agendamentos:** por padrão roda **1 agendamento por vez** neste computador, em ordem de chegada. Em
+  **Arquivo › Agendamentos…**, você pode ajustar de **1 a 4** execuções ao mesmo tempo. Quem espera aparece com o selo
+  **na fila**, e o histórico registra quanto tempo esperou (por exemplo: *esperou 12 min na fila*).
+- **Cache separado:** execuções agendadas usam sua própria pasta de cache (`<cache>/agendado/`), sem apagar nem
+  misturar com o cache da tela aberta.
+- **Mesmo fluxo na tela e no agendado:** se você estiver rodando um fluxo na tela na hora em que o agendamento dele
+  dispara, o agendado espera a tela terminar (e vice-versa), avisando dos dois lados.
+- **Espaço da equipe:** ao rodar um agendamento de fluxo do espaço, o computador grava uma marca assinada **rodando**
+  com validade igual ao tempo máximo do fluxo. Se outro computador tentar rodar o mesmo agendamento ao mesmo tempo, ele
+  vê quem está rodando e desde quando, e não duplica a execução. Se o computador desligar no meio, a marca vence após o
+  tempo máximo e não trava os dias seguintes.
+- **Tempo máximo no agendado (vigia):** todo agendamento tem um **Tempo máximo** (padrão **2 horas**, ajustável em
+  **Opções** do agendamento). Se o fluxo passar desse prazo — mesmo com uma caixa pesada travada no processo
+  principal —, o vigia encerra a execução, grava *"Passou do tempo máximo de 2 h."* no histórico e o aviso de falha
+  dos agendamentos mostra o motivo ao abrir o programa.
+
+---
+
 ## Pendente para as próximas tarefas da spec 052
-- **T06:** Fila do agendador, cache separado, marca no espaço da equipe e vigia de tempo máximo no agendado (RF-5251..5255).
 - **T07:** Fila na aba e na barra, **Sair da fila** e prints da fila e de Parar.

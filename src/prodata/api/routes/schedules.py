@@ -16,7 +16,21 @@ router = APIRouter(prefix="/api/schedules", tags=["agendamentos"])
 
 @router.get("")
 def list_schedules(services: ServicesDep) -> dict[str, Any]:
-    return {"supported": supported(), "items": services.schedules.items()}
+    return {
+        "supported": supported(),
+        "max_concurrent": services.schedules.max_concurrent(),
+        "items": services.schedules.items(),
+    }
+
+
+class ScheduleConfigIn(BaseModel):
+    max_concurrent: int = Field(1, ge=1, le=4)
+
+
+@router.put("/config")
+def update_config(req: ScheduleConfigIn, services: ServicesDep) -> dict[str, int]:
+    """Quantos agendamentos podem rodar ao mesmo tempo neste computador (spec 052, RF-5251)."""
+    return {"max_concurrent": services.schedules.set_max_concurrent(req.max_concurrent)}
 
 
 @router.post("/preview")

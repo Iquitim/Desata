@@ -6,10 +6,13 @@ Feito para o Agendador do Windows: o código de saída diz se deu certo, e o rel
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import os
 import re
+import socket
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -21,9 +24,12 @@ from prodata.config import Settings
 from prodata.domain.execution import ExecutionReport
 from prodata.domain.execution_settings import SCHEDULED_DEFAULT_SECONDS
 from prodata.domain.workflow import ID_PATTERN, Workflow
+from prodata.engine import isolated, limits
 from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError, ProdataError
+from prodata.scheduling.queue import FlowRunLock, ScheduleQueue, format_wait
 from prodata.scheduling.service import SPACE_TARGET
+from prodata.scheduling.watchdog import ScheduleWatchdog
 from prodata.services.run_history import RunOrigin
 from prodata.services.workflows import is_flow_file, load_from_file
 from prodata.team.runtime import runner_for
@@ -38,7 +44,7 @@ _STATUS = {
 }
 
 
-def _services() -> Services:
+def _services(*, scheduled: bool = False) -> Services:
     from prodata.main import build_services
 
     if getattr(sys, "frozen", False) and "PRODATA_STORAGE_DIR" not in os.environ:
@@ -46,7 +52,10 @@ def _services() -> Services:
         from prodata.desktop import user_data_dir
 
         os.environ["PRODATA_STORAGE_DIR"] = str(user_data_dir())
-    return build_services(Settings())
+    settings = Settings()
+    # RF-5252: execução agendada usa pasta de cache separada (<cache>/agendado/) da tela aberta.
+    cache_dir = (settings.cache_dir / "agendado") if scheduled else None
+    return build_services(settings, cache_dir=cache_dir)
 
 
 def find_workflow(services: Services, name: str) -> Workflow:
@@ -117,6 +126,8 @@ def _record(
     name: str,
     message: str,
     report: ExecutionReport | None = None,
+    *,
+    wait_seconds: float = 0.0,
 ) -> None:
     """Agendamento (spec 044, RF-4434/4435): grava a execução no histórico, inclusive quando recusa."""
     schedule = getattr(args, "agendamento", None)
@@ -139,6 +150,7 @@ def _record(
                     bool(r.extra.get("exported_path") or r.extra.get("exported_file")) for r in results
                 ),
                 message=message[:500],
+                wait_seconds=round(max(0.0, wait_seconds), 1),
             )
         )
     except OSError as exc:
@@ -148,7 +160,7 @@ def _record(
         getattr(args, "fluxo", "") or ""
     ):  # o time vê a última execução (spec 047, RF-4753)
         try:
-            _services().schedules.share_after_run(schedule)
+            _services(scheduled=True).schedules.share_after_run(schedule)
         except (ProdataError, OSError, ValueError) as exc:
             print(f"Estado do agendamento não publicado no espaço: {exc}", file=sys.stderr)
 
@@ -182,12 +194,146 @@ def _space_official(
     return workflow
 
 
+def _effective_deadline(workflow: Workflow, default_limit_s: int) -> int:
+    """Tempo máximo efetivo do fluxo agendado: o do fluxo (se definido) ou o do agendamento (padrão 2 h)."""
+    return workflow.execution.limit_seconds or default_limit_s
+
+
+def _team_running_msg(mark: Any) -> str:
+    since = mark.desde.astimezone().strftime("%H:%M")
+    who = mark.nome or mark.usuario
+    machine = f" ({mark.maquina})" if mark.maquina else ""
+    return f"Já está rodando no computador de {who}{machine} desde {since}."
+
+
+def _start_watchdog(
+    services: Services,
+    runner: Any,
+    args: argparse.Namespace,
+    workflow: Workflow,
+    started: datetime,
+    deadline_s: int,
+    wait_seconds: float,
+    release_all: Any,
+) -> ScheduleWatchdog:
+    """RF-5255: vigia encerra a execução agendada se vencer o tempo máximo, mesmo travada no processo principal."""
+    run_started = time.perf_counter()
+    timeout_msg = f"Passou do tempo máximo de {limits.format_duration(deadline_s)}."
+
+    def _on_timeout() -> None:
+        isolated.abort(runner, workflow.id)
+        print(f"Erro: {timeout_msg}", file=sys.stderr, flush=True)
+        _record(args, started, "failed", workflow.name, timeout_msg, wait_seconds=wait_seconds)
+        with contextlib.suppress(OSError, ProdataError):
+            services.history.record_timeout(
+                workflow,
+                "agendada",
+                (time.perf_counter() - run_started) * 1000,
+                timeout_msg,
+                wait_ms=int(wait_seconds * 1000),
+            )
+        release_all()
+
+    return ScheduleWatchdog(deadline_s, _on_timeout, exit_code=FAILED).start()
+
+
+def _run_with_guards(
+    services: Services,
+    args: argparse.Namespace,
+    workflow: Workflow,
+    space_id: str | None,
+    started: datetime,
+) -> tuple[ExecutionReport | None, float]:
+    """Coordena fila de agendamentos, marca local tela×agendado, marca no espaço e vigia de tempo (RF-5251..5255)."""
+    raw_id = getattr(args, "agendamento", None)
+    sched_id = str(raw_id) if raw_id and re.fullmatch(r"[a-f0-9]{8}", str(raw_id)) else ""
+    limit_s = _scheduled_limit(services, sched_id or None)
+    deadline_s = _effective_deadline(workflow, limit_s)
+    storage = services.settings.storage_dir
+    runner = runner_for(services, space_id)  # definições da equipe (spec 048)
+
+    team_mark: Any = None
+    ticket = None
+    flow_mark = None
+    wait_seconds = 0.0
+    watchdog: ScheduleWatchdog | None = None
+
+    def _release_all() -> None:
+        if team_mark is not None and space_id:
+            services.team.release_schedule_run(space_id, workflow.id, team_mark)
+        if flow_mark is not None:
+            flow_mark.release()
+        if ticket is not None:
+            ticket.release()
+        worker = getattr(runner, "_isolated", None)
+        if worker is not None:
+            worker.close()
+
+    try:
+        # RF-5254: no espaço da equipe, recusa se outro computador já tem marca 'rodando' válida.
+        if sched_id and space_id:
+            claimed, mark = services.team.claim_schedule_run(
+                space_id,
+                workflow.id,
+                sched_id,
+                deadline_s or SCHEDULED_DEFAULT_SECONDS,
+                socket.gethostname()[:64],
+            )
+            if not claimed and mark is not None:
+                raise InvalidInputError(_team_running_msg(mark))
+            team_mark = mark
+
+        # RF-5251: fila de agendamentos em disco (ordem de chegada, 1..4 por vez).
+        if sched_id:
+            ticket = ScheduleQueue(storage).acquire(
+                sched_id,
+                workflow.name,
+                on_wait=lambda pos: print(f"Na fila dos agendamentos (posição {pos})…", flush=True),
+            )
+            wait_seconds += ticket.wait_seconds if ticket is not None else 0.0
+
+        # RF-5253: se o mesmo fluxo está rodando na tela, espera terminar.
+        flow_mark = FlowRunLock(storage).acquire(
+            workflow.id,
+            workflow.name,
+            "agendado",
+            on_wait=lambda h: print(
+                f"Esperando a execução {'na tela' if h.get('origin') == 'tela' else 'anterior'} de '{workflow.name}' terminar…",
+                flush=True,
+            ),
+        )
+        wait_seconds += flow_mark.wait_seconds if flow_mark is not None else 0.0
+        if wait_seconds >= 1.0:
+            print(f"({format_wait(wait_seconds)})", flush=True)
+
+        if sched_id and deadline_s > 0:
+            watchdog = _start_watchdog(
+                services, runner, args, workflow, started, deadline_s, wait_seconds, _release_all
+            )
+
+        report = runner.run(
+            workflow,
+            args.ate,
+            unattended=True,
+            default_time_limit_s=limit_s,
+            external_lock_held=True,
+        )
+        if watchdog is not None and not watchdog.disarm():
+            return None, wait_seconds
+        return report, wait_seconds
+    finally:
+        if watchdog is not None:
+            watchdog.disarm()
+        _release_all()
+
+
 def run(args: argparse.Namespace) -> int:
     started = datetime.now()
     name = args.fluxo
+    schedule_id = getattr(args, "agendamento", None)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     try:
-        services = _services()
+        services = _services(scheduled=bool(schedule_id))
         space = SPACE_TARGET.match(args.fluxo)
         if space:  # fluxo do espaço da equipe (spec 047, RF-4752): só a versão oficial, conferida agora
             workflow = _space_official(services, args, space.group(1), space.group(2))
@@ -210,9 +356,11 @@ def run(args: argparse.Namespace) -> int:
             )
             return REFUSED
         print(f"{marca().nome} {__version__} · {workflow.name} ({len(workflow.nodes)} caixas)")
-        runner = runner_for(services, space.group(1) if space else None)  # definições da equipe (spec 048)
-        limit_s = _scheduled_limit(services, getattr(args, "agendamento", None))
-        report = runner.run(workflow, args.ate, unattended=True, default_time_limit_s=limit_s)
+        report, wait_seconds = _run_with_guards(
+            services, args, workflow, space.group(1) if space else None, started
+        )
+        if report is None:
+            return FAILED
     except ProdataError as exc:
         print(f"Erro: {exc.message}", file=sys.stderr)
         _record(args, started, "refused", name, exc.message)
@@ -221,9 +369,11 @@ def run(args: argparse.Namespace) -> int:
         print(f"Erro: {exc}", file=sys.stderr)
         _record(args, started, "refused", name, str(exc))
         return REFUSED
-    origin: RunOrigin = "agendada" if getattr(args, "agendamento", None) else "linha_de_comando"
+    origin: RunOrigin = "agendada" if schedule_id else "linha_de_comando"
     report.perf_warnings += slower_than_usual(report, services.history.totals(workflow.id))
-    services.history.record(report, workflow, origin)  # histórico das execuções (spec 051)
+    services.history.record(
+        report, workflow, origin, wait_ms=int(wait_seconds * 1000)
+    )  # histórico das execuções (spec 051)
     failed = _print_report(workflow, report, args.silencioso, args.metricas)
     saved = _save_report(services.settings.storage_dir / "logs" / "execucoes", workflow, report)
     if args.relatorio:
@@ -237,7 +387,15 @@ def run(args: argparse.Namespace) -> int:
     seconds = f"{report.total_elapsed_ms / 1000:.1f}".replace(".", ",")
     print(f"{'FALHOU' if failed else 'Concluído'} em {seconds} s · {failed} erro(s) · relatório: {saved}")
     first_error = next((r.error for r in report.node_results.values() if r.status == "error" and r.error), "")
-    _record(args, started, "failed" if failed else "ok", name, first_error or "", report)
+    _record(
+        args,
+        started,
+        "failed" if failed else "ok",
+        name,
+        first_error or "",
+        report,
+        wait_seconds=wait_seconds,
+    )
     return FAILED if failed else OK
 
 

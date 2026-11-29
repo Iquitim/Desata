@@ -214,8 +214,9 @@ export const api = {
   changeMembers: (id, acao, usuario, papel = 'leitor') => request('POST', `/api/equipe/espacos/${enc(id)}/membros`, { acao, usuario, papel }),
   spaceEditing: (id, wid, acao, forcar = false) => request('POST', `/api/equipe/espacos/${enc(id)}/fluxos/${enc(wid)}/edicao`, { acao, forcar }),
 
-  // Agendamentos (spec 044)
+  // Agendamentos (spec 044, 052)
   schedules: () => request('GET', '/api/schedules'),
+  updateScheduleConfig: (max_concurrent) => request('PUT', '/api/schedules/config', { max_concurrent }),
   schedulePreview: (plan) => request('POST', '/api/schedules/preview', plan),
   createSchedule: (plan) => request('POST', '/api/schedules', plan),
   updateSchedule: (id, plan) => request('PUT', `/api/schedules/${enc(id)}`, plan),

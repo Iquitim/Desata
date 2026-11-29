@@ -42,7 +42,11 @@ export async function openTeamSchedules(space) {
     }
     list.replaceChildren(...items.map((s) => {
       let chip = null;
-      if (s.substituido_por) chip = h('span', { class: 'team-chip warn' }, `Assumido por ${s.substituido_por.nome}`);
+      if (s.rodando) {
+        const since = new Date(s.rodando.desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        chip = h('span', { class: 'team-chip ok', title: `Rodando no computador de ${s.rodando.nome} (${s.rodando.maquina || 'outro computador'}) desde ${since}` },
+          `Rodando desde ${since}`);
+      } else if (s.substituido_por) chip = h('span', { class: 'team-chip warn' }, `Assumido por ${s.substituido_por.nome}`);
       else if (!s.confere) chip = h('span', { class: 'team-chip err', title: 'O estado publicado não tem a assinatura de um membro.' }, 'Não confere');
       else if (s.pausado) chip = h('span', { class: 'team-chip warn' }, 'Desativado');
       else if (s.meu) chip = h('span', { class: 'team-chip ok' }, 'Seu');

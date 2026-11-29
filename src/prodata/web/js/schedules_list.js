@@ -36,6 +36,7 @@ function row(item, refresh) {
     ? h('div', { class: ['sch-last', `sch-last-${item.last.status}`] },
       icon(item.last.status === 'ok' ? 'check-circle' : 'alert', 13),
       ` Última: ${when(item.last.finished_at)} · ${STATUS[item.last.status]} · ${seconds(item.last.started_at, item.last.finished_at)} s`,
+      item.last.wait_text ? ` · ${item.last.wait_text}` : '',
       item.last.files ? ` · ${item.last.files} arquivo(s)` : '',
       item.last.message ? h('div', { class: 'sch-last-msg' }, item.last.message) : null)
     : h('div', { class: 'sch-last muted' }, 'Ainda não rodou.');
@@ -54,10 +55,15 @@ function row(item, refresh) {
     h('input', { type: 'checkbox', checked: !item.paused, disabled: item.task === 'missing', 'aria-label': `Agendamento de ${item.name} ativo`,
       onchange: (e) => act(() => (e.target.checked ? api.resumeSchedule(item.id) : api.pauseSchedule(item.id)), e.target.checked ? 'Agendamento ativado' : 'Agendamento desativado')() }),
     h('span', { class: 'switch-track' }), h('span', { class: 'sch-switch-text' }, item.paused ? 'Desativado' : 'Ativo'));
+  const queueTag = item.queue?.state === 'running'
+    ? h('span', { class: 'sch-tag sch-tag-running' }, 'rodando')
+    : item.queue?.state === 'queued'
+      ? h('span', { class: 'sch-tag sch-tag-queued' }, item.queue.position > 1 ? `na fila · ${item.queue.position}º` : 'na fila')
+      : null;
   return h('div', { class: ['sch-item', `sch-${state}`], dataset: { id: item.id } },
     h('span', { class: 'sch-dot', title: label }),
     h('div', { class: 'sch-main' },
-      h('div', { class: 'sch-name' }, item.name, item.paused ? h('span', { class: 'sch-tag' }, 'desativado') : null,
+      h('div', { class: 'sch-name' }, item.name, queueTag, item.paused ? h('span', { class: 'sch-tag' }, 'desativado') : null,
         item.space_id ? h('span', { class: 'sch-tag', title: 'Fluxo do espaço da equipe: roda a versão oficial' }, 'espaço · versão oficial') : null),
       // assumido por outra pessoa (spec 047, RF-4753): este computador não roda mais
       item.substituido_por ? h('div', { class: 'sch-missing' }, icon('alert', 13),
@@ -104,13 +110,33 @@ function watchRun(item, refresh) {
 
 export async function openSchedulesList() {
   const list = h('div', { class: 'sch-list' }, h('p', { class: 'muted' }, 'Carregando…'));
+  const concurrencyBar = h('div', { class: 'sch-concurrency', hidden: true });
+  const renderConcurrency = (current) => {
+    concurrencyBar.hidden = false;
+    concurrencyBar.replaceChildren(
+      h('span', { class: 'field-label' }, 'Execuções agendadas ao mesmo tempo'),
+      h('div', { class: 'sch-chips', role: 'group', 'aria-label': 'Execuções agendadas ao mesmo tempo' },
+        [1, 2, 3, 4].map((n) => h('button', {
+          type: 'button', class: ['sch-chip', current === n && 'on'], 'aria-pressed': String(current === n),
+          onclick: async () => {
+            try {
+              const saved = await api.updateScheduleConfig(n);
+              renderConcurrency(saved.max_concurrent);
+              toast(n === 1 ? 'Fila ajustada: 1 agendamento por vez' : `Fila ajustada: até ${n} agendamentos ao mesmo tempo`, { kind: 'success' });
+            } catch (err) { toastError(err, 'Não foi possível salvar'); }
+          },
+        }, String(n)))),
+      h('span', { class: 'field-help' }, 'Quando dois agendamentos caem na mesma hora, o seguinte espera na fila.'));
+  };
   const refresh = async () => {
     try {
-      const { supported, items } = await api.schedules();
+      const { supported, items, max_concurrent: maxConcurrent = 1 } = await api.schedules();
       if (!supported) {
+        concurrencyBar.hidden = true;
         list.replaceChildren(h('p', { class: 'muted' }, 'O agendamento com botões existe no Windows. Use Arquivo › Agendar este fluxo… para ver a linha de comando.'));
         return;
       }
+      renderConcurrency(maxConcurrent);
       list.replaceChildren(...(items.length ? items.map((i) => row(i, refresh)) : [h('div', { class: 'sch-empty' },
         icon('clock', 28), h('strong', {}, 'Nenhum fluxo agendado ainda'),
         h('p', { class: 'muted' }, 'Agende um fluxo para ele rodar sozinho, sem abrir o programa: as saídas ficam prontas antes de você chegar.'),
@@ -119,7 +145,7 @@ export async function openSchedulesList() {
       list.replaceChildren(h('p', { class: 'text-error' }, err.message));
     }
   };
-  openDialog({ title: 'Agendamentos', size: 'lg', body: h('div', { class: 'sch-list-wrap' }, list,
+  openDialog({ title: 'Agendamentos', size: 'lg', body: h('div', { class: 'sch-list-wrap' }, concurrencyBar, list,
     h('p', { class: 'field-help' }, 'Cada agendamento é uma tarefa do Agendador de Tarefas do Windows, com o nome do programa e do fluxo. Roda com você conectado ao Windows.')) });
   await refresh();
 }

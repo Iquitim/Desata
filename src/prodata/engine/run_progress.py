@@ -74,4 +74,5 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
         "cancelling": cancelling,
         "interruptible": interruptible,
         "running_elapsed_s": round(elapsed, 1),
+        "waiting_external": current.get("waiting_external"),
     }

@@ -70,12 +70,14 @@ WEB_DIR = Path(__file__).parent / "web"
 log = logging.getLogger("prodata")
 
 
-def build_services(settings: Settings) -> Services:
+def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Services:
     settings.ensure_dirs()
     setup_audit(settings.storage_dir)
     datasets = DatasetStore(settings.datasets_dir, settings.max_upload_mb * 1024 * 1024)
+    effective_cache = cache_dir or settings.cache_dir
+    effective_cache.mkdir(parents=True, exist_ok=True)
     cache = ResultCache(
-        settings.cache_dir,
+        effective_cache,
         settings.cache_memory_mb * 1024 * 1024,
         settings.cache_disk_mb * 1024 * 1024,
     )
@@ -150,6 +152,7 @@ def build_services(settings: Settings) -> Services:
             secret_key=lambda: installation_key(secrets),
             guard=trust.check_runnable,
             catalog_root=settings.storage_dir / "catalogo",
+            storage_dir=settings.storage_dir,
         ),
         workflows=workflows,
         connections=connections,

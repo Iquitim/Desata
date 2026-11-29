@@ -561,12 +561,33 @@ class TeamService:
         """Os agendamentos dos fluxos do espaço: de quem, em que computador, próxima e última execução."""
         _, _, members = self._require(space_id, "leitor")
         me = self.identity.current()
+        schedules = self._schedules(space_id)
         items = []
-        for state, ok, sub in self._schedules(space_id).all(members):
+        for state, ok, sub in schedules.all(members):
+            run_mark = schedules.running_mark(state.fluxo, members)
             items.append({**state.model_dump(mode="json", exclude={"assinatura", "chave_publica", "plano"}),
                           "confere": ok, "meu": state.usuario == me.usuario,
+                          "rodando": {"nome": run_mark.nome, "maquina": run_mark.maquina, "desde": run_mark.desde.isoformat()} if run_mark else None,
                           "substituido_por": {"nome": sub.nome, "maquina": sub.maquina} if sub else None})  # fmt: skip
         return {"papel": self.my_role(members), "agendamentos": items}
+
+    def claim_schedule_run(
+        self, space_id: str, workflow_id: str, schedule_id: str, ttl_seconds: int, machine: str
+    ) -> tuple[bool, Any]:
+        """RF-5254: grava marca assinada 'rodando' no espaço, ou devolve a marca ativa de outro computador."""
+        members, _ = self.members(space_id)
+        if self.my_role(members) is None:
+            return True, None
+        return self._schedules(space_id).claim_running(
+            workflow_id, schedule_id, ttl_seconds, self.identity, machine, members
+        )
+
+    def release_schedule_run(self, space_id: str, workflow_id: str, mark: Any) -> None:
+        try:
+            if self.workspaces.get(space_id).estado == "ok":
+                self._schedules(space_id).release_running(workflow_id, mark)
+        except OSError, InvalidInputError, NotFoundError:
+            pass
 
     def schedule_to_assume(self, space_id: str, schedule_id: str) -> TeamSchedule:
         """O estado (que confere) de um agendamento que um Publicador quer assumir."""

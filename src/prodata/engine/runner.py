@@ -56,6 +56,7 @@ from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
 from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for
 from prodata.nodes.io import OutputDataConfig, export_path
+from prodata.scheduling.queue import hold_flow_mark
 from prodata.services.constants import ConstantStore
 
 log = logging.getLogger(__name__)
@@ -134,10 +135,12 @@ class WorkflowRunner:
         secret_key: Any = None,
         guard: Any = None,
         catalog_root: Path | None = None,
+        storage_dir: Path | None = None,
     ) -> None:
         self.jira = jira
         # Catálogo de dados públicos (spec 049): pasta do catálogo; feriados da equipe num fluxo do espaço.
         self.catalog_root = catalog_root
+        self.storage_dir = storage_dir
         self.team_holidays: Any = None
         self.memory_ok: frozenset[str] = frozenset()  # liberadas para passar de 1/4 da memória (spec 049)
         # Spec 033: estado das caixas entre execuções, biblioteca (subfluxos) e chave do Mask.
@@ -185,6 +188,7 @@ class WorkflowRunner:
         unattended: bool = False,
         default_time_limit_s: int = 0,
         resume: bool = False,
+        external_lock_held: bool = False,
     ) -> ExecutionReport:
         """Executa o fluxo. ``hold_exports``: execução automática (ao abrir o fluxo, trocar de aba): exportações
         em "Perguntar" cujo arquivo já existe esperam o usuário clicar em Executar (spec 017).
@@ -215,6 +219,7 @@ class WorkflowRunner:
             "queued": True,
             "default_time_limit_s": default_time_limit_s,
             "resume": resume,
+            "external_lock_held": external_lock_held,
         }
         self._progress[workflow.id] = progress
         try:
@@ -301,7 +306,10 @@ class WorkflowRunner:
         widgets: list[dict[str, Any]] = []
         logs: list[LogEntry] = []
 
-        with self.queue.turn(workflow.id, workflow.name, manual=not hold_exports):
+        with (
+            self.queue.turn(workflow.id, workflow.name, manual=not hold_exports),
+            hold_flow_mark(self.storage_dir, workflow, progress),
+        ):
             progress["queued"] = False
             progress["flow_started"] = time.perf_counter()
             self.cache.restore(

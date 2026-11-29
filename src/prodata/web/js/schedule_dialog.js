@@ -58,7 +58,8 @@ function commandLine(windows) {
 
 // ------------------------------------------------------------------ o diálogo
 
-const defaults = () => ({ frequency: 'weekly', time: '06:00', weekdays: [0, 1, 2, 3, 4], month_day: 1, every_hours: 4, options: { catch_up: true, wake: false, on_battery: true } });
+const defaults = () => ({ frequency: 'weekly', time: '06:00', weekdays: [0, 1, 2, 3, 4], month_day: 1, every_hours: 4, options: { catch_up: true, wake: false, on_battery: true, limit_seconds: 7200 } });
+const TIME_LIMITS = [[1800, '30 min'], [3600, '1 hora'], [7200, '2 horas (padrão)'], [14400, '4 horas'], [28800, '8 horas'], [0, 'Sem limite']];
 
 /** Agenda o fluxo aberto, ou edita `existing` (um item da lista de agendamentos). `onDone` recebe o item salvo. */
 export async function openScheduleDialog(existing = null, { onDone } = {}) {
@@ -157,7 +158,12 @@ export async function openScheduleDialog(existing = null, { onDone } = {}) {
           h('span', { class: 'switch-track' }), h('span', {}, h('strong', {}, 'Agendamento ativo'))) : null,
         option('catch_up', 'Se o computador estiver desligado na hora, rodar assim que ligar', 'Sem isso, o horário perdido é pulado.'),
         option('wake', 'Acordar o computador para rodar', 'Se ele estiver em suspensão. Não liga um computador desligado.'),
-        option('on_battery', 'Rodar também na bateria', 'Desligado: no notebook, só roda ligado na tomada.')));
+        option('on_battery', 'Rodar também na bateria', 'Desligado: no notebook, só roda ligado na tomada.'),
+        h('label', { class: 'field sch-limit' }, h('span', { class: 'field-label' }, 'Tempo máximo'),
+          h('select', { class: 'input input-sm', onchange: (e) => { plan.options.limit_seconds = Number(e.target.value); } },
+            (TIME_LIMITS.some(([s]) => s === plan.options.limit_seconds) ? TIME_LIMITS : [...TIME_LIMITS, [plan.options.limit_seconds, `${Math.round(plan.options.limit_seconds / 60)} min`]])
+              .map(([s, l]) => h('option', { value: s, selected: plan.options.limit_seconds === s }, l))),
+          h('span', { class: 'field-help' }, 'Se passar deste prazo, a execução agendada é encerrada e registrada como falha.'))));
   };
   draw();
   drawWeek();
