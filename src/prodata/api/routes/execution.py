@@ -59,8 +59,14 @@ def execution_progress(
 def execution_cancel(
     workflow_id: Annotated[str, Path(pattern=ID_PATTERN)], services: ServicesDep
 ) -> dict[str, bool]:
-    """Pede para parar a execução em curso: o laço para na próxima volta (spec 041)."""
+    """Pede para parar a execução em curso (spec 041), ou sai da fila se ainda espera a vez (spec 052)."""
     return {"cancelled": services.runner.cancel(workflow_id)}
+
+
+@router.get("/execute/fila")
+def execution_queue(services: ServicesDep) -> dict[str, Any]:
+    """O que executa agora e o que espera na fila, desde quando (spec 052, RF-5204)."""
+    return services.runner.queue.snapshot()
 
 
 @router.get("/results/{workflow_id}/{node_id}/{anchor}")

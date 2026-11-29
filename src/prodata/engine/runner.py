@@ -7,7 +7,6 @@ import hashlib
 import json
 import logging
 import re
-import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -38,6 +37,7 @@ from prodata.engine.loop_run import LoopRun
 from prodata.engine.metrics import MemorySampler
 from prodata.engine.profiling import simple_type
 from prodata.engine.run_log import log_entry
+from prodata.engine.run_queue import RunQueue
 from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
 from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for
@@ -140,7 +140,9 @@ class WorkflowRunner:
         self.connections = connections
         self.queries = queries
         self.apis = apis
-        self._lock = threading.Lock()
+        self.queue = (
+            RunQueue()
+        )  # uma execução por vez, com fila visível (spec 052); clones de with_stores compartilham
         # Andamento das execuções em curso, por fluxo (spec 018): a interface consulta para iluminar a caixa da vez.
         self._progress: dict[str, dict[str, Any]] = {}
         self.sampler = MemorySampler()  # uma thread só, ligada por caixa (spec 051, RF-5105)
@@ -187,7 +189,7 @@ class WorkflowRunner:
             sources = [n for n in order if workflow.node(n).type in drift.SOURCE_TYPES]
             order = [*sources, *(n for n in order if n not in sources)]
 
-        progress: dict[str, Any] = {"order": order, "running": None, "done": {}}
+        progress: dict[str, Any] = {"order": order, "running": None, "done": {}, "queued": True}
         self._progress[workflow.id] = progress
         try:
             return self._run_locked(
@@ -224,6 +226,8 @@ class WorkflowRunner:
 
         A caixa que já está rodando termina; as seguintes ficam como "não executado".
         """
+        if self.queue.leave(workflow_id):  # ainda na fila: sai dela (spec 052, RF-5201)
+            return True
         current = self._progress.get(workflow_id)
         if current is None:
             return False
@@ -249,6 +253,9 @@ class WorkflowRunner:
         current = self._progress.get(workflow_id)
         if current is None:
             return {"running": None, "done": {}, "order": [], "active": False}
+        if current.get("queued"):  # esperando a vez (spec 052, RF-5201)
+            return {"running": None, "done": {}, "order": list(current["order"]), "active": True,
+                    "queue": self.queue.status(workflow_id)}  # fmt: skip
         return {
             "running": current["running"],
             "done": dict(current["done"]),
@@ -279,7 +286,8 @@ class WorkflowRunner:
         widgets: list[dict[str, Any]] = []
         logs: list[LogEntry] = []
 
-        with self._lock:
+        with self.queue.turn(workflow.id, workflow.name, manual=not hold_exports):
+            progress["queued"] = False
             self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
             frozen, signatures = self._valid_cache_points(workflow, order)
             needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)

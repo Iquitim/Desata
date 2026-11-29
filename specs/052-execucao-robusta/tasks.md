@@ -1,6 +1,6 @@
 # Tarefas da spec 052 (0.9.7)
 
-- [ ] T01 Fila de execução no motor e leitura sem a trava de execução (RF-5201..5204)
+- [x] T01 Fila de execução no motor e leitura sem a trava de execução (RF-5201..5204)
 - [ ] T02 Caixa isolada: processo aquecido, teto de memória, Arrow de ida e volta, equivalência (RF-5211..5215)
 - [ ] T03 Parar no meio e gravação sempre atômica (RF-5221..5223)
 - [ ] T04 Limites de tempo e memória: `Workflow.execution`, Avançado da caixa, diálogo Execução do fluxo… (RF-5231..5234)

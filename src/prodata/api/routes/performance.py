@@ -45,7 +45,9 @@ def history(workflow_id: WorkflowId, services: ServicesDep) -> list[dict[str, An
 
 @router.get("/api/workflows/{workflow_id}/historico/exportar")
 def export_history(
-    workflow_id: WorkflowId, services: ServicesDep, formato: Annotated[Literal["json", "csv"], Query()] = "csv"
+    workflow_id: WorkflowId,
+    services: ServicesDep,
+    formato: Annotated[Literal["json", "csv"], Query()] = "csv",
 ) -> Response:
     """O histórico em JSON ou CSV, para guardar ou mandar ao suporte (RF-5155)."""
     content = services.history.export(workflow_id, formato)
