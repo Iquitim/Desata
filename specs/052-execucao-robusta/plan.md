@@ -14,7 +14,7 @@
 - `engine/isolated.py` (novo), no modelo de `documents/worker.py`: processo filho aquecido (`multiprocessing`,
   `spawn`), Job Object com teto de memória no Windows e `RLIMIT_AS` fora; pedido = (tipo da caixa, configuração já
   resolvida, caminhos Arrow das entradas, pasta de saída); resposta = caminhos Arrow das saídas, `extra` e o pico.
-- `runner._run_node_inner` decide isolar (`should_isolate`: marcada, pesada que levou mais de 10 s na anterior, ou memória estimada acima da metade do que está livre), usa as entradas (o cache já tem os
+- `runner._run_node_inner` decide isolar (`should_isolate`: marcada, limite próprio na caixa, pesada que levou mais de 10 s na anterior, ou memória estimada acima da metade do que está livre), usa as entradas (o cache já tem os
   Arrow; só garante que estão no disco) e chama o processo; erros voltam pelo mesmo `_error_result`.
 - O `NodeContext` do filho não leva lojas que a caixa não usa (sem cofre de segredos).
 
