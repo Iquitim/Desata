@@ -1,0 +1,318 @@
+"""Caixa isolada (spec 052, RF-5211..5215, RF-5221): uma caixa pesada roda num processo separado.
+
+Por quê: dentro do processo do programa, uma caixa não pode ser interrompida no meio nem limitada na memória, e o pico
+dela se mistura com o resto. Num processo separado, Parar encerra o processo na hora, o teto de memória é do sistema
+(Job Object no Windows, ``RLIMIT_AS`` fora dele) e o pico medido é só dela.
+
+As entradas vão por arquivos Arrow numa pasta temporária do cache e o resultado volta do mesmo jeito. O processo fica
+pronto depois da primeira caixa (aquecido), para as seguintes não pagarem a abertura. O filho só recebe a ferramenta,
+a configuração já resolvida e as tabelas: nada de cofre de segredos, conexões ou APIs (RF-5212).
+"""
+
+from __future__ import annotations
+
+import io
+import multiprocessing as mp
+import shutil
+import sys
+import threading
+import uuid
+from multiprocessing.connection import Connection
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+from prodata import errors
+
+# Pesadas (RF-5211): as que podem demorar muito e usar várias vezes a memória das entradas.
+HEAVY = frozenset({
+    "transform.join", "transform.summarize", "prep.sort", "transform.sql_query", "prep.unique",
+    "transform.fuzzy_match", "prep.multirow", "transform.transpose",
+})  # fmt: skip
+SLOW_MS = 10_000  # pesada que levou mais de 10 s na execução anterior: poder parar no meio vale a pena
+HEAVY_FACTOR, OTHER_FACTOR = 3, 2  # memória estimada: 3× as entradas nas pesadas, 2× nas demais
+FREE_SHARE = 0.5  # isola quando a estimativa passa da metade da memória livre do computador
+
+
+def free_memory() -> int:
+    """Memória ainda livre no computador (total menos o que o programa ocupa), em bytes."""
+    from prodata.engine.cache import total_memory
+    from prodata.engine.metrics import process_memory
+
+    return max(0, total_memory() - process_memory())
+
+
+def should_isolate(
+    node_type: str,
+    spec: Any,
+    inputs: dict[str, pl.DataFrame],
+    has_models: bool,
+    force: bool = False,
+    last_ms: float = 0.0,
+    free_bytes: int | None = None,
+) -> bool:
+    """RF-5211 (revisado pela medição): isola só quando há ganho — marcada, pesada e demorada, ou memória arriscada.
+    Caixa que guarda estado no programa, mexe fora dele ou não tem entrada fica sempre no processo principal."""
+    if (
+        has_models
+        or not inputs
+        or spec.side_effect
+        or spec.only_on_request
+        or any(p.kind == "model" for p in spec.outputs)
+    ):
+        return False
+    if force or (node_type in HEAVY and last_ms > SLOW_MS):
+        return True
+    size = sum(int(df.estimated_size()) for df in inputs.values())
+    need = size * (HEAVY_FACTOR if node_type in HEAVY else OTHER_FACTOR)
+    free = free_memory() if free_bytes is None else free_bytes
+    return need > FREE_SHARE * free
+
+
+class IsolatedError(errors.ProdataError):
+    """Falha que não é da caixa: o processo caiu, passou da memória ou foi parado."""
+
+
+def _serve(conn: Connection, memory_mb: int, data_root: str, exports: str) -> None:
+    """Laço do processo filho: (tipo, configuração, entradas, pasta) → ("ok", saídas, extra, pico) ou ("erro", …)."""
+    if sys.platform != "win32":
+        import resource
+
+        limit = memory_mb * 2**20
+        getattr(resource, "setrlimit")(getattr(resource, "RLIMIT_AS"), (limit, limit))  # noqa: B009
+    from prodata.engine.metrics import MemorySampler
+    from prodata.ingestion import DatasetStore
+    from prodata.nodes import REGISTRY
+    from prodata.nodes.base import NodeContext
+
+    datasets = DatasetStore(Path(data_root), max_bytes=0)
+    sampler = MemorySampler()
+    while True:
+        try:
+            node_type, config, inputs, folder, ids = conn.recv()
+        except EOFError, OSError:
+            return
+        try:
+            spec = REGISTRY[node_type]
+            cfg = spec.config.model_validate(config)
+            tables = {port: pl.read_ipc(io.BytesIO(Path(path).read_bytes())) for port, path in inputs.items()}
+            ctx = NodeContext(tables, {}, datasets, Path(exports), workflow_id=ids[0], node_id=ids[1])
+            sampler.start()
+            output = spec.run(ctx, cfg)
+            reading = sampler.stop()
+            out = {}
+            for port, df in output.tables.items():
+                path = Path(folder) / f"out_{port}.arrow"
+                df.write_ipc(path)
+                out[port] = str(path)
+            conn.send(("ok", out, output.extra, reading.peak_bytes, reading.peak_delta))
+        except MemoryError:
+            conn.send(("erro", "MemoryError", "a caixa passou do limite de memória"))
+        except (
+            Exception
+        ) as exc:  # o tipo e a mensagem voltam para o programa traduzir como faria no processo principal
+            conn.send(("erro", type(exc).__name__, str(exc)))
+
+
+def _rebuild(kind: str, message: str) -> BaseException:
+    """A exceção do filho, recriada no programa para o erro sair em português igual (constituição V)."""
+    for module in (errors, pl.exceptions):
+        cls = getattr(module, kind, None)
+        if isinstance(cls, type) and issubclass(cls, Exception):
+            try:
+                return cls(message)
+            except TypeError:
+                break
+    if kind in ("ValueError", "KeyError"):
+        return {"ValueError": ValueError, "KeyError": KeyError}[kind](message)
+    if kind == "MemoryError":
+        return IsolatedError(f"A caixa passou do limite de memória do processo separado: {message}.")
+    return RuntimeError(message)
+
+
+class IsolatedWorker:
+    """O processo das caixas isoladas. Um pedido por vez; Parar (``abort``) encerra o processo na hora."""
+
+    def __init__(self, cache_dir: Path, data_root: Path, exports: Path, memory_mb: int = 0) -> None:
+        from prodata.engine.cache import total_memory
+
+        self.cache_dir, self.data_root, self.exports = cache_dir, data_root, exports
+        self.memory_mb = memory_mb or total_memory() // 2 // 2**20  # 1/2 da RAM (RF-5213, RF-5233)
+        self._lock = threading.Lock()
+        self._proc: Any = None
+        self._conn: Any = None
+        self._job: int | None = None
+        self._aborted = False
+        self._busy = False  # uma caixa isolada em curso (desde antes de o processo abrir)
+
+    def _start(self, memory_mb: int) -> None:
+        ctx = mp.get_context("spawn")
+        parent, child = ctx.Pipe()
+        proc = ctx.Process(
+            target=_serve,
+            args=(child, memory_mb, str(self.data_root), str(self.exports)),
+            daemon=True,
+            name="caixa-isolada",
+        )
+        proc.start()
+        child.close()
+        self._proc, self._conn, self._running_mb = proc, parent, memory_mb
+        if sys.platform == "win32":
+            from prodata.documents.worker import _job_with_memory_limit
+
+            try:
+                self._job = _job_with_memory_limit(int(proc.pid or 0), memory_mb)
+            except OSError:
+                self._stop()
+                if self._aborted:  # o Parar encerrou o processo antes de ele entrar no limite de memória
+                    raise IsolatedError("Execução interrompida: a caixa foi parada no meio.") from None
+                raise IsolatedError("Não foi possível limitar a memória do processo separado.") from None
+
+    def _stop(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+        if self._proc is not None and self._proc.is_alive():
+            self._proc.terminate()
+            self._proc.join(timeout=5)
+        if self._job is not None:
+            from prodata.documents.worker import _close_job
+
+            _close_job(self._job)
+        self._proc, self._conn, self._job = None, None, None
+
+    def abort(self) -> bool:
+        """Parar (RF-5221): encerra o processo da caixa em curso. Vale também enquanto o processo ainda abre: a caixa
+        não começa depois de um Parar. Devolve se havia uma caixa isolada em curso."""
+        if not self._busy:
+            return False
+        self._aborted = True
+        proc = self._proc
+        if proc is not None and proc.is_alive():
+            proc.terminate()
+        return True
+
+    def _check_aborted(self) -> None:
+        if self._aborted:
+            self._stop()
+            raise IsolatedError("Execução interrompida: a caixa foi parada no meio.")
+
+    def run(
+        self,
+        node_type: str,
+        config: dict[str, Any],
+        inputs: dict[str, pl.DataFrame],
+        ids: tuple[str, str],
+        memory_mb: int = 0,
+        ready: dict[str, Path] | None = None,
+    ) -> tuple[dict[str, pl.DataFrame], dict[str, Any], int, int]:
+        """Roda a caixa no processo separado. Devolve (saídas, extra, pico absoluto, subida do pico)."""
+        limit = memory_mb or self.memory_mb
+        folder = self.cache_dir / "_isolada" / uuid.uuid4().hex
+        folder.mkdir(parents=True, exist_ok=True)
+        self._aborted = False  # antes de "ocupado": um Parar que chegue logo depois não é apagado
+        self._busy = True
+        try:
+            paths = {}
+            for port, df in inputs.items():
+                if ready and port in ready and ready[port].is_file():
+                    paths[port] = str(ready[port])  # já está no disco, gravado pelo cache: não grava de novo
+                    continue
+                path = folder / f"in_{port}.arrow"
+                df.write_ipc(path)
+                paths[port] = str(path)
+            with self._lock:
+                self._check_aborted()
+                if (
+                    self._proc is None
+                    or not self._proc.is_alive()
+                    or getattr(self, "_running_mb", 0) != limit
+                ):
+                    self._stop()
+                    self._start(limit)
+                self._check_aborted()  # Parar chegou enquanto o processo abria
+                assert self._conn is not None
+                try:
+                    self._conn.send((node_type, config, paths, str(folder), ids))
+                    # Pergunta a cada 0,2 s em vez de esperar sem prazo: no Windows, a espera não percebe que o
+                    # processo foi encerrado pelo Parar e ficaria parada para sempre.
+                    while not self._conn.poll(0.2):
+                        if self._aborted or self._proc is None or not self._proc.is_alive():
+                            raise EOFError
+                    answer = self._conn.recv()
+                except EOFError, BrokenPipeError, ConnectionResetError, OSError:
+                    code = self._proc.exitcode if self._proc is not None else None
+                    aborted = self._aborted
+                    self._stop()
+                    if aborted:
+                        raise IsolatedError("Execução interrompida: a caixa foi parada no meio.") from None
+                    raise IsolatedError(
+                        f"O processo separado da caixa terminou (código {code}): provavelmente passou do limite de memória de {limit} MB."
+                    ) from None
+            if answer[0] != "ok":
+                raise _rebuild(answer[1], answer[2])
+            # Sem mapear o arquivo: no Windows, um arquivo mapeado não deixaria apagar a pasta temporária.
+            tables = {
+                port: pl.read_ipc(io.BytesIO(Path(path).read_bytes())) for port, path in answer[1].items()
+            }
+            return tables, dict(answer[2] or {}), int(answer[3]), int(answer[4])
+        finally:
+            self._busy = False
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def close(self) -> None:
+        """Fecha o processo. Nunca espera para sempre: se a caixa não solta a vez em 5 s, o processo é encerrado."""
+        got = self._lock.acquire(timeout=5)
+        try:
+            if not got:
+                self._aborted = True
+                proc = self._proc
+                if proc is not None and proc.is_alive():
+                    proc.terminate()
+                return
+            self._stop()
+        finally:
+            if got:
+                self._lock.release()
+
+
+def worker_of(runner: Any) -> IsolatedWorker:
+    """O processo das caixas isoladas deste executor (criado na primeira caixa que isola)."""
+    if getattr(runner, "_isolated", None) is None:
+        runner._isolated = IsolatedWorker(runner.cache.cache_dir, runner.datasets.root, runner.exports_dir)
+    worker: IsolatedWorker = runner._isolated
+    return worker
+
+
+def abort(runner: Any) -> bool:
+    """Parar: encerra a caixa isolada em curso, se houver."""
+    worker = getattr(runner, "_isolated", None)
+    return bool(worker and worker.abort())
+
+
+def _cached_inputs(runner: Any, workflow: Any, node: Any) -> dict[str, Path]:
+    """Porta de entrada → o Arrow que o cache gravou para a saída ligada nela (RF-5212)."""
+    from prodata.engine.cache import _safe
+
+    folder = runner.cache.cache_dir / _safe(workflow.id)
+    return {
+        e.target_handle: folder / f"{_safe(e.source)}__{_safe(e.source_handle)}.arrow"
+        for e in workflow.edges
+        if e.target == node.id
+    }
+
+
+def run_node(runner: Any, workflow: Any, node: Any, spec: Any, cfg: Any, ctx: Any) -> Any:
+    """Roda a caixa no processo principal ou, quando há ganho (RF-5211), no processo separado."""
+    from prodata.nodes.base import NodeOutput
+
+    before = runner.cache.get(workflow.id, node.id)  # o tempo da execução anterior desta caixa
+    force = bool(getattr(cfg, "isolate", False))
+    last = before.elapsed_ms if before else 0.0
+    if not should_isolate(node.type, spec, ctx.inputs, bool(ctx.models), force, last):
+        return spec.run(ctx, cfg)
+    ready = None if ctx.injected else _cached_inputs(runner, workflow, node)
+    tables, extra, peak, delta = worker_of(runner).run(
+        node.type, dict(node.config), ctx.inputs, (ctx.workflow_id, node.id), ready=ready
+    )
+    return NodeOutput(tables=tables, extra={**extra, "isolada": {"pico": peak, "subida": delta}})

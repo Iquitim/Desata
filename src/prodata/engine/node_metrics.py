@@ -76,11 +76,14 @@ def build(
         for port, anchor in result.anchors.items()
         if anchor.kind == "data"
     }
+    alone = (
+        result.extra.get("isolada") if result.status == "executed" else None
+    )  # processo separado (spec 052)
     return NodeMetrics(
         cpu_ms=round(reading.cpu_s * 1000, 1) if reading else 0.0,
-        peak_bytes=reading.peak_bytes if reading else 0,
-        peak_delta=reading.peak_delta if reading else 0,
-        peak_exact=exact,
+        peak_bytes=int(alone["pico"]) if alone else reading.peak_bytes if reading else 0,
+        peak_delta=int(alone["subida"]) if alone else reading.peak_delta if reading else 0,
+        peak_exact=exact or bool(alone),
         input_rows=input_rows(workflow, node, results),
         ports=ports,
         origin=origin_of(result) if result.status in ("executed", "cached") else "executed",

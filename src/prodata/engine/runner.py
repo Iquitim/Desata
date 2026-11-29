@@ -30,7 +30,7 @@ from prodata.domain.execution import (
 )
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
-from prodata.engine import errors_pt, graph, loops, node_metrics, perf_warnings, subflow
+from prodata.engine import errors_pt, graph, isolated, loops, node_metrics, perf_warnings, subflow
 from prodata.engine import schema_drift as drift
 from prodata.engine.cache import FrozenEntry, NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
@@ -228,6 +228,7 @@ class WorkflowRunner:
         """
         if self.queue.leave(workflow_id):  # ainda na fila: sai dela (spec 052, RF-5201)
             return True
+        isolated.abort(self)  # a caixa isolada em curso para na hora (spec 052, RF-5221)
         current = self._progress.get(workflow_id)
         if current is None:
             return False
@@ -668,7 +669,9 @@ class WorkflowRunner:
                     error=reason,
                     extra={"api_waiting": True},
                 )
-            output = spec.run(ctx, cfg)
+            output = isolated.run_node(
+                self, workflow, node, spec, cfg, ctx
+            )  # processo separado, quando vale a pena (spec 052)
         except (ProdataError, ValueError, KeyError, pl.exceptions.PolarsError) as exc:
             self.cache.drop(workflow.id, node.id)
             return self._error_result(exc, inputs, annotation, started)
