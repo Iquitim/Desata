@@ -31,11 +31,13 @@ from prodata.domain.execution import (
 )
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
-from prodata.engine import errors_pt, graph, loops, subflow
+from prodata.engine import errors_pt, graph, loops, node_metrics, subflow
 from prodata.engine import schema_drift as drift
 from prodata.engine.cache import FrozenEntry, NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
+from prodata.engine.metrics import MemorySampler
 from prodata.engine.profiling import simple_type
+from prodata.engine.run_log import log_entry
 from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
 from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for
@@ -141,6 +143,7 @@ class WorkflowRunner:
         self._lock = threading.Lock()
         # Andamento das execuções em curso, por fluxo (spec 018): a interface consulta para iluminar a caixa da vez.
         self._progress: dict[str, dict[str, Any]] = {}
+        self.sampler = MemorySampler()  # uma thread só, ligada por caixa (spec 051, RF-5105)
         # Assinatura de cada caixa na última execução: diz se o resultado guardado vale para o fluxo atual (spec 020).
         self._ran: dict[str, dict[str, str]] = {}
 
@@ -322,6 +325,9 @@ class WorkflowRunner:
                                 "cache_point": "saved",
                                 "frozen_at": saved.frozen_at,
                             }
+                node_metrics.ensure(
+                    result, self.cache, workflow, node, results
+                )  # ponto de cache e ramo pulado
                 results[node_id] = result
                 progress["done"][node_id] = result.status
                 if result.status in ("executed", "cached"):
@@ -334,10 +340,11 @@ class WorkflowRunner:
                         **result.extra,
                         "warnings": [*result.extra.get("warnings", []), *found.warnings[node_id]],
                     }
-                logs.append(self._log_entry(workflow, node_id, result))
+                logs.append(log_entry(workflow, node_id, result))
                 if widget := result.extra.get("bi_widget"):
                     widgets.append({**widget, "node_id": node_id, "node_label": name})
 
+        node_metrics.mark_spilled(results, self.cache, workflow.id)  # foi para o disco (spec 051)
         telemetry = {
             e.id: EdgeTelemetry(kind=anchor.kind, row_count=anchor.row_count)
             for e in workflow.edges
@@ -568,7 +575,9 @@ class WorkflowRunner:
     ) -> NodeResult:
         if resolution is not None and node.id in resolution.problems and not node.disabled:
             return NodeResult(status="error", error=resolution.problems[node.id])
+        self.sampler.start()  # memória e CPU da caixa (spec 051)
         result = self._run_node_inner(workflow, node, spec, results, fingerprints, hold, progress, resolution)
+        result.metrics = node_metrics.build(self.sampler.stop(), result, self.cache, workflow, node, results)
         if resolution is not None and (notes := resolution.warnings.get(node.id)):
             result.extra = {**result.extra, "warnings": [*result.extra.get("warnings", []), *notes]}
         return result
@@ -756,38 +765,11 @@ class WorkflowRunner:
             progress["done"][body_id] = body_result.status
             if body_result.status in ("executed", "cached"):  # a aba SQL confere o corpo também
                 self._ran.setdefault(workflow.id, {})[body_id] = self._freshness(workflow, body_id)
-            logs.append(self._log_entry(workflow, body_id, body_result))
-
-    def _log_entry(self, workflow: Workflow, node_id: str, result: NodeResult) -> LogEntry:
-        node = workflow.node(node_id)
-        spec = REGISTRY.get(node.type)
-        return LogEntry(
-            node_id=node_id,
-            node_name=node.label or (spec.name if spec else node.type),
-            status=result.status,
-            elapsed_ms=result.elapsed_ms,
-            message=self._log_message(result),
-        )
+            logs.append(log_entry(workflow, body_id, body_result))
 
     @staticmethod
     def _ms(started: float) -> float:
         return round((time.perf_counter() - started) * 1000, 1)
-
-    @staticmethod
-    def _log_message(result: NodeResult) -> str:
-        rows = sum(a.row_count for a in result.anchors.values() if a.kind == "data")
-        match result.status:
-            case "executed":
-                # o tempo fica na coluna própria do Log, formatado na tela com o separador escolhido (spec 038)
-                text = f"{rows:,} linha(s)".replace(",", ".")
-                warnings = result.extra.get("warnings") or []
-                return f"{text} · atenção: {' '.join(warnings)}" if warnings else text
-            case "cached":
-                return f"{rows:,} linha(s), reaproveitado do cache".replace(",", ".")
-            case "disabled":
-                return "Desabilitado"
-            case _:
-                return result.error or ""
 
 
 def _expired(snapshot: FrozenEntry, refresh: str) -> bool:

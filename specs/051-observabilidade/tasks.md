@@ -3,8 +3,8 @@
 Ordem (revisada em 2026-11-28): **T01 a T04 primeiro** (parte do motor), depois as specs 052, 053 e 054, e **T05 a
 T09 por último** (telas e guia), já com o motor final.
 
-- [ ] T01 Medição de referência (`scripts/medir_motor.py`) e linha de base da 0.9.7 (RF-5161, RF-5162)
-- [ ] T02 Métricas de cada caixa: amostrador, CPU, linhas, tamanho e lugar do resultado, origem, custo < 3% (RF-5101..5105)
+- [x] T01 Medição de referência (`scripts/medir_motor.py`) e linha de base da 0.9.7 (RF-5161, RF-5162)
+- [x] T02 Métricas de cada caixa: amostrador, CPU, linhas, tamanho e lugar do resultado, origem, custo < 3% (RF-5101..5105)
 - [ ] T03 Avisos de desempenho com os critérios (RF-5141..5146)
 - [ ] T04 Histórico local: gravar, rotação, exportar, apagar, rotas (RF-5151..5155)
 - [ ] T05 Desempenho nas caixas: opção em Exibir, botão de virar, verso, Virar todas (RF-5111..5116)

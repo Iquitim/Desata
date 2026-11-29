@@ -101,6 +101,8 @@ class NodeEntry:
     elapsed_ms: float = 0.0
     # Linhas, colunas e preenchimento por porta, calculados uma vez: ler o resumo não traz a tabela do disco.
     summary: Any = None
+    # Tamanho de cada tabela na memória, medido ao guardar (spec 051): continua certo depois de ir para o disco.
+    port_bytes: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -132,6 +134,9 @@ class ResultCache:
         self._sizes: dict[tuple[str, str], int] = {}
         self._used = 0
         self._lock = threading.RLock()
+        self._spilled: set[tuple[str, str]] = (
+            set()
+        )  # saíram da memória (ficaram só no disco), para os avisos (spec 051)
 
     def get(self, workflow_id: str, node_id: str) -> NodeEntry | None:
         with self._lock:
@@ -142,6 +147,8 @@ class ResultCache:
 
     def put(self, workflow_id: str, node_id: str, entry: NodeEntry, *, persist: bool = True) -> None:
         key = (workflow_id, node_id)
+        if not entry.port_bytes and not isinstance(entry.tables, StoredTables):
+            entry.port_bytes = {p: int(df.estimated_size()) for p, df in entry.tables.items()}
         # Só o que foi gravado em disco pode sair da memória: dali ele volta.
         if (
             persist
@@ -201,10 +208,35 @@ class ResultCache:
                 if not size:
                     continue
                 tables.release()
+                self._spilled.add(key)
                 self._resize(key)
                 used -= size
                 if used <= self.memory_limit:
                     return
+
+    def placement(self, workflow_id: str, node_id: str) -> dict[str, dict[str, Any]]:
+        """Por porta: o tamanho na memória (medido ao guardar) e se está na memória e no disco agora (spec 051)."""
+        with self._lock:
+            entry = self._entries.get((workflow_id, node_id))
+        if entry is None:
+            return {}
+        folder = self.cache_dir / _safe(workflow_id)
+        loaded = entry.tables._loaded if isinstance(entry.tables, StoredTables) else dict(entry.tables)
+        return {
+            port: {
+                "bytes": entry.port_bytes.get(port, 0),
+                "in_memory": port in loaded,
+                "on_disk": (folder / f"{_safe(node_id)}__{_safe(port)}.arrow").is_file(),
+            }
+            for port in entry.tables
+        }
+
+    def take_spilled(self, workflow_id: str) -> set[str]:
+        """Caixas do fluxo cujo resultado saiu da memória desde a última pergunta (e esquece)."""
+        with self._lock:
+            mine = {k for k in self._spilled if k[0] == workflow_id}
+            self._spilled -= mine
+        return {k[1] for k in mine}
 
     def _read(self, workflow_id: str, node_id: str, anchor: str) -> pl.DataFrame:
         path = self.cache_dir / _safe(workflow_id) / f"{_safe(node_id)}__{_safe(anchor)}.arrow"

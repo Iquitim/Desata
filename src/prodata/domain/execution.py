@@ -23,6 +23,33 @@ class AnchorSummary(BaseModel):
     metrics: dict[str, Any] = Field(default_factory=dict)
 
 
+Origin = Literal["executed", "cache", "frozen", "held", "disk"]
+
+
+class PortMetrics(BaseModel):
+    """Uma saída da caixa (spec 051): tamanho exato do resultado e onde ele está agora."""
+
+    rows: int = 0
+    cols: int = 0
+    bytes: int = 0
+    in_memory: bool = False
+    on_disk: bool = False
+
+
+class NodeMetrics(BaseModel):
+    """Desempenho da caixa (spec 051, RF-5101..5103). O pico vem do programa inteiro: aproximado, salvo
+    ``peak_exact`` (caixa num processo separado, spec 052)."""
+
+    cpu_ms: float = 0.0
+    peak_bytes: int = 0
+    peak_delta: int = 0
+    peak_exact: bool = False
+    input_rows: int = 0
+    ports: dict[str, PortMetrics] = Field(default_factory=dict)
+    origin: Origin = "executed"
+    spilled: bool = False  # o resultado saiu da memória (ficou só no disco) durante a execução
+
+
 class NodeResult(BaseModel):
     status: NodeStatus
     elapsed_ms: float = 0.0
@@ -31,6 +58,7 @@ class NodeResult(BaseModel):
     error: str | None = None
     error_field: str | None = None
     extra: dict[str, Any] = Field(default_factory=dict)
+    metrics: NodeMetrics | None = None  # spec 051
 
 
 class EdgeTelemetry(BaseModel):

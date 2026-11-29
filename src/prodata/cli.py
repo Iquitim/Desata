@@ -12,6 +12,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from prodata import __version__
 from prodata.api.deps import Services
@@ -72,7 +73,20 @@ def _save_report(folder: Path, workflow: Workflow, report: ExecutionReport) -> P
     return path
 
 
-def _print_report(workflow: Workflow, report: ExecutionReport, quiet: bool) -> int:
+def _metrics_line(result: Any) -> str:
+    """Tempo, CPU, pico ("~": medido pelo programa inteiro) e linhas da caixa (spec 051, RF-5104)."""
+    m = result.metrics
+    if m is None:
+        return ""
+    rows = sum(p.rows for p in m.ports.values())
+    size = sum(p.bytes for p in m.ports.values())
+    peak = f"{'' if m.peak_exact else '~'}{m.peak_delta / 2**20:.0f} MB"
+    return f"      {result.elapsed_ms / 1000:.2f} s · CPU {m.cpu_ms / 1000:.2f} s · pico {peak} · {m.input_rows:,} → {rows:,} linhas · {size / 2**20:.1f} MB ({m.origin})".replace(
+        ",", "."
+    )
+
+
+def _print_report(workflow: Workflow, report: ExecutionReport, quiet: bool, metrics: bool = False) -> int:
     failed = 0
     for node_id, result in report.node_results.items():
         node = workflow.node(node_id)
@@ -86,6 +100,8 @@ def _print_report(workflow: Workflow, report: ExecutionReport, quiet: bool) -> i
         elif exported := result.extra.get("exported_path") or result.extra.get("exported_file"):
             line += f" -> {exported}"
         print(line)
+        if metrics and (extra := _metrics_line(result)):
+            print(extra)
         for warning in result.extra.get("warnings") or []:
             print(f"      aviso: {warning}")
     return failed
@@ -190,7 +206,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"Erro: {exc}", file=sys.stderr)
         _record(args, started, "refused", name, str(exc))
         return REFUSED
-    failed = _print_report(workflow, report, args.silencioso)
+    failed = _print_report(workflow, report, args.silencioso, args.metricas)
     saved = _save_report(services.settings.storage_dir / "logs" / "execucoes", workflow, report)
     if args.relatorio:
         target = Path(args.relatorio).resolve()
@@ -230,6 +246,9 @@ def parser() -> argparse.ArgumentParser:
         "--relatorio", metavar="ARQUIVO.json", help="Grava o relatório também neste arquivo."
     )
     run_cmd.add_argument("--silencioso", action="store_true", help="Mostra só os erros e o resumo.")
+    run_cmd.add_argument(
+        "--metricas", action="store_true", help="Mostra tempo, CPU, pico de memória e linhas de cada caixa."
+    )
     run_cmd.add_argument(
         "--agendamento",
         metavar="ID",
