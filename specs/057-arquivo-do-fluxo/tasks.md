@@ -1,6 +1,6 @@
 # Tarefas da spec 057 (0.9.7)
 
-- [ ] T00 Constituição IV com a extensão da marca (commit separado, antes do código) (RF-5705)
+- [x] T00 Constituição IV com a extensão da marca (commit separado, antes do código) (RF-5705)
 - [ ] T01 `[arquivo]` na marca: extensão, descrição, validação, as três marcas, lista para abrir (RF-5701..5703)
 - [ ] T02 Gravar e abrir com a extensão da marca, `.prodata.json` antigo, diálogos (RF-5704)
 - [ ] T03 Ícone do arquivo e registro no instalador (RF-5711)

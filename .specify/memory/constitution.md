@@ -39,8 +39,10 @@ exceto widgets especializados reutilizáveis.
 - Nenhum caminho de arquivo vindo do cliente é usado sem ser resolvido e
   confinado ao diretório de dados (`resolve_inside`). Exceção única: destinos
   escolhidos explicitamente pelo usuário — a pasta do Output Data, arquivos de
-  fluxo `.prodata.json` e imagens `.png` exportadas do dashboard — desde que o caminho seja absoluto, o diretório já
-  exista, a extensão seja fixa e o nome do arquivo seja saneado.
+  fluxo com a extensão de uma marca do pacote (`.desata`, `.prodata`…, spec 057) ou `.prodata.json`, e imagens `.png`
+  exportadas do dashboard — desde que o caminho seja absoluto, o diretório já exista, a extensão seja de uma lista fixa
+  e o nome do arquivo seja saneado. O programa de desktop pode registrar, só para o usuário, a extensão da própria
+  marca no Windows (spec 057): nunca outra extensão, nunca para todos os usuários.
 - Arquivos de origem **vinculados** pelo usuário (spec 017) podem ser lidos fora do diretório de
   dados: caminho absoluto, arquivo existente no momento do vínculo, extensão da lista permitida.
   São somente leitura: o PRO.DATA nunca grava, move ou apaga o arquivo vinculado.
