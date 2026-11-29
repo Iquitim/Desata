@@ -308,9 +308,13 @@ def _run_with_guards(
 
         # RF-5254: renova a validade da marca no espaço agora que a execução começa de fato.
         if team_mark is not None and space_id:
-            team_mark = services.team.renew_schedule_run(
+            renewed, current = services.team.renew_schedule_run(
                 space_id, workflow.id, team_mark, deadline_s or SCHEDULED_DEFAULT_SECONDS
             )
+            if not renewed:  # outro computador assumiu durante a espera: não roda e não mexe na marca dele
+                team_mark = None
+                raise InvalidInputError(_team_running_msg(current))
+            team_mark = current
 
         if sched_id and deadline_s > 0:
             watchdog = _start_watchdog(

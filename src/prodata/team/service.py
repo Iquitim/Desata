@@ -582,14 +582,20 @@ class TeamService:
             workflow_id, schedule_id, ttl_seconds, self.identity, machine, members
         )
 
-    def renew_schedule_run(self, space_id: str, workflow_id: str, mark: Any, ttl_seconds: int) -> Any:
-        """RF-5254: renova a marca 'rodando' ao iniciar de fato, depois da espera na fila local."""
+    def renew_schedule_run(
+        self, space_id: str, workflow_id: str, mark: Any, ttl_seconds: int
+    ) -> tuple[bool, Any]:
+        """RF-5254: renova a marca 'rodando' ao iniciar de fato, depois da espera na fila local. ``(False, marca)``
+        quando outro computador assumiu o agendamento durante a espera: esta execução não deve começar."""
         try:
             if mark is not None and self.workspaces.get(space_id).estado == "ok":
-                return self._schedules(space_id).renew_running(workflow_id, mark, ttl_seconds, self.identity)
+                members, _ = self.members(space_id)
+                return self._schedules(space_id).renew_running(
+                    workflow_id, mark, ttl_seconds, self.identity, members
+                )
         except OSError, InvalidInputError, NotFoundError:
             pass
-        return mark
+        return True, mark
 
     def release_schedule_run(self, space_id: str, workflow_id: str, mark: Any) -> None:
         try:

@@ -232,16 +232,31 @@ class TeamSchedules:
         mine: RunningMark,
         ttl_seconds: int,
         identity: IdentityStore,
+        members: Members | None,
         now: datetime | None = None,
-    ) -> RunningMark:
-        """RF-5254: renova a validade da marca 'rodando' quando a execução começa de fato (após fila/trava local)."""
+    ) -> tuple[bool, RunningMark | None]:
+        """RF-5254: renova a marca 'rodando' quando a execução começa de fato (depois da fila e da trava local).
+
+        Só renova a marca que ainda é esta. Se a espera passou da validade e outro computador assumiu, devolve
+        ``(False, marca do outro)`` e não toca nela; se a marca sumiu ou venceu sem ninguém assumir, assume de novo.
+        """
+        try:
+            current = RunningMark.model_validate_json(
+                self._running_path(workflow_id).read_text(encoding="utf-8")
+            )
+        except OSError, ValidationError, ValueError:
+            current = None
+        if current is None or current.assinatura != mine.assinatura:
+            other = self.running_mark(workflow_id, members, now)
+            if other is not None:
+                return False, other
         cur = now or datetime.now(UTC)
         ttl = max(60, int(ttl_seconds))
         updated = mine.model_copy(update={"desde": cur, "valido_ate": cur + timedelta(seconds=ttl)})
         signed: RunningMark = _signed("rodando", updated, identity)
         self.folder.mkdir(parents=True, exist_ok=True)
         atomic_write(self._running_path(workflow_id), signed.model_dump_json(indent=1))
-        return signed
+        return True, signed
 
     def release_running(self, workflow_id: str, mine: RunningMark | None) -> None:
         if mine is None:

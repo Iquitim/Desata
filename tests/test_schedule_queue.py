@@ -499,7 +499,8 @@ def test_team_running_mark_is_renewed_after_local_queue_wait(
 
     # Simula 250 s esperando na fila local: sem renovação, em t0 + 350 s a marca venceria.
     t_real_start = t0 + timedelta(seconds=250)
-    renewed = ts.renew_running("fluxo_esp", initial, 300, ana_id, now=t_real_start)
+    ok_renew, renewed = ts.renew_running("fluxo_esp", initial, 300, ana_id, members, now=t_real_start)
+    assert ok_renew and renewed is not None
     assert renewed.desde == t_real_start
     assert renewed.valido_ate == t_real_start + timedelta(seconds=300)
 
@@ -529,9 +530,9 @@ def test_team_running_mark_is_renewed_after_local_queue_wait(
             events.append("claim")
             return True, "marca_v1"
 
-        def renew_schedule_run(self, _sp: str, _wf: str, mark: Any, ttl: int) -> Any:
+        def renew_schedule_run(self, _sp: str, _wf: str, mark: Any, ttl: int) -> tuple[bool, Any]:
             events.append(f"renew:{mark}:{ttl}")
-            return "marca_v2"
+            return True, "marca_v2"
 
         def release_schedule_run(self, _sp: str, _wf: str, mark: Any) -> None:
             events.append(f"release:{mark}")
@@ -575,3 +576,51 @@ def test_team_running_mark_is_renewed_after_local_queue_wait(
         "runner_run",
         "release:marca_v2",
     ]
+
+
+def test_renewal_never_takes_the_mark_of_another_computer(tmp_path: Path) -> None:
+    """RF-5254: se a espera local passou da validade e outro computador assumiu o agendamento, a renovação não
+    apaga a marca dele (os dois rodariam): devolve a marca do outro e esta execução não começa. Se a marca venceu e
+    ninguém assumiu, renova normalmente."""
+    ana_id = IdentityStore(MemorySecretStore(), tmp_path / "ana.json")
+    ana = ana_id.set_name("Ana")
+    bruno_id = IdentityStore(MemorySecretStore(), tmp_path / "bruno.json")
+    bruno = bruno_id.set_name("Bruno")
+    members = Members(
+        espaco="0123456789abcdef",
+        versao=1,
+        assinada_por=ana.usuario,
+        chave_publica=ana.chave_publica,
+        assinatura="test",
+        membros=[
+            Member(usuario=ana.usuario, nome=ana.nome, papel="publicador", chave_publica=ana.chave_publica),
+            Member(
+                usuario=bruno.usuario, nome=bruno.nome, papel="publicador", chave_publica=bruno.chave_publica
+            ),
+        ],
+    )
+    ts = TeamSchedules(tmp_path / "espaco", "0123456789abcdef")
+    t0 = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
+    _, ana_mark = ts.claim_running("fluxo_esp", "aaaaaaaa", 300, ana_id, "PC-ANA", members, now=t0)
+    assert ana_mark is not None
+
+    # Ana esperou 400 s na fila local: a marca dela venceu e Bruno assumiu em t0 + 350 s.
+    ok_bruno, bruno_mark = ts.claim_running(
+        "fluxo_esp", "bbbbbbbb", 300, bruno_id, "PC-BRUNO", members, now=t0 + timedelta(seconds=350)
+    )
+    assert ok_bruno and bruno_mark is not None
+    ok, current = ts.renew_running(
+        "fluxo_esp", ana_mark, 300, ana_id, members, now=t0 + timedelta(seconds=400)
+    )
+    assert not ok and current is not None and current.assinatura == bruno_mark.assinatura
+    still = ts.running_mark("fluxo_esp", members, now=t0 + timedelta(seconds=401))
+    assert still is not None and still.assinatura == bruno_mark.assinatura  # a marca do Bruno continua lá
+
+    # Marca vencida sem ninguém ter assumido: Ana renova e volta a bloquear os outros.
+    ts.release_running("fluxo_esp", bruno_mark)
+    _, ana_again = ts.claim_running("fluxo_esp", "aaaaaaaa", 300, ana_id, "PC-ANA", members, now=t0)
+    assert ana_again is not None
+    ok2, renewed = ts.renew_running(
+        "fluxo_esp", ana_again, 300, ana_id, members, now=t0 + timedelta(seconds=900)
+    )
+    assert ok2 and renewed is not None and renewed.valido_ate == t0 + timedelta(seconds=1200)
