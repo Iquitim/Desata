@@ -122,15 +122,22 @@ def test_scheduled_default_is_two_hours_and_configurable(tmp_path: Path) -> None
 
 
 def test_limit_error_messages_match_spec() -> None:
-    """RF-5234: mensagens exatas com número, pico e sugestão."""
-    mem = limits.memory_error(2048, peak_bytes=int(2.3 * 2**30), scope="workflow")
-    assert mem.message == "Passou do limite de memória de 2 GB (pico 2,3 GB)."
-    assert mem.extra_dict()["limit_hit"]["scope"] == "workflow"
-    assert "grande volume" in mem.hint.lower()
+    """RF-5234: mensagens exatas com número, pico (com '~' quando aproximado) e sugestão."""
+    mem_exact = limits.memory_error(2048, peak_bytes=int(2.3 * 2**30), scope="workflow", exact=True)
+    assert mem_exact.message == "Passou do limite de memória de 2 GB (pico 2,3 GB)."
+    assert mem_exact.extra_dict()["limit_hit"]["scope"] == "workflow"
+    assert mem_exact.extra_dict()["limit_hit"]["peak_exact"] is True
+    assert "grande volume" not in mem_exact.hint.lower()
+    assert "aumente o limite" in mem_exact.hint.lower()
+
+    mem_approx = limits.memory_error(2048, peak_bytes=int(2.3 * 2**30), scope="node", exact=False)
+    assert mem_approx.message == "Passou do limite de memória de 2 GB (pico ~2,3 GB)."
+    assert mem_approx.extra_dict()["limit_hit"]["peak_exact"] is False
 
     tm = limits.time_error(600, scope="node")
     assert tm.message == "Passou do tempo máximo de 10 min."
     assert tm.extra_dict()["limit_hit"]["scope"] == "node"
+    assert "grande volume" not in tm.hint.lower()
     assert limits.time_error(7200).message == "Passou do tempo máximo de 2 h."
 
 
@@ -157,21 +164,66 @@ def _chain_flow(node_cfg: dict[str, Any] | None = None, execution: dict[str, Any
     return Workflow.model_validate(data)
 
 
-def test_main_process_memory_limit_stops_with_peak_and_hint(
+def test_main_process_memory_limit_compares_delta_not_program_total(
     runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RF-5234: no processo principal, a memória é conferida pelo amostrador da 051."""
-    fake_peak = int(2.3 * 2**30)
-    monkeypatch.setattr(runner.sampler, "stop", lambda: Reading(0, fake_peak, 0.1, 0.2))
-    wf = _chain_flow(node_cfg={"limit_memory_mb": 2048})
-    report = runner.run(wf)
+    """RF-5234: no processo principal compara a subida da caixa (peak_delta), com '~' na mensagem."""
+    gb = 2**30
+    # Programa já ocupa 1 GB; a caixa só subiu 200 MB (< limite de 500 MB) → não pode falhar.
+    monkeypatch.setattr(runner.sampler, "stop", lambda: Reading(gb, int(1.2 * gb), 0.1, 0.2))
+    wf_ok = _chain_flow(node_cfg={"limit_memory_mb": 500})
+    rep_ok = runner.run(wf_ok)
+    assert rep_ok.node_results["b"].status == "executed", rep_ok.node_results["b"].error
+    assert rep_ok.node_results["c"].status == "executed"
+
+    # Programa já ocupa 1 GB; a caixa subiu 2,3 GB (> limite de 2 GB) → falha mostrando pico ~2,3 GB.
+    runner.cache.clear_workflow("lim_main")
+    delta = int(2.3 * gb)
+    monkeypatch.setattr(runner.sampler, "stop", lambda: Reading(gb, gb + delta, 0.1, 0.2))
+    wf_fail = _chain_flow(node_cfg={"limit_memory_mb": 2048})
+    report = runner.run(wf_fail)
     res_b = report.node_results["b"]
     assert res_b.status == "error"
-    assert res_b.error == "Passou do limite de memória de 2 GB (pico 2,3 GB)."
+    assert res_b.error == "Passou do limite de memória de 2 GB (pico ~2,3 GB)."
     hit = res_b.extra["limit_hit"]
-    assert hit["kind"] == "memory" and hit["scope"] == "node" and hit["peak_bytes"] == fake_peak
+    assert hit["kind"] == "memory" and hit["scope"] == "node"
+    assert hit["peak_bytes"] == delta and hit["peak_exact"] is False
     assert runner.cache.get("lim_main", "b") is None  # não fica cacheada como válida
     assert report.node_results["c"].status == "skipped"
+
+
+def test_main_process_memory_limit_real_small_box_with_loaded_ram(runner: WorkflowRunner) -> None:
+    """Teste real (sem simulação): caixa pequena com limite baixo não falha mesmo com o programa usando >200 MB."""
+    from prodata.engine.metrics import process_memory
+
+    # Mantém um bloco grande alocado em RAM para o processo ficar bem acima do limite de 80 MB da caixa.
+    ballast = bytearray(180 * 2**20)
+    for i in range(0, len(ballast), 4096):  # toca as páginas para entrarem no conjunto de trabalho (RSS)
+        ballast[i] = 1
+    assert process_memory() > 150 * 2**20
+    wf = Workflow.model_validate(
+        {
+            "id": "lim_real",
+            "nodes": [
+                {
+                    "id": "a",
+                    "type": "io.text_input",
+                    "config": {"table": {"columns": ["v"], "rows": [["2"], ["1"]]}},
+                },
+                {
+                    "id": "s",
+                    "type": "prep.sort",
+                    "config": {"sorts": [{"column": "v"}], "limit_memory_mb": 80},
+                },
+            ],
+            "edges": [
+                {"id": "e1", "source": "a", "sourceHandle": "out", "target": "s", "targetHandle": "in"}
+            ],
+        }
+    )
+    report = runner.run(wf)
+    assert len(ballast) > 0  # garante que o bloco permaneceu vivo durante toda a execução
+    assert report.node_results["s"].status == "executed", report.node_results["s"].error
 
 
 def test_main_process_time_limit_workflow_and_node_override(
@@ -329,7 +381,8 @@ def test_isolated_node_memory_limit_ca03_keeps_program_alive(tmp_path: Path, sto
         assert res.status == "error"
         assert "Passou do limite de memória de 350 MB" in (res.error or ""), res.error
         hit = res.extra["limit_hit"]
-        assert hit["kind"] == "memory" and hit["scope"] == "node" and "grande volume" in hit["hint"].lower()
+        assert hit["kind"] == "memory" and hit["scope"] == "node" and hit["peak_exact"] is True
+        assert "aumente o limite" in hit["hint"].lower()
 
         # O programa continua aberto e executa normalmente logo depois.
         ok_wf = Workflow.model_validate(

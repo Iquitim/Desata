@@ -889,14 +889,23 @@ def limites(pg: Page) -> None:
     menu_item.click()
     dlg = pg.locator("dialog[open]")
     dlg.wait_for(timeout=5000)
-    # Escolhe 15 min, 2 GB e modo Grande volume para conferir visual e resumo nos dois temas.
+    # Modo e Perfil ainda ficam ocultos até as specs 053 e 054.
+    dlg_text = dlg.inner_text()
+    check(
+        "diálogo Execução do fluxo ainda não mostra Modo nem Perfil",
+        "Modo de execução" not in dlg_text and "Perfil" not in dlg_text,
+        dlg_text,
+    )
+    # Escolhe 15 min e 2 GB para conferir visual e resumo nos dois temas.
     dlg.locator(".run-cfg-preset", has_text="15 min").click()
     dlg.locator(".run-cfg-preset", has_text="2 GB").click()
-    dlg.locator(".run-cfg-seg .segment", has_text="Grande volume").click()
     summary = dlg.locator(".run-cfg-summary").inner_text()
     check(
-        "diálogo Execução do fluxo mostra resumo com 15 min, 2 GB e grande volume",
-        "15 min" in summary and "2 GB" in summary and "grande volume" in summary,
+        "diálogo Execução do fluxo mostra resumo com 15 min e 2 GB (sem modo nem perfil)",
+        "15 min" in summary
+        and "2 GB" in summary
+        and "modo" not in summary.lower()
+        and "perfil" not in summary.lower(),
         summary,
     )
     _shots(pg, "execucao-fluxo")
@@ -905,7 +914,7 @@ def limites(pg: Page) -> None:
     saved = pg.evaluate("() => window.__S.store.workflow.execution")
     check(
         "Aplicar guarda execution no fluxo e acende o indicador no botão Executar",
-        saved == {"limit_seconds": 900, "limit_memory_mb": 2048, "mode": "large", "profile": "balanced"}
+        saved == {"limit_seconds": 900, "limit_memory_mb": 2048, "mode": "auto", "profile": "balanced"}
         and pg.locator("#topActions .run-split.has-custom").count() == 1,
         saved,
     )
@@ -940,12 +949,12 @@ def limites(pg: Page) -> None:
             node_results: {
               [id]: {
                 status: 'error',
-                error: 'Passou do limite de memória de 2 GB (pico 2,3 GB).',
+                error: 'Passou do limite de memória de 2 GB (pico ~2,3 GB).',
                 annotation: 'Passou do limite de memória',
                 elapsed_ms: 1200,
                 anchors: {},
-                extra: { limit_hit: { kind: 'memory', scope: 'workflow', limit: 2048, peak_bytes: 2469606195,
-                  hint: 'Filtre linhas antes desta caixa, use o modo grande volume ou aumente o limite.' } },
+                extra: { limit_hit: { kind: 'memory', scope: 'workflow', limit: 2048, peak_bytes: 2469606195, peak_exact: false,
+                  hint: 'Filtre linhas ou escolha só as colunas necessárias antes desta caixa, ou aumente o limite.' } },
               },
             },
             edge_telemetry: {}, bi_widgets: [], logs: [], perf_warnings: [],

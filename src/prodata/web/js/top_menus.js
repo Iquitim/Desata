@@ -53,7 +53,7 @@ const fileItems = (a) => [
   ...associationItems(), // portátil (spec 057)
   { label: 'Recuperação automática', checked: recoveryOn(), title: 'Guarda uma cópia das mudanças não salvas, para voltar depois de fechar sem querer ou de uma queda de energia', onSelect: toggleRecovery },
   'separator',
-  { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, title: 'Tempo máximo, memória por caixa, modo e perfil deste fluxo', onSelect: () => openRunSettings() },
+  { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, title: 'Tempo máximo e memória por caixa deste fluxo', onSelect: () => openRunSettings() },
   { label: 'Agendar este fluxo…', icon: 'clock', disabled: !store.workflow, onSelect: () => openScheduleDialog() },
   { label: 'Agendamentos…', icon: 'list', onSelect: openSchedulesList },
   'separator',
@@ -105,7 +105,7 @@ export const topMenus = (a) => [menuButton('Arquivo', 'file', () => fileItems(a)
 /** O que a busca oferece como "Ações". */
 export const commandList = (a) => [
   { name: 'Executar', detail: 'o fluxo inteiro', icon: 'play', end: 'Ctrl+Enter', keywords: 'rodar processar', run: a.run },
-  { name: 'Execução do fluxo…', detail: 'limites de tempo e memória', icon: 'gauge', keywords: 'limite memoria tempo modo perfil isolada', run: () => openRunSettings() },
+  { name: 'Execução do fluxo…', detail: 'limites de tempo e memória', icon: 'gauge', keywords: 'limite memoria tempo isolada', run: () => openRunSettings() },
   { name: 'Salvar', detail: 'o fluxo aberto', icon: 'save', end: 'Ctrl+S', keywords: 'gravar', run: a.save },
   { name: 'Salvar como…', detail: 'escolher a pasta', icon: 'directory', end: 'Ctrl+Shift+S', keywords: 'gravar copia', run: a.saveAs },
   { name: 'Salvar com amostra dos dados…', detail: 'para quem não tem as fontes', icon: 'database', keywords: 'compartilhar enviar amostra mascara', run: () => shareDialog() },

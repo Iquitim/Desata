@@ -1,5 +1,5 @@
-// Execução do fluxo… (spec 052, RF-5231..5234): limites de tempo e memória, modo (053) e perfil (054),
-// guardados em `workflow.execution` (e removidos quando voltam ao padrão).
+// Execução do fluxo… (spec 052, RF-5231..5234): limites de tempo e memória guardados em `workflow.execution`
+// (e removidos quando voltam ao padrão). Modo (053) e Perfil (054) entram aqui nas specs que os implementam.
 
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -23,18 +23,6 @@ const MEMORY_PRESETS = [
   { label: '2 GB', mb: 2048 },
   { label: '4 GB', mb: 4096 },
   { label: '8 GB', mb: 8192 },
-];
-
-const MODES = [
-  { id: 'auto', label: 'Automático', help: 'Escolhe memória para tabelas comuns e grande volume quando o dado é grande.' },
-  { id: 'memory', label: 'Memória', help: 'Mantém os resultados em memória enquanto couberem (mais rápido em fluxos médios).' },
-  { id: 'large', label: 'Grande volume', help: 'Processa em partes para caber mesmo em arquivos maiores que a memória do computador.' },
-];
-
-const PROFILES = [
-  { id: 'balanced', label: 'Equilibrado', help: 'Equilíbrio entre velocidade e uso de memória para o dia a dia.' },
-  { id: 'high', label: 'Alta performance', help: 'Usa mais núcleos e memória para terminar o quanto antes.' },
-  { id: 'low', label: 'Baixo consumo', help: 'Deixa o computador mais livre para outros programas durante a execução.' },
 ];
 
 export function currentExecution(wf = store.workflow) {
@@ -64,9 +52,7 @@ function fmtMem(mb) {
 }
 
 function summaryText(state) {
-  const mode = MODES.find((m) => m.id === state.mode)?.label || 'Automático';
-  const profile = PROFILES.find((p) => p.id === state.profile)?.label || 'Equilibrado';
-  return `${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)} · modo ${mode.toLowerCase()} · perfil ${profile.toLowerCase()}`;
+  return `${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)}`;
 }
 
 /** Abre o diálogo Execução do fluxo… (RF-5231). */
@@ -85,10 +71,6 @@ export function openRunSettings() {
   });
   const timePresets = h('div', { class: 'run-cfg-presets' });
   const memPresets = h('div', { class: 'run-cfg-presets' });
-  const modeSeg = h('div', { class: 'segmented run-cfg-seg', role: 'tablist', 'aria-label': 'Modo de execução' });
-  const modeHelp = h('p', { class: 'field-help' });
-  const profSeg = h('div', { class: 'segmented run-cfg-seg', role: 'tablist', 'aria-label': 'Perfil de execução' });
-  const profHelp = h('p', { class: 'field-help' });
   const summary = h('span', {});
 
   const draw = () => {
@@ -100,16 +82,6 @@ export function openRunSettings() {
       type: 'button', class: ['run-cfg-preset', state.limit_memory_mb === p.mb && 'active'],
       onclick: () => { state.limit_memory_mb = p.mb; memInput.value = String(p.mb); draw(); },
     }, p.label)));
-    modeSeg.replaceChildren(...MODES.map((m) => h('button', {
-      type: 'button', class: 'segment', role: 'tab', 'aria-selected': String(state.mode === m.id),
-      onclick: () => { state.mode = m.id; draw(); },
-    }, m.label)));
-    modeHelp.textContent = MODES.find((m) => m.id === state.mode)?.help || '';
-    profSeg.replaceChildren(...PROFILES.map((p) => h('button', {
-      type: 'button', class: 'segment', role: 'tab', 'aria-selected': String(state.profile === p.id),
-      onclick: () => { state.profile = p.id; draw(); },
-    }, p.label)));
-    profHelp.textContent = PROFILES.find((p) => p.id === state.profile)?.help || '';
     summary.textContent = summaryText(state);
   };
 
@@ -137,10 +109,6 @@ export function openRunSettings() {
         memPresets,
         h('div', { class: 'run-cfg-row' }, memInput, h('span', { class: 'run-cfg-unit' }, 'MB (0 = padrão, ½ da RAM na isolada)')),
         h('p', { class: 'field-help' }, 'Na caixa isolada o teto é exato; no processo principal a caixa para no próximo ponto seguro quando passa do limite.'))),
-    h('div', { class: 'run-cfg-section' },
-      h('h3', { class: 'run-cfg-heading' }, 'Modo e perfil'),
-      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Modo de execução'), modeSeg, modeHelp),
-      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Perfil'), profSeg, profHelp)),
     h('div', { class: 'run-cfg-summary' }, icon('gauge', 15), h('div', {}, h('strong', {}, 'Neste fluxo: '), summary)));
 
   const save = (next) => {
@@ -183,7 +151,7 @@ export function runButton(onRun) {
         { label: 'Executar o fluxo', icon: 'play', shortcut: 'Ctrl+Enter', disabled: store.running, onSelect: () => onRun() },
         'separator',
         { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, onSelect: () => openRunSettings() },
-        { note: isCustomExecution() ? summaryText(currentExecution()) : 'Limites de tempo e memória, modo e perfil deste fluxo.' },
+        { note: isCustomExecution() ? summaryText(currentExecution()) : 'Limites de tempo e memória deste fluxo.' },
       ]);
     },
   });

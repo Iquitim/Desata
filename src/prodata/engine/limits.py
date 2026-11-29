@@ -19,8 +19,8 @@ from prodata.errors import ProdataError
 LimitKind = Literal["memory", "time"]
 LimitScope = Literal["node", "workflow"]
 
-MEMORY_HINT = "Filtre linhas ou escolha só as colunas necessárias antes desta caixa, use o modo grande volume ou aumente o limite."
-TIME_HINT = "Filtre ou resuma antes desta caixa, use o modo grande volume ou aumente o limite."
+MEMORY_HINT = "Filtre linhas ou escolha só as colunas necessárias antes desta caixa, ou aumente o limite."
+TIME_HINT = "Filtre ou resuma antes desta caixa, ou aumente o limite."
 
 
 def format_memory_mb(mb: int) -> str:
@@ -68,6 +68,7 @@ class LimitExceededError(ProdataError):
         *,
         scope: LimitScope = "node",
         peak_bytes: int = 0,
+        peak_exact: bool = True,
         hint: str = "",
     ) -> None:
         super().__init__(message)
@@ -75,6 +76,7 @@ class LimitExceededError(ProdataError):
         self.limit = limit
         self.scope = scope
         self.peak_bytes = peak_bytes
+        self.peak_exact = peak_exact
         self.hint = hint
 
     def extra_dict(self) -> dict[str, Any]:
@@ -84,15 +86,21 @@ class LimitExceededError(ProdataError):
                 "scope": self.scope,
                 "limit": self.limit,
                 "peak_bytes": self.peak_bytes,
+                "peak_exact": self.peak_exact,
                 "hint": self.hint,
             }
         }
 
 
-def memory_error(limit_mb: int, *, peak_bytes: int = 0, scope: LimitScope = "node") -> LimitExceededError:
-    peak = f" (pico {format_bytes(peak_bytes)})" if peak_bytes > 0 else ""
+def memory_error(
+    limit_mb: int, *, peak_bytes: int = 0, scope: LimitScope = "node", exact: bool = True
+) -> LimitExceededError:
+    prefix = "" if exact else "~"
+    peak = f" (pico {prefix}{format_bytes(peak_bytes)})" if peak_bytes > 0 else ""
     msg = f"Passou do limite de memória de {format_memory_mb(limit_mb)}{peak}."
-    return LimitExceededError("memory", limit_mb, msg, scope=scope, peak_bytes=peak_bytes, hint=MEMORY_HINT)
+    return LimitExceededError(
+        "memory", limit_mb, msg, scope=scope, peak_bytes=peak_bytes, peak_exact=exact, hint=MEMORY_HINT
+    )
 
 
 def time_error(limit_seconds: int, *, scope: LimitScope = "node") -> LimitExceededError:
@@ -158,8 +166,9 @@ def check_main_process(
     node_mb = int(node.config.get("limit_memory_mb") or 0)
     limit_mb = node_mb if node_mb > 0 else workflow.execution.limit_memory_mb
     scope: LimitScope = "node" if node_mb > 0 else "workflow"
-    if limit_mb > 0 and reading.peak_bytes > limit_mb * 2**20:
-        return memory_error(limit_mb, peak_bytes=reading.peak_bytes, scope=scope)
+    # No processo principal compara só o quanto esta caixa subiu (peak_delta), não o total já ocupado pelo programa.
+    if limit_mb > 0 and reading.peak_delta > limit_mb * 2**20:
+        return memory_error(limit_mb, peak_bytes=reading.peak_delta, scope=scope, exact=False)
     return None
 
 
