@@ -367,7 +367,7 @@ def test_ca05_two_scheduled_subprocesses_run_one_after_another_with_separate_cac
                 {
                     "id": "sql",
                     "type": "transform.sql_query",
-                    "config": {"sql": "SELECT COUNT(*) AS n FROM range(40000000) t(i)"},
+                    "config": {"sql": "SELECT COUNT(*) AS n FROM range(5000000) t(i)"},
                 },
             ],
             "edges": [
@@ -401,24 +401,51 @@ def test_ca05_two_scheduled_subprocesses_run_one_after_another_with_separate_cac
     services.trust.created(wf2)
     services.schedules.store.save(s2)
 
-    p1 = subprocess.Popen(
-        [sys.executable, "-m", "prodata", "run", "ag_um", "--agendamento", "1111aaaa"],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    p2 = subprocess.Popen(
-        [sys.executable, "-m", "prodata", "run", "ag_dois", "--agendamento", "2222bbbb"],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    queue = ScheduleQueue(storage)
+    # Segura a marca local do 1º fluxo para mantê-lo como "running" na fila até o 2º entrar como "queued".
+    # Assim a sobreposição é 100% garantida independentemente do tempo de boot do Python sob carga.
+    hold = FlowRunLock(storage).acquire("ag_um", "Agendado Um", "tela", poll_s=0.05)
+    assert hold is not None
+    p1: subprocess.Popen[str] | None = None
+    p2: subprocess.Popen[str] | None = None
+    try:
+        p1 = subprocess.Popen(
+            [sys.executable, "-m", "prodata", "run", "ag_um", "--agendamento", "1111aaaa"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        deadline = time.perf_counter() + 25
+        while queue.snapshot().get("1111aaaa", {}).get("state") != "running":
+            assert time.perf_counter() < deadline, "1º processo não assumiu a vaga da fila a tempo"
+            assert p1.poll() is None, p1.communicate()
+            time.sleep(0.05)
+
+        p2 = subprocess.Popen(
+            [sys.executable, "-m", "prodata", "run", "ag_dois", "--agendamento", "2222bbbb"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        deadline = time.perf_counter() + 25
+        while queue.snapshot().get("2222bbbb", {}).get("state") != "queued":
+            assert time.perf_counter() < deadline, "2º processo não entrou na fila atrás do 1º a tempo"
+            assert p2.poll() is None, p2.communicate()
+            time.sleep(0.05)
+        snap = queue.snapshot()
+        assert snap["1111aaaa"]["state"] == "running"
+        assert snap["2222bbbb"]["state"] == "queued" and snap["2222bbbb"]["position"] == 1
+        time.sleep(0.35)  # garante espera mensurável (>0,3 s) do 2º processo na fila
+    finally:
+        hold.release()
+
+    assert p1 is not None and p2 is not None
     out1, err1 = p1.communicate(timeout=45)
     out2, err2 = p2.communicate(timeout=45)
     assert p1.returncode == 0, (out1, err1)
@@ -429,8 +456,9 @@ def test_ca05_two_scheduled_subprocesses_run_one_after_another_with_separate_cac
     assert (storage / "cache" / "agendado" / "ag_dois").is_dir()
     assert not (storage / "cache" / "ag_um").exists()
 
-    # Histórico registrou as duas execuções, e a que esperou tem wait_seconds > 0.
+    # Histórico registrou as duas execuções em ordem, e o 2º registrou a espera na fila.
     store = ScheduleStore(storage / "agendamentos.json", storage / "logs" / "agendamentos.jsonl")
     records = {r.schedule_id: r for r in store.records()}
     assert set(records) == {"1111aaaa", "2222bbbb"}
-    assert max(r.wait_seconds for r in records.values()) > 0
+    assert records["1111aaaa"].finished_at <= records["2222bbbb"].finished_at
+    assert records["2222bbbb"].wait_seconds >= 0.3
