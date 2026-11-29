@@ -930,16 +930,43 @@ def limites(pg: Page) -> None:
         pg.evaluate("() => window.__S.store.workflow.execution === undefined")
         and pg.locator("#topActions .run-split.has-custom").count() == 0,
     )
-    # Avançado da caixa tem Tempo máximo, Memória máxima e Rodar isolada.
+    # Avançado da caixa tem Tempo máximo, Memória máxima, Rodar isolada e a nota de auto-isolamento.
     base.configure(pg, nid)
     adv = pg.locator("#leftPanel details.form-section", has_text="Avançado")
     adv.locator("summary").click()
     adv_text = adv.inner_text()
+    auto_note = adv.locator(".auto-isolate-note")
     check(
-        "Avançado da caixa mostra Tempo máximo, Memória máxima e Rodar isolada",
-        "Tempo máximo" in adv_text and "Memória máxima" in adv_text and "Rodar isolada" in adv_text,
+        "Avançado da caixa mostra Tempo máximo, Memória máxima e Rodar isolada (sem nota quando limite é 0)",
+        "Tempo máximo" in adv_text
+        and "Memória máxima" in adv_text
+        and "Rodar isolada" in adv_text
+        and auto_note.is_hidden(),
         adv_text,
     )
+    adv.locator("input[type=number]").first.fill("60")
+    adv.locator("input[type=number]").first.dispatch_event("change")
+    pg.wait_for_timeout(150)
+    check(
+        "Com limite próprio na caixa isolável, mostra nota de auto-isolamento abaixo dos limites",
+        auto_note.is_visible()
+        and auto_note.inner_text().strip()
+        == "Com limite próprio, esta caixa roda isolada para o limite valer na hora.",
+    )
+    adv.locator("input[type=number]").first.fill("0")
+    adv.locator("input[type=number]").first.dispatch_event("change")
+    pg.wait_for_timeout(150)
+    check("Ao zerar o limite próprio, a nota some", auto_note.is_hidden())
+    # Caixa não isolável (Output Data) com limite próprio NÃO mostra a nota.
+    out_id = pg.evaluate("() => window.__A.addNode('io.output_data', 480, 180, { limit_seconds: 60 }).id")
+    base.configure(pg, out_id)
+    out_adv = pg.locator("#leftPanel details.form-section", has_text="Avançado")
+    out_adv.locator("summary").click()
+    check(
+        "Caixa não isolável com limite próprio não mostra a nota",
+        out_adv.locator(".auto-isolate-note").count() == 0,
+    )
+    base.configure(pg, nid)
     # Banner de erro de limite mostra sugestão e botão Mudar o limite.
     pg.evaluate(
         """(id) => {

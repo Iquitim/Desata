@@ -273,6 +273,7 @@ function nodeContext(n) {
     }),
     values: (column, port, search) => upstreamValues(n.id, column, port || null, search || ''),
     datasets: store.datasets,
+    canIsolate: Boolean(spec?.can_isolate),
     errorField: res?.status === 'error' ? res.error_field?.split('.')[0] : null,
     selfColumn: () => {
       const cfg = store.workflow.nodes.find((k) => k.id === n.id)?.config;

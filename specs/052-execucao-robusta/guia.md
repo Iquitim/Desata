@@ -56,7 +56,9 @@ fazer — e o programa continua aberto.
 3. Ajuste **Tempo máximo (segundos)**, **Memória máxima (MB)** ou ligue **Rodar isolada**.
 
 Os limites configurados no **Avançado** de uma caixa **valem mais que os do fluxo** (por exemplo, você pode dar mais
-tempo ou limitar menos memória apenas para uma caixa pesada).
+tempo ou limitar menos memória apenas para uma caixa pesada). Quando a caixa tem limite próprio e é de um tipo que
+pode rodar isolado, ela roda em processo separado automaticamente para o limite valer na hora — o painel avisa logo
+abaixo dos limites. O limite do fluxo inteiro não isola as caixas.
 
 - **Print:** `caixa-limites-avancado.png` (painel **Configurar** com a seção **Avançado** aberta mostrando Tempo
   máximo, Memória máxima e Rodar isolada).

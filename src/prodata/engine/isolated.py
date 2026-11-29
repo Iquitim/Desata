@@ -38,6 +38,36 @@ HEAVY_FACTOR, OTHER_FACTOR = 3, 2  # memória estimada: 3× as entradas nas pesa
 FREE_SHARE = 0.5  # isola quando a estimativa passa da metade da memória livre do computador
 
 
+# Ferramentas que guardam estado no programa, controlam o fluxo ou acessam lojas/cofre: nunca isolam (RF-5211).
+NON_ISOLATABLE = frozenset(
+    {
+        "control.compare_runs",
+        "flow.loop_start",
+        "flow.loop_end",
+        "flow.subflow",
+        "flow.input",
+        "flow.output",
+        "io.api_loop",
+    }
+)
+
+
+def can_isolate(spec: Any) -> bool:
+    """Diz se o tipo de caixa pode rodar num processo separado (RF-5211).
+
+    Ficam sempre no processo principal: caixas sem entrada de dados, com efeito colateral (Output Data),
+    só sob pedido, que recebem ou produzem modelos de ML, ou que mantêm estado/controle no programa
+    (Compare Runs, laços, subfluxos, API em laço).
+    """
+    return not (
+        spec.type in NON_ISOLATABLE
+        or spec.side_effect
+        or spec.only_on_request
+        or not any(p.kind == "data" for p in spec.inputs)
+        or any(p.kind == "model" for p in (*spec.inputs, *spec.outputs))
+    )
+
+
 def free_memory() -> int:
     """Memória ainda livre no computador (total menos o que o programa ocupa), em bytes."""
     from prodata.engine.cache import total_memory
@@ -54,18 +84,14 @@ def should_isolate(
     force: bool = False,
     last_ms: float = 0.0,
     free_bytes: int | None = None,
+    *,
+    has_node_limit: bool = False,
 ) -> bool:
-    """RF-5211 (revisado pela medição): isola só quando há ganho — marcada, pesada e demorada, ou memória arriscada.
+    """RF-5211: isola só quando há ganho — marcada, limite próprio na caixa, pesada e demorada, ou memória arriscada.
     Caixa que guarda estado no programa, mexe fora dele ou não tem entrada fica sempre no processo principal."""
-    if (
-        has_models
-        or not inputs
-        or spec.side_effect
-        or spec.only_on_request
-        or any(p.kind == "model" for p in spec.outputs)
-    ):
+    if has_models or not inputs or not can_isolate(spec):
         return False
-    if force or (node_type in HEAVY and last_ms > SLOW_MS):
+    if force or has_node_limit or (node_type in HEAVY and last_ms > SLOW_MS):
         return True
     size = sum(int(df.estimated_size()) for df in inputs.values())
     need = size * (HEAVY_FACTOR if node_type in HEAVY else OTHER_FACTOR)
@@ -365,8 +391,11 @@ def run_node(
 
     before = runner.cache.get(workflow.id, node.id)  # o tempo da execução anterior desta caixa
     force = bool(getattr(cfg, "isolate", False))
+    has_node_limit = bool(getattr(cfg, "limit_seconds", 0) or getattr(cfg, "limit_memory_mb", 0))
     last = before.elapsed_ms if before else 0.0
-    if not should_isolate(node.type, spec, ctx.inputs, bool(ctx.models), force, last):
+    if not should_isolate(
+        node.type, spec, ctx.inputs, bool(ctx.models), force, last, has_node_limit=has_node_limit
+    ):
         return spec.run(ctx, cfg)
     if progress is not None:
         progress["interruptible"] = True

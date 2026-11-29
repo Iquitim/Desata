@@ -194,6 +194,8 @@ class ToolSpec:
             return ""
 
     def describe(self) -> dict[str, Any]:
+        from prodata.engine.isolated import can_isolate
+
         return {
             "type": self.type,
             "name": self.name,
@@ -206,6 +208,7 @@ class ToolSpec:
             "config_fields": describe_fields(self.config),
             "hidden": self.hidden,
             "explainer": self.explainer,
+            "can_isolate": can_isolate(self),
         }
 
 

@@ -72,7 +72,25 @@ export function renderFields(fields, values, onChange, ctx = {}) {
   for (const [group, items] of ordered) {
     // `update`: um widget pode gravar outro campo da mesma configuração (ex.: a ordem do Select).
     const local = { ...ctx, update: (name, v) => onChange([name], v) };
-    const rows = items.map((f) => fieldRow(f, values?.[f.name] ?? f.default, (v, sub = []) => onChange([f.name, ...sub], v), local, values));
+    // RF-5232: aviso abaixo dos limites próprios quando a caixa pode rodar isolada.
+    const liveLimits = { limit_seconds: Number(values?.limit_seconds || 0), limit_memory_mb: Number(values?.limit_memory_mb || 0) };
+    const autoNote = group === 'Avançado' && ctx.canIsolate
+      ? h('p', {
+        class: 'field-help auto-isolate-note',
+        hidden: !(liveLimits.limit_seconds > 0 || liveLimits.limit_memory_mb > 0),
+      }, 'Com limite próprio, esta caixa roda isolada para o limite valer na hora.')
+      : null;
+    const rows = [];
+    for (const f of items) {
+      rows.push(fieldRow(f, values?.[f.name] ?? f.default, (v, sub = []) => {
+        if (autoNote && !sub.length && (f.name === 'limit_seconds' || f.name === 'limit_memory_mb')) {
+          liveLimits[f.name] = Number(v || 0);
+          autoNote.hidden = !(liveLimits.limit_seconds > 0 || liveLimits.limit_memory_mb > 0);
+        }
+        onChange([f.name, ...sub], v);
+      }, local, values));
+      if (autoNote && f.name === 'limit_memory_mb') rows.push(autoNote);
+    }
     if (!group) {
       root.append(...rows);
     } else {

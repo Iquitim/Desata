@@ -167,36 +167,38 @@ def _chain_flow(node_cfg: dict[str, Any] | None = None, execution: dict[str, Any
 def test_main_process_memory_limit_compares_delta_not_program_total(
     runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RF-5234: no processo principal compara a subida da caixa (peak_delta), com '~' na mensagem."""
+    """RF-5234: no processo principal (limite do fluxo) compara a subida da caixa (peak_delta), com '~' na mensagem."""
     gb = 2**30
     # Programa já ocupa 1 GB; a caixa só subiu 200 MB (< limite de 500 MB) → não pode falhar.
     monkeypatch.setattr(runner.sampler, "stop", lambda: Reading(gb, int(1.2 * gb), 0.1, 0.2))
-    wf_ok = _chain_flow(node_cfg={"limit_memory_mb": 500})
+    wf_ok = _chain_flow(execution={"limit_memory_mb": 500})
     rep_ok = runner.run(wf_ok)
     assert rep_ok.node_results["b"].status == "executed", rep_ok.node_results["b"].error
+    assert "isolada" not in rep_ok.node_results["b"].extra
     assert rep_ok.node_results["c"].status == "executed"
 
-    # Programa já ocupa 1 GB; a caixa subiu 2,3 GB (> limite de 2 GB) → falha mostrando pico ~2,3 GB.
+    # Programa já ocupa 1 GB; a caixa subiu 2,3 GB (> limite de 2 GB do fluxo) → a caixa 'a' falha mostrando pico ~2,3 GB.
     runner.cache.clear_workflow("lim_main")
     delta = int(2.3 * gb)
     monkeypatch.setattr(runner.sampler, "stop", lambda: Reading(gb, gb + delta, 0.1, 0.2))
-    wf_fail = _chain_flow(node_cfg={"limit_memory_mb": 2048})
+    wf_fail = _chain_flow(execution={"limit_memory_mb": 2048})
     report = runner.run(wf_fail)
-    res_b = report.node_results["b"]
-    assert res_b.status == "error"
-    assert res_b.error == "Passou do limite de memória de 2 GB (pico ~2,3 GB)."
-    hit = res_b.extra["limit_hit"]
-    assert hit["kind"] == "memory" and hit["scope"] == "node"
+    res_a = report.node_results["a"]
+    assert res_a.status == "error"
+    assert res_a.error == "Passou do limite de memória de 2 GB (pico ~2,3 GB)."
+    hit = res_a.extra["limit_hit"]
+    assert hit["kind"] == "memory" and hit["scope"] == "workflow"
     assert hit["peak_bytes"] == delta and hit["peak_exact"] is False
-    assert runner.cache.get("lim_main", "b") is None  # não fica cacheada como válida
+    assert runner.cache.get("lim_main", "a") is None  # não fica cacheada como válida
+    assert report.node_results["b"].status == "skipped"
     assert report.node_results["c"].status == "skipped"
 
 
 def test_main_process_memory_limit_real_small_box_with_loaded_ram(runner: WorkflowRunner) -> None:
-    """Teste real (sem simulação): caixa pequena com limite baixo não falha mesmo com o programa usando >200 MB."""
+    """Teste real (sem simulação): caixa pequena no processo principal com limite do fluxo baixo não falha com >150 MB em RAM."""
     from prodata.engine.metrics import process_memory
 
-    # Mantém um bloco grande alocado em RAM para o processo ficar bem acima do limite de 80 MB da caixa.
+    # Mantém um bloco grande alocado em RAM para o processo ficar bem acima do limite de 80 MB do fluxo.
     ballast = bytearray(180 * 2**20)
     for i in range(0, len(ballast), 4096):  # toca as páginas para entrarem no conjunto de trabalho (RSS)
         ballast[i] = 1
@@ -204,6 +206,7 @@ def test_main_process_memory_limit_real_small_box_with_loaded_ram(runner: Workfl
     wf = Workflow.model_validate(
         {
             "id": "lim_real",
+            "execution": {"limit_memory_mb": 80},
             "nodes": [
                 {
                     "id": "a",
@@ -213,7 +216,7 @@ def test_main_process_memory_limit_real_small_box_with_loaded_ram(runner: Workfl
                 {
                     "id": "s",
                     "type": "prep.sort",
-                    "config": {"sorts": [{"column": "v"}], "limit_memory_mb": 80},
+                    "config": {"sorts": [{"column": "v"}]},
                 },
             ],
             "edges": [
@@ -224,6 +227,131 @@ def test_main_process_memory_limit_real_small_box_with_loaded_ram(runner: Workfl
     report = runner.run(wf)
     assert len(ballast) > 0  # garante que o bloco permaneceu vivo durante toda a execução
     assert report.node_results["s"].status == "executed", report.node_results["s"].error
+    assert "isolada" not in report.node_results["s"].extra  # limite do fluxo não isola
+
+
+def test_node_own_limit_auto_isolates_only_isolatable_types(
+    runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RF-5211 e RF-5232: limite próprio na caixa isola se o tipo puder; sem limite ou limite do fluxo não isola;
+    Output Data, laços, modelos, Compare Runs e fontes continuam no processo principal."""
+    import polars as pl
+
+    small = {"in": pl.DataFrame({"v": [1, 2]})}
+    sort_spec = REGISTRY["prep.sort"]
+    assert isolated.can_isolate(sort_spec)
+    assert sort_spec.describe()["can_isolate"] is True
+    # Com limite próprio → isola; sem limite próprio → não isola.
+    assert isolated.should_isolate(
+        "prep.sort", sort_spec, small, False, free_bytes=8 * 2**30, has_node_limit=True
+    )
+    assert not isolated.should_isolate(
+        "prep.sort", sort_spec, small, False, free_bytes=8 * 2**30, has_node_limit=False
+    )
+
+    # Tipos que NÃO podem ser isolados ficam sempre no processo principal mesmo com limite próprio.
+    non_iso = [
+        "io.output_data",
+        "io.input_data",
+        "io.text_input",
+        "io.api_loop",
+        "flow.loop_start",
+        "flow.loop_end",
+        "flow.subflow",
+        "ml.automl_trainer",
+        "ml.predictor",
+        "ml.model_input",
+        "control.compare_runs",
+    ]
+    for tool_type in non_iso:
+        spec = REGISTRY[tool_type]
+        assert not isolated.can_isolate(spec), tool_type
+        assert spec.describe()["can_isolate"] is False, tool_type
+        assert not isolated.should_isolate(tool_type, spec, small, False, force=True, has_node_limit=True), (
+            tool_type
+        )
+
+    # Confere no WorkflowRunner (sem abrir processo): espiando worker_of.
+    called: list[str] = []
+
+    class FakeWorker:
+        def run(
+            self,
+            node_type: str,
+            config: dict[str, Any],
+            inputs: dict[str, pl.DataFrame],
+            *_a: Any,
+            **_kw: Any,
+        ) -> Any:
+            called.append(node_type)
+            spec = REGISTRY[node_type]
+            from prodata.nodes.base import NodeContext
+
+            out = spec.run(
+                NodeContext(inputs, {}, runner.datasets, runner.exports_dir),
+                spec.config.model_validate(config),
+            )
+            return out.tables, out.extra, 1024, 512
+
+    monkeypatch.setattr(isolated, "worker_of", lambda _r: FakeWorker())
+    monkeypatch.setattr(isolated, "free_memory", lambda: 16 * 2**30)
+
+    # 1. Sem limite → não isola.
+    called.clear()
+    runner.run(_chain_flow())
+    assert called == []
+
+    # 2. Limite do fluxo inteiro → não isola.
+    called.clear()
+    runner.cache.clear_workflow("lim_main")
+    runner.run(_chain_flow(execution={"limit_seconds": 60, "limit_memory_mb": 512}))
+    assert called == []
+
+    # 3. Limite próprio de tempo na caixa b → isola só b.
+    called.clear()
+    runner.cache.clear_workflow("lim_main")
+    rep_t = runner.run(_chain_flow(node_cfg={"limit_seconds": 60}))
+    assert called == ["prep.select"]
+    assert "isolada" in rep_t.node_results["b"].extra and "isolada" not in rep_t.node_results["c"].extra
+
+    # 4. Limite próprio de memória na caixa b → isola só b.
+    called.clear()
+    runner.cache.clear_workflow("lim_main")
+    rep_m = runner.run(_chain_flow(node_cfg={"limit_memory_mb": 512}))
+    assert called == ["prep.select"]
+    assert "isolada" in rep_m.node_results["b"].extra
+
+    # 5. Output Data com limite próprio → continua no processo principal.
+    called.clear()
+    wf_out = Workflow.model_validate(
+        {
+            "id": "lim_out",
+            "nodes": [
+                {
+                    "id": "a",
+                    "type": "io.text_input",
+                    "config": {"table": {"columns": ["x"], "rows": [["1"]]}},
+                },
+                {
+                    "id": "out",
+                    "type": "io.output_data",
+                    "config": {
+                        "filename": "lim_out.csv",
+                        "format": "csv",
+                        "if_exists": "replace",
+                        "limit_seconds": 30,
+                        "limit_memory_mb": 256,
+                    },
+                },
+            ],
+            "edges": [
+                {"id": "e1", "source": "a", "sourceHandle": "out", "target": "out", "targetHandle": "in"}
+            ],
+        }
+    )
+    rep_out = runner.run(wf_out)
+    assert rep_out.node_results["out"].status == "executed", rep_out.node_results["out"].error
+    assert called == [] and "isolada" not in rep_out.node_results["out"].extra
 
 
 def test_main_process_time_limit_workflow_and_node_override(
@@ -249,6 +377,8 @@ def test_main_process_time_limit_workflow_and_node_override(
     assert "tempo máximo" in (rep_flow.node_results["c"].error or "")
 
     # Caixa b com limite próprio de 10 s vale mais que o limite de 1 s do fluxo (b passa; c vê o do fluxo).
+    # Aqui desliga o isolamento para conferir a precedência no processo principal sem abrir subprocesso.
+    monkeypatch.setattr(isolated, "should_isolate", lambda *_a, **_kw: False)
     runner.cache.clear_workflow("lim_main")
     wf_override = _chain_flow(node_cfg={"limit_seconds": 10}, execution={"limit_seconds": 1})
     rep_over = runner.run(wf_override)
@@ -322,7 +452,6 @@ def test_isolated_node_time_limit_kills_process(tmp_path: Path, store: DatasetSt
                         "type": "transform.sql_query",
                         "config": {
                             "sql": "SELECT COUNT(*) AS n FROM range(4000000000) t(i) WHERE i % 7 = 3",
-                            "isolate": True,
                             "limit_seconds": 1,
                         },
                     },
