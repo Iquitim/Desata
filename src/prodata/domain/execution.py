@@ -74,6 +74,16 @@ class LogEntry(BaseModel):
     message: str
 
 
+class PerfWarning(BaseModel):
+    """Aviso de desempenho (spec 051, RF-5141..5146): o critério, o número e a sugestão."""
+
+    kind: Literal["multiplicou", "dominante", "memoria", "disco", "mais_lenta"]
+    node_id: str | None = None
+    numbers: dict[str, float] = Field(default_factory=dict)
+    text: str
+    hint: str
+
+
 class ExecutionReport(BaseModel):
     workflow_id: str
     total_elapsed_ms: float
@@ -81,3 +91,4 @@ class ExecutionReport(BaseModel):
     edge_telemetry: dict[str, EdgeTelemetry]
     bi_widgets: list[dict[str, Any]]
     logs: list[LogEntry]
+    perf_warnings: list[PerfWarning] = Field(default_factory=list)  # spec 051

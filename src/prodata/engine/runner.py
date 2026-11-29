@@ -31,7 +31,7 @@ from prodata.domain.execution import (
 )
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
-from prodata.engine import errors_pt, graph, loops, node_metrics, subflow
+from prodata.engine import errors_pt, graph, loops, node_metrics, perf_warnings, subflow
 from prodata.engine import schema_drift as drift
 from prodata.engine.cache import FrozenEntry, NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
@@ -350,7 +350,7 @@ class WorkflowRunner:
             for e in workflow.edges
             if (src := results.get(e.source)) and (anchor := src.anchors.get(e.source_handle))
         }
-        return ExecutionReport(
+        report = ExecutionReport(
             workflow_id=workflow.id,
             total_elapsed_ms=round((time.perf_counter() - started) * 1000, 1),
             node_results=results,
@@ -358,6 +358,8 @@ class WorkflowRunner:
             bi_widgets=widgets,
             logs=logs,
         )
+        report.perf_warnings = perf_warnings.check(report, workflow, self.cache.memory_limit)  # spec 051
+        return report
 
     # ------------------------------------------------------------------ formato das fontes e saídas (spec 046)
 
