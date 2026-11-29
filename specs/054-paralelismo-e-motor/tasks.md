@@ -8,4 +8,4 @@
 - [ ] T06 Perfis Equilibrado, Alta performance e Baixo consumo, no fluxo, no programa e na linha de comando (RF-5431..5433)
 - [ ] T06b Memória para os resultados personalizável, valendo na hora e no agendado (RF-5434, RF-5435)
 - [ ] T07 Medição dos três perfis e conferências de tela
-- [ ] T08 Guia, manual, contexto para IA, notas da 0.9.7 com a medição, prints nas duas marcas (RF-5441)
+- [ ] T08 Guia, manual, contexto para IA, notas da 0.9.7 com a medição, prints nas duas marcas (RF-5441) *(no fechamento da 0.9.7, depois de todas as specs)*

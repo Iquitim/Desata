@@ -8,4 +8,4 @@
 - [ ] T06 Fila do agendador, cache separado, mesmo fluxo na tela e no agendado, marca no espaço (RF-5251..5255)
 - [ ] T07 Tela: fila na aba e na barra, Sair da fila, mensagens de Parar e de limite
 - [ ] T08 Conferências de tela e medição comparada com a linha de base
-- [ ] T09 Guia, manual, contexto para IA, prints nas duas marcas (RF-5261)
+- [ ] T09 Guia, manual, contexto para IA, prints nas duas marcas (RF-5261) *(no fechamento da 0.9.7, depois de todas as specs)*

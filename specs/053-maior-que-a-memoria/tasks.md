@@ -9,4 +9,4 @@
 - [ ] T07 Progresso real nas fontes, no cartão e no painel (RF-5331..5333)
 - [ ] T08 Aviso das colunas lidas sem uso (RF-5341)
 - [ ] T09 Medição de referência com 10 mi de linhas nos dois modos e conferências de tela
-- [ ] T10 Guia, manual, contexto para IA, prints nas duas marcas (RF-5351)
+- [ ] T10 Guia, manual, contexto para IA, prints nas duas marcas (RF-5351) *(no fechamento da 0.9.7, depois de todas as specs)*
