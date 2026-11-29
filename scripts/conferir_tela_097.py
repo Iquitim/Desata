@@ -1187,31 +1187,56 @@ def parar_isolada(pg: Page) -> None:
         elapsed_ms < 4000 and st[0] in ("executed", "cached") and st[2] == "skipped",
         {"ms": round(elapsed_ms), "status": st},
     )
-    # RF-5222: mensagem clara na barra quando uma caixa no processo principal não pode ser interrompida no meio.
-    pg.evaluate(
-        """async () => {
-          const Q = await import('/static/js/run_queue_ui.js');
-          const id = window.__S.store.workflow.id;
-          Q.beginRun(id, window.__S.store.workflow.name);
-          Q.updateRunProgress(id, {
-            active: true, running: 'q', done: { a: 'executed' }, order: ['a', 'q', 'c'],
-            cancelling: true, interruptible: false,
-            detail: 'Parando depois de Join (esta caixa não pode ser interrompida no meio) · 12 s',
-          });
+    # RF-5222: caixa REAL no processo principal (sem isolar) que demora alguns segundos + clique real em Parar.
+    pg.evaluate("() => document.querySelectorAll('.run-notice, .toast').forEach((e) => e.remove())")
+    base.new_flow(pg)
+    ids_main = pg.evaluate(
+        """() => {
+          const A = window.__A;
+          const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
+          const q = A.addNode('transform.sql_query', 380, 180, {
+            sql: 'SELECT COUNT(*) AS n FROM range(900000000) t(i) WHERE i % 7 = 3',
+            __label: 'Consolidação SQL',
+          }).id;
+          const c = A.addNode('prep.select', 640, 180, { __label: 'Final' }).id;
+          A.connect(a, 'out', q, 'in'); A.connect(q, 'out', c, 'in');
+          return { a, q, c };
         }"""
     )
-    pg.wait_for_timeout(200)
+    pg.locator("#topActions .run-main").click()
+    pg.wait_for_function(
+        "(id) => window.__S.store.progress?.running === id", arg=ids_main["q"], timeout=15000
+    )
+    pg.locator("#topActions .run-main").click()  # Parar durante a caixa real no processo principal
+    pg.locator("#statusbar .status-left", has_text="Parando depois de Consolidação SQL").wait_for(
+        timeout=8000
+    )
     bar_text = pg.locator("#statusbar .status-left").inner_text()
-    btn_text = pg.locator("#topActions .run-main").inner_text().strip()
+    btn = pg.locator("#topActions .run-main")
+    btn_text = btn.inner_text().strip()
     check(
-        "barra mostra mensagem de RF-5222 ('Parando depois de ...') e botão mostra 'Parando…'",
-        "Parando depois de Join (esta caixa não pode ser interrompida no meio) · 12 s" in bar_text
-        and btn_text == "Parando…",
+        "barra mostra mensagem real de RF-5222 ('Parando depois de Consolidação SQL…' com tempo) e botão mostra 'Parando…'",
+        "Parando depois de Consolidação SQL (esta caixa não pode ser interrompida no meio) · " in bar_text
+        and btn_text == "Parando…"
+        and btn.is_disabled(),
         {"bar": bar_text, "btn": btn_text},
     )
     _shots(pg, "parar-msg")
-    pg.evaluate(
-        "async () => { (await import('/static/js/run_queue_ui.js')).endRun(window.__S.store.workflow.id); }"
+    # Ao terminar a caixa no processo principal, tudo volta ao normal e a caixa seguinte não executa.
+    pg.wait_for_function("() => !window.__S.store.running", timeout=30000)
+    pg.wait_for_timeout(300)
+    st_main = pg.evaluate(
+        "ids => ids.map((id) => window.__S.store.execution?.node_results?.[id]?.status)",
+        [ids_main["a"], ids_main["q"], ids_main["c"]],
+    )
+    bar_after = pg.locator("#statusbar .status-left").inner_text()
+    check(
+        "ao terminar, botão volta para Executar, barra volta ao normal e Final fica não executado",
+        pg.locator("#topActions .run-main").inner_text().strip() == "Executar"
+        and not pg.locator("#topActions .run-main").is_disabled()
+        and "Parando depois de" not in bar_after
+        and st_main == ["executed", "executed", "skipped"],
+        {"bar_after": bar_after, "status": st_main},
     )
 
 

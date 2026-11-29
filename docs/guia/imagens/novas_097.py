@@ -283,28 +283,28 @@ def _fila_execucao(pg: Any, shot: Shot) -> None:
 
 
 def _parar_no_meio(pg: Any, shot: Shot) -> None:
-    """RF-5222: barra de status mostrando que a caixa atual não pode ser interrompida no meio."""
+    """RF-5222: barra de status real durante Parar numa caixa no processo principal."""
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
     _new_flow(pg)
-    pg.evaluate(
-        """async () => {
+    q_id: str = pg.evaluate(
+        """() => {
           const A = window.__A;
           const a = A.addNode('io.text_input', 120, 180, { table: { columns: ['v'], rows: [['1']] }, __label: 'Base' }).id;
-          const j = A.addNode('prep.sort', 380, 180, { __label: 'Ordenar' }).id;
+          const q = A.addNode('transform.sql_query', 380, 180, {
+            sql: 'SELECT COUNT(*) AS n FROM range(900000000) t(i) WHERE i % 7 = 3',
+            __label: 'Consolidação SQL',
+          }).id;
           const c = A.addNode('prep.select', 640, 180, { __label: 'Final' }).id;
-          A.connect(a, 'out', j, 'in'); A.connect(j, 'out', c, 'in');
-          const Q = await import('/static/js/run_queue_ui.js');
-          const id = window.__S.store.workflow.id;
-          Q.beginRun(id, window.__S.store.workflow.name);
-          Q.updateRunProgress(id, {
-            active: true, running: j, done: { [a]: 'executed' }, order: [a, j, c],
-            cancelling: true, interruptible: false,
-            detail: 'Parando depois de Ordenar (esta caixa não pode ser interrompida no meio) · 12 s',
-          });
+          A.connect(a, 'out', q, 'in'); A.connect(q, 'out', c, 'in');
+          return q;
         }"""
     )
-    pg.wait_for_timeout(400)
+    pg.locator("#topActions .run-main").click()
+    pg.wait_for_function("(id) => window.__S.store.progress?.running === id", arg=q_id, timeout=15000)
+    pg.locator("#topActions .run-main").click()
+    pg.locator("#statusbar .status-left", has_text="Parando depois de Consolidação SQL").wait_for(
+        timeout=8000
+    )
     _quiet(pg)
     shot(pg, "parar-no-meio")
-    pg.evaluate(
-        "async () => { (await import('/static/js/run_queue_ui.js')).endRun(window.__S.store.workflow.id); }"
-    )
+    pg.wait_for_function("() => !window.__S.store.running", timeout=30000)

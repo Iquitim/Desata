@@ -27,8 +27,8 @@ que já existiam na pasta de saída.
 - Se uma caixa pesada (como **Join**, **Sort**, **Summarize** ou **SQL**) costuma demorar e você quer poder parar na
   hora, marque **Rodar isolada** no grupo **Avançado** dela.
 
-- **Print:** `parar-no-meio.png` (barra de status com *"Parando depois de Ordenar (esta caixa não pode ser
-  interrompida no meio) · 12 s"* e o botão **Parando…**).
+- **Print:** `parar-no-meio.png` (barra de status com *"Parando depois de Consolidação SQL (esta caixa não pode ser
+  interrompida no meio) · ..."* e o botão **Parando…**).
 
 ---
 
