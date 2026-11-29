@@ -333,6 +333,8 @@ A saída `T` do Filter leva as linhas que passaram na condição. O campo do nom
 
 Formato de cada campo: `nome` (padrão). Campos com "aparece se" só valem naquela condição. Em listas, cada item tem os subcampos indicados.
 
+Qualquer caixa aceita também os campos opcionais de execução no `config`: `limit_seconds` (0, tempo máximo da caixa em segundos), `limit_memory_mb` (0, memória máxima da caixa em MB) e `isolate` (false, rodar em processo separado).
+
 ### Entrada e saída
 
 #### `io.input_data`: Input Data

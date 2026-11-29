@@ -876,6 +876,94 @@ def titulo_planilha(pg: Page) -> None:
     )
 
 
+def limites(pg: Page) -> None:
+    """Spec 052 T04 (RF-5231..5234): Execução do fluxo… (botão Executar e Arquivo), Avançado da caixa e Mudar o limite."""
+    base.new_flow(pg)
+    nid = pg.evaluate(
+        "() => window.__A.addNode('prep.sort', 220, 180, { sorts: [{ column: 'valor', descending: false }] }).id"
+    )
+    # Menu do botão Executar tem Execução do fluxo…
+    pg.locator("#topActions .run-arrow").click()
+    menu_item = pg.locator(".menu-item", has_text="Execução do fluxo")
+    menu_item.wait_for(timeout=5000)
+    menu_item.click()
+    dlg = pg.locator("dialog[open]")
+    dlg.wait_for(timeout=5000)
+    # Escolhe 15 min, 2 GB e modo Grande volume para conferir visual e resumo nos dois temas.
+    dlg.locator(".run-cfg-preset", has_text="15 min").click()
+    dlg.locator(".run-cfg-preset", has_text="2 GB").click()
+    dlg.locator(".run-cfg-seg .segment", has_text="Grande volume").click()
+    summary = dlg.locator(".run-cfg-summary").inner_text()
+    check(
+        "diálogo Execução do fluxo mostra resumo com 15 min, 2 GB e grande volume",
+        "15 min" in summary and "2 GB" in summary and "grande volume" in summary,
+        summary,
+    )
+    _shots(pg, "execucao-fluxo")
+    dlg.locator("button", has_text="Aplicar").click()
+    pg.wait_for_timeout(300)
+    saved = pg.evaluate("() => window.__S.store.workflow.execution")
+    check(
+        "Aplicar guarda execution no fluxo e acende o indicador no botão Executar",
+        saved == {"limit_seconds": 900, "limit_memory_mb": 2048, "mode": "large", "profile": "balanced"}
+        and pg.locator("#topActions .run-split.has-custom").count() == 1,
+        saved,
+    )
+    # Menu Arquivo também tem Execução do fluxo… e Restaurar padrão remove execution.
+    pg.locator("#topActions .top-menu", has_text="Arquivo").click()
+    pg.locator(".menu-item", has_text="Execução do fluxo").click()
+    dlg.wait_for(timeout=5000)
+    dlg.locator("button", has_text="Restaurar padrão").click()
+    dlg.locator("button", has_text="Aplicar").click()
+    pg.wait_for_timeout(200)
+    check(
+        "Restaurar padrão remove execution do fluxo e apaga o indicador",
+        pg.evaluate("() => window.__S.store.workflow.execution === undefined")
+        and pg.locator("#topActions .run-split.has-custom").count() == 0,
+    )
+    # Avançado da caixa tem Tempo máximo, Memória máxima e Rodar isolada.
+    base.configure(pg, nid)
+    adv = pg.locator("#leftPanel details.form-section", has_text="Avançado")
+    adv.locator("summary").click()
+    adv_text = adv.inner_text()
+    check(
+        "Avançado da caixa mostra Tempo máximo, Memória máxima e Rodar isolada",
+        "Tempo máximo" in adv_text and "Memória máxima" in adv_text and "Rodar isolada" in adv_text,
+        adv_text,
+    )
+    # Banner de erro de limite mostra sugestão e botão Mudar o limite.
+    pg.evaluate(
+        """(id) => {
+          window.__S.store.execution = {
+            workflow_id: window.__S.store.workflow.id,
+            total_elapsed_ms: 1200,
+            node_results: {
+              [id]: {
+                status: 'error',
+                error: 'Passou do limite de memória de 2 GB (pico 2,3 GB).',
+                annotation: 'Passou do limite de memória',
+                elapsed_ms: 1200,
+                anchors: {},
+                extra: { limit_hit: { kind: 'memory', scope: 'workflow', limit: 2048, peak_bytes: 2469606195,
+                  hint: 'Filtre linhas antes desta caixa, use o modo grande volume ou aumente o limite.' } },
+              },
+            },
+            edge_telemetry: {}, bi_widgets: [], logs: [], perf_warnings: [],
+          };
+          window.__S.emit('execution');
+        }""",
+        nid,
+    )
+    pg.wait_for_timeout(300)
+    btn = pg.locator("#leftPanel .banner-error button", has_text="Mudar o limite")
+    check("erro de limite mostra o botão Mudar o limite", btn.count() == 1)
+    _shots(pg, "limite-erro")
+    btn.click()
+    dlg.wait_for(timeout=5000)
+    check("Mudar o limite (escopo fluxo) abre Execução do fluxo", dlg.count() == 1)
+    dlg.locator("button", has_text="Cancelar").click()
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -884,6 +972,7 @@ CHECKS_097 = {
     "minimapa": minimapa,
     "mapa_sql_fios": mapa_sql_fios,
     "recuperacao": recuperacao,
+    "limites": limites,
 }
 
 

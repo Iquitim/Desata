@@ -67,13 +67,13 @@ def test_stop_in_main_process_reports_non_interruptible_with_elapsed(
     original = isolated.run_node
 
     def slow_join(
-        r: Any, wf: Any, node: Any, spec: Any, cfg: Any, ctx: Any, progress: Any = None
+        r: Any, wf: Any, node: Any, spec: Any, cfg: Any, ctx: Any, progress: Any = None, **kwargs: Any
     ) -> NodeOutput:
         if node.id == "j":
             entered.set()
             ctx.report("trabalhando")
             release.wait(5)
-        return original(r, wf, node, spec, cfg, ctx, progress=progress)
+        return original(r, wf, node, spec, cfg, ctx, progress=progress, **kwargs)
 
     monkeypatch.setattr(isolated, "run_node", slow_join)
     wf = _main_process_flow(label)

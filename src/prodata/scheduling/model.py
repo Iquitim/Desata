@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from prodata.domain.execution_settings import MAX_LIMIT_SECONDS, SCHEDULED_DEFAULT_SECONDS
 from prodata.domain.workflow import ID_PATTERN
 
 Frequency = Literal["daily", "weekly", "monthly", "hourly"]
@@ -24,6 +25,12 @@ class ScheduleOptions(BaseModel):
     )
     wake: bool = Field(False, description="Acordar o computador para rodar.")
     on_battery: bool = Field(True, description="Rodar também na bateria.")
+    limit_seconds: int = Field(
+        SCHEDULED_DEFAULT_SECONDS,
+        ge=0,
+        le=MAX_LIMIT_SECONDS,
+        description="Tempo máximo do fluxo em segundos (padrão: 2 horas; 0 = sem limite).",
+    )
 
 
 class ScheduleIn(BaseModel):

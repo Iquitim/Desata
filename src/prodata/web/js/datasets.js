@@ -30,7 +30,7 @@ export const accept = () => Object.keys(store.catalog.file_formats).join(',');
 
 /** Lê as opções de leitura do catálogo (mesmos campos do nó Input Data). */
 function readOptionFields() {
-  return store.tools['io.input_data'].config_fields.filter((f) => f.group);
+  return store.tools['io.input_data'].config_fields.filter((f) => f.group && f.group !== 'Avançado');
 }
 
 export function formatOf(name, options = {}) {

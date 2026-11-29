@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_valid
 from prodata.domain.constants import Constant, ConstantValue
 from prodata.domain.dashboard import Dashboard
 from prodata.domain.display_formats import ColumnFormats
+from prodata.domain.execution_settings import ExecutionSettings
 from prodata.domain.samples import MAX_BYTES as MAX_SAMPLE_BYTES
 from prodata.domain.samples import SourceSample
 from prodata.domain.schemas import RememberedSchema
@@ -79,6 +80,10 @@ class Workflow(BaseModel):
     ignored_cleaning: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda v: not v)
     # Formato de exibição (spec 050): caixa → coluna → formato. Vazio fica fora do arquivo, pelo mesmo motivo.
     column_formats: ColumnFormats = Field(default_factory=dict, exclude_if=lambda v: not v)
+    # Limites e modo de execução do fluxo (spec 052 RF-5231): fora do arquivo quando está no padrão.
+    execution: ExecutionSettings = Field(
+        default_factory=ExecutionSettings, exclude_if=lambda v: v.is_default()
+    )
 
     @model_validator(mode="after")
     def _check_references(self) -> Workflow:

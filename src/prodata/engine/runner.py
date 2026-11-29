@@ -9,7 +9,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.api_store import ApiStore
-from prodata.connectors.queries import QueryStore, source_query_id
+from prodata.connectors.queries import QueryStore
 from prodata.connectors.store import ConnectionStore
 from prodata.domain.execution import (
     AnchorSummary,
@@ -29,19 +29,21 @@ from prodata.domain.execution import (
     NodeResult,
 )
 from prodata.domain.workflow import Node, Workflow
-from prodata.engine import constants as constants_engine
 from prodata.engine import (
+    cache_points,
     errors_pt,
     graph,
     isolated,
+    limits,
     loops,
     node_metrics,
     perf_warnings,
     run_progress,
     subflow,
 )
+from prodata.engine import constants as constants_engine
 from prodata.engine import schema_drift as drift
-from prodata.engine.cache import FrozenEntry, NodeEntry, ResultCache
+from prodata.engine.cache import NodeEntry, ResultCache
 from prodata.engine.loop_run import LoopRun
 from prodata.engine.metrics import MemorySampler
 from prodata.engine.profiling import simple_type
@@ -175,6 +177,7 @@ class WorkflowRunner:
         *,
         hold_exports: bool = False,
         unattended: bool = False,
+        default_time_limit_s: int = 0,
     ) -> ExecutionReport:
         """Executa o fluxo. ``hold_exports``: execução automática (ao abrir o fluxo, trocar de aba): exportações
         em "Perguntar" cujo arquivo já existe esperam o usuário clicar em Executar (spec 017).
@@ -198,7 +201,13 @@ class WorkflowRunner:
             sources = [n for n in order if workflow.node(n).type in drift.SOURCE_TYPES]
             order = [*sources, *(n for n in order if n not in sources)]
 
-        progress: dict[str, Any] = {"order": order, "running": None, "done": {}, "queued": True}
+        progress: dict[str, Any] = {
+            "order": order,
+            "running": None,
+            "done": {},
+            "queued": True,
+            "default_time_limit_s": default_time_limit_s,
+        }
         self._progress[workflow.id] = progress
         try:
             return self._run_locked(
@@ -250,7 +259,8 @@ class WorkflowRunner:
         return workflow.model_copy(update={"shared_constants": saved})
 
     def _freshness(self, workflow: Workflow, node_id: str) -> str:
-        return f"{graph.upstream_signature(workflow, node_id)}:{self._sources_signature(workflow, node_id)}"
+        sig = cache_points.sources_signature(self.datasets, workflow, node_id)
+        return f"{graph.upstream_signature(workflow, node_id)}:{sig}"
 
     def is_fresh(self, workflow: Workflow, node_id: str) -> bool:
         """O resultado guardado da caixa ainda corresponde à configuração e aos arquivos atuais?"""
@@ -285,8 +295,9 @@ class WorkflowRunner:
 
         with self.queue.turn(workflow.id, workflow.name, manual=not hold_exports):
             progress["queued"] = False
+            progress["flow_started"] = time.perf_counter()
             self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
-            frozen, signatures = self._valid_cache_points(workflow, order)
+            frozen, signatures = cache_points.valid_cache_points(self.cache, self.datasets, workflow, order)
             needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)
             for node_id in order:
                 if node_id in inside:
@@ -298,8 +309,13 @@ class WorkflowRunner:
                 run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
                 if progress.get("cancel") or stop_reason:  # Parar (spec 041) ou formato perigoso (spec 046)
                     result = self._halted(stop_reason)
+                elif (expired := limits.check_before_node(workflow, node, progress)) is not None:
+                    stop_reason = expired.message
+                    result = limits.as_node_result(expired)
                 elif node_id not in needed:
-                    result = self._held_result(workflow, node, spec)
+                    result = cache_points.held_result(
+                        self.cache, _summarize, self._annotation(node, spec), workflow, node, spec
+                    )
                 elif waiting:
                     result = NodeResult(
                         status="skipped",
@@ -308,7 +324,15 @@ class WorkflowRunner:
                         extra={"export_waiting": waiting},
                     )
                 elif node_id in frozen:
-                    result = self._frozen_result(workflow, node, spec, frozen[node_id], fingerprints)
+                    result = cache_points.frozen_result(
+                        self.cache,
+                        _summarize,
+                        self._annotation(node, spec),
+                        workflow,
+                        node,
+                        frozen[node_id],
+                        fingerprints,
+                    )
                 elif node_id in found.loops:
                     result, body = looper.run(workflow, found.loops[node_id], results, fingerprints)
                     self._record_body(workflow, found, body, results, progress, logs)
@@ -321,18 +345,11 @@ class WorkflowRunner:
                     )
                     if node.type in drift.SOURCE_TYPES | drift.OUTPUT_TYPES:
                         stop_reason = self._schema_result(workflow, node, spec, result, results, unattended)
-                    if node_id in signatures and result.status in ("executed", "cached"):
-                        entry = self.cache.get(workflow.id, node_id)
-                        if entry is not None:
-                            saved = self.cache.freeze(workflow.id, node_id, entry, signatures[node_id])
-                            result.extra = {
-                                **result.extra,
-                                "cache_point": "saved",
-                                "frozen_at": saved.frozen_at,
-                            }
+                    cache_points.maybe_freeze(self.cache, workflow.id, node_id, result, signatures)
                 node_metrics.ensure(
                     result, self.cache, workflow, node, results
                 )  # ponto de cache e ramo pulado
+                stop_reason = stop_reason or limits.workflow_time_stop(result)
                 results[node_id] = result
                 progress["done"][node_id] = result.status
                 if result.status in ("executed", "cached"):
@@ -381,6 +398,10 @@ class WorkflowRunner:
             extra["error_hint"] = friendly.hint
         if isinstance(exc, MemoryAskError):  # a tela pergunta Parar ou Continuar (spec 049, RF-4957)
             extra["pergunta_memoria"] = {"estimado": exc.estimate, "memoria": exc.memory}
+        if isinstance(
+            exc, limits.LimitExceededError
+        ):  # sugestão e link para mudar o limite (spec 052, RF-5234)
+            extra.update(exc.extra_dict())
         return NodeResult(
             status="error",
             error=friendly.message,
@@ -467,32 +488,6 @@ class WorkflowRunner:
             result.error = reason
         return reason
 
-    # ------------------------------------------------------------------ pontos de cache (spec 012)
-
-    def _valid_cache_points(
-        self, workflow: Workflow, order: list[str]
-    ) -> tuple[dict[str, FrozenEntry], dict[str, str]]:
-        """Pontos com instantâneo ainda válido e a assinatura atual de todos os pontos."""
-        points = [n for n in workflow.nodes if n.cache_point and not n.disabled]
-        self.cache.prune_frozen(workflow.id, {n.id for n in points})
-        signatures = {
-            n.id: f"{graph.upstream_signature(workflow, n.id)}:{self._sources_signature(workflow, n.id)}"
-            for n in points
-            if n.id in order
-        }
-        frozen: dict[str, FrozenEntry] = {}
-        for node_id, signature in signatures.items():
-            snapshot = self.cache.frozen(workflow.id, node_id)
-            if (
-                snapshot is not None
-                and snapshot.signature == signature
-                and not _expired(snapshot, workflow.node(node_id).cache_refresh)
-            ):
-                frozen[node_id] = snapshot
-            elif snapshot is not None:
-                self.cache.unfreeze(workflow.id, node_id)  # algo antes do ponto mudou, ou o prazo venceu
-        return frozen, signatures
-
     def _waiting_export(self, node: Node) -> str | None:
         """Nome do arquivo, se for uma exportação em "Perguntar" que encontraria o arquivo já existente."""
         if node.type != "io.output_data" or node.disabled:
@@ -503,59 +498,6 @@ class WorkflowRunner:
         except ValidationError, ProdataError:
             return None
         return path.name if cfg.if_exists == "ask" and path.exists() else None
-
-    def _sources_signature(self, workflow: Workflow, node_id: str) -> str:
-        """Data e tamanho dos arquivos de origem antes do ponto (spec 017): um arquivo atualizado
-        invalida o cache. Fontes de banco não aparecem aqui; para elas existe a renovação por prazo."""
-        parts = []
-        for upstream in sorted(graph.ancestors(workflow, node_id)):
-            node = workflow.node(upstream)
-            dataset = str(node.config.get("dataset") or "")
-            external = (
-                source_query_id(dataset) is not None
-                or source_api_id(dataset) is not None
-                or dataset.startswith("jira:")
-            )
-            if node.type != "io.input_data" or not dataset or external:
-                continue
-            try:
-                parts.append(f"{dataset}={self.datasets.signature(dataset)}")
-            except NotFoundError:
-                parts.append(f"{dataset}=sumiu")
-        return hashlib.sha256("|".join(parts).encode()).hexdigest()[:12]
-
-    def _frozen_result(
-        self,
-        workflow: Workflow,
-        node: Node,
-        spec: ToolSpec | None,
-        snapshot: FrozenEntry,
-        fingerprints: dict[str, str],
-    ) -> NodeResult:
-        self.cache.put(workflow.id, node.id, snapshot.entry, persist=False)
-        fingerprints[node.id] = f"frozen:{snapshot.signature}"
-        return NodeResult(
-            status="cached",
-            elapsed_ms=snapshot.entry.elapsed_ms,
-            anchors=_summarize(snapshot.entry),
-            annotation=self._annotation(node, spec),
-            extra={**snapshot.entry.extra, "cache_point": "frozen", "frozen_at": snapshot.frozen_at},
-        )
-
-    def _held_result(self, workflow: Workflow, node: Node, spec: ToolSpec | None) -> NodeResult:
-        """Caixa antes de um ponto de cache: não executa. Mostra o último resultado, se houver."""
-        entry = self.cache.get(workflow.id, node.id)
-        annotation = self._annotation(node, spec)
-        if entry is not None:
-            return NodeResult(
-                status="cached", anchors=_summarize(entry), annotation=annotation, extra={"held": True}
-            )
-        return NodeResult(
-            status="skipped",
-            annotation=annotation,
-            error="Em cache: o ponto de cache adiante já tem o resultado, esta caixa não precisou executar.",
-            extra={"held": True},
-        )
 
     @staticmethod
     def _annotation(node: Node, spec: ToolSpec | None) -> str:
@@ -583,7 +525,20 @@ class WorkflowRunner:
             return NodeResult(status="error", error=resolution.problems[node.id])
         self.sampler.start()  # memória e CPU da caixa (spec 051)
         result = self._run_node_inner(workflow, node, spec, results, fingerprints, hold, progress, resolution)
-        result.metrics = node_metrics.build(self.sampler.stop(), result, self.cache, workflow, node, results)
+        reading = self.sampler.stop()
+        if progress is not None and (
+            hit := limits.check_main_process(
+                workflow,
+                node,
+                result,
+                reading,
+                progress.get("flow_started", 0.0),
+                progress.get("default_time_limit_s", 0),
+            )
+        ):
+            self.cache.drop(workflow.id, node.id)
+            result = limits.as_node_result(hit, result.annotation, result.elapsed_ms)
+        result.metrics = node_metrics.build(reading, result, self.cache, workflow, node, results)
         if resolution is not None and (notes := resolution.warnings.get(node.id)):
             result.extra = {**result.extra, "warnings": [*result.extra.get("warnings", []), *notes]}
         return result
@@ -665,7 +620,15 @@ class WorkflowRunner:
                     extra={"api_waiting": True},
                 )
             output = isolated.run_node(
-                self, workflow, node, spec, cfg, ctx, progress=progress
+                self,
+                workflow,
+                node,
+                spec,
+                cfg,
+                ctx,
+                progress=progress,
+                flow_started=progress.get("flow_started", 0.0) if progress else 0.0,
+                default_time_limit_s=progress.get("default_time_limit_s", 0) if progress else 0,
             )  # processo separado, quando vale a pena (spec 052)
         except (ProdataError, ValueError, KeyError, pl.exceptions.PolarsError) as exc:
             self.cache.drop(workflow.id, node.id)
@@ -778,13 +741,3 @@ class WorkflowRunner:
     @staticmethod
     def _ms(started: float) -> float:
         return round((time.perf_counter() - started) * 1000, 1)
-
-
-def _expired(snapshot: FrozenEntry, refresh: str) -> bool:
-    """Prazo do ponto de cache (spec 017): "daily" vale até o fim do dia (hora local); "hourly", por uma hora."""
-    if refresh == "changes":
-        return False
-    frozen_at, now = datetime.fromisoformat(snapshot.frozen_at), datetime.now(UTC)
-    if refresh == "hourly":
-        return now - frozen_at >= timedelta(hours=1)
-    return frozen_at.astimezone().date() != now.astimezone().date()

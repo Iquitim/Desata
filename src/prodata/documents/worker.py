@@ -126,6 +126,23 @@ def _job_with_memory_limit(pid: int, memory_mb: int) -> int:
     return int(job)
 
 
+def _job_peak_memory(job: int) -> int:
+    """Pico de memória (PeakProcessMemoryUsed) do processo no Job Object, em bytes (0 se indisponível)."""
+    if sys.platform != "win32" or not job:
+        return 0
+    kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)  # noqa: B009
+    info = _ExtendedLimits()
+    returned = ctypes.c_uint32(0)
+    ok = kernel32.QueryInformationJobObject(
+        ctypes.c_void_p(job),
+        _EXTENDED_LIMIT_INFORMATION,
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+        ctypes.byref(returned),
+    )
+    return int(info.PeakProcessMemoryUsed) if ok else 0
+
+
 def _close_job(job: int) -> None:
     getattr(ctypes, "WinDLL")("kernel32").CloseHandle(ctypes.c_void_p(job))  # noqa: B009
 

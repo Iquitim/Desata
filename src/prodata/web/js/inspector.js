@@ -221,7 +221,7 @@ function titleHint(n, spec) {
   const cols = nodeResult(n.id)?.anchors?.out?.columns || [];
   if (n.type !== 'io.input_data' || !n.config.dataset || !cols.some((c) => String(c.name).startsWith('__UNNAMED__'))) return null;
   const host = h('div', { class: 'pad-x' });
-  const options = Object.fromEntries(spec.config_fields.filter((f) => f.group).map((f) => [f.name, n.config[f.name]]));
+  const options = Object.fromEntries(spec.config_fields.filter((f) => f.group && f.group !== 'Avançado').map((f) => [f.name, n.config[f.name]]));
   api.previewDataset(n.config.dataset, options, 1).then((p) => {
     host.replaceChildren(headerBanner(p.header_guess, {
       dataset: n.config.dataset, sheet: n.config.sheet || '',
@@ -330,7 +330,7 @@ function sourceContext(n, spec) {
   ctx.sheets = known?.sheets || sheetsCache.get(cfg.dataset) || [];
   ctx.sheetChosen = known?.chosen || null;
   ctx.onPreview = () => openPreview(cfg.dataset, {
-    options: Object.fromEntries(spec.config_fields.filter((f) => f.group).map((f) => [f.name, cfg[f.name]])),
+    options: Object.fromEntries(spec.config_fields.filter((f) => f.group && f.group !== 'Avançado').map((f) => [f.name, cfg[f.name]])),
     onApply: (opts) => mutate((wf) => Object.assign(wf.nodes.find((x) => x.id === n.id).config, opts),
       { affects: [n.id], structural: true }),
   });

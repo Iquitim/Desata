@@ -30,7 +30,8 @@ import { initInspector } from './inspector.js';
 import { initCommandPalette, togglePalette } from './command_palette.js';
 import { initManual, manualEntries, toggleManual } from './manual.js';
 import { initSelectPicker } from './select_picker.js';
-import { commandList, isStopping, slowestNote, stopRun, topMenus } from './top_menus.js';
+import { commandList, slowestNote, topMenus } from './top_menus.js';
+import { runButton } from './run_settings.js';
 import { RECENT_FILES, rememberRecent, saveAs, saveButton, saveFlow as save } from './save_flow.js';
 import { enterFocus, inFocus, initLayout, leaveFocus, panelControls } from './layout.js';
 import { renderPalette } from './palette.js';
@@ -424,7 +425,6 @@ function buildTopbar() {
     if (b) setView(b.dataset.view);
   });
 
-  const runBtn = button({ icon: 'play', label: 'Executar', variant: 'primary', title: 'Executar fluxo (Ctrl+Enter)', onClick: () => (store.running ? stopRun() : run()) });
   const themeBtn = button({ icon: resolvedTheme() === 'dark' ? 'sun' : 'moon', title: 'Alternar tema claro e escuro', variant: 'ghost', onClick: () => toggleTheme() });
   function toggleTheme() {
     const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
@@ -445,12 +445,7 @@ function buildTopbar() {
   initManual({ setView, openExample: async (workflow) => { setView('designer'); await open(workflow, { saved: false }); } });
   const helpBtn = button({ label: '?', title: 'Manual (F1)', variant: 'ghost', onClick: toggleManual });
   helpBtn.classList.add('top-help');
-  $('#topActions').replaceChildren(...topMenus(actions), themeBtn, helpBtn, saveButton(), runBtn);
-  on('running', () => {
-    runBtn.disabled = store.running && isStopping(); // enquanto executa, o botão vira Parar (spec 041)
-    runBtn.classList.toggle('stop', store.running);
-    runBtn.replaceChildren(icon(store.running ? 'x' : 'play', 16), h('span', {}, store.running ? (isStopping() ? 'Parando…' : 'Parar') : 'Executar'));
-  });
+  $('#topActions').replaceChildren(...topMenus(actions), themeBtn, helpBtn, saveButton(), runButton(() => run()));
 }
 
 function buildStatusbar() {

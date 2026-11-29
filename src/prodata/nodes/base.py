@@ -23,6 +23,7 @@ from prodata.connectors.api_store import ApiStore
 from prodata.connectors.queries import QueryStore
 from prodata.connectors.store import ConnectionStore
 from prodata.domain.display_formats import DisplayFormat, effective_formats
+from prodata.domain.execution_settings import MAX_LIMIT_MEMORY_MB, MAX_LIMIT_SECONDS
 from prodata.errors import InvalidInputError
 from prodata.forms import ui
 from prodata.ingestion.datasets import DatasetStore
@@ -37,8 +38,34 @@ CATEGORIES: list[dict[str, str]] = [
 ]
 
 
+# Campos de execução herdados por toda caixa (spec 052, RF-5211, RF-5232): vão sempre por último no Avançado.
+EXECUTION_CONFIG_FIELDS = ("limit_seconds", "limit_memory_mb", "isolate")
+
+
 class ToolConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
+    limit_seconds: int = Field(
+        0,
+        ge=0,
+        le=MAX_LIMIT_SECONDS,
+        title="Tempo máximo (segundos)",
+        description="0 = usa o limite do fluxo. Quando passa, esta caixa para.",
+        json_schema_extra=ui(group="Avançado"),
+    )
+    limit_memory_mb: int = Field(
+        0,
+        ge=0,
+        le=MAX_LIMIT_MEMORY_MB,
+        title="Memória máxima (MB)",
+        description="0 = usa o limite do fluxo (ou metade da RAM na caixa isolada).",
+        json_schema_extra=ui(group="Avançado"),
+    )
+    isolate: bool = Field(
+        False,
+        title="Rodar isolada",
+        description="Executa esta caixa num processo separado: Parar encerra na hora e o limite de memória é exato.",
+        json_schema_extra=ui(group="Avançado"),
+    )
 
 
 class SchemaPolicy(BaseModel):
@@ -293,7 +320,10 @@ def _describe_field(name: str, info: FieldInfo, default: Any) -> dict[str, Any]:
 
 def describe_fields(model: type[BaseModel]) -> list[dict[str, Any]]:
     defaults = model().model_dump(mode="json")
-    return [_describe_field(n, f, defaults.get(n)) for n, f in model.model_fields.items()]
+    # Campos próprios da ferramenta primeiro; os de execução do ToolConfig ficam por último no grupo Avançado.
+    own = [(n, f) for n, f in model.model_fields.items() if n not in EXECUTION_CONFIG_FIELDS]
+    common = [(n, model.model_fields[n]) for n in EXECUTION_CONFIG_FIELDS if n in model.model_fields]
+    return [_describe_field(n, f, defaults.get(n)) for n, f in [*own, *common]]
 
 
 def catalog() -> list[dict[str, Any]]:

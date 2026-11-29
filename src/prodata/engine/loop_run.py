@@ -12,7 +12,7 @@ import polars as pl
 from prodata.domain.execution import NodeResult
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
-from prodata.engine import formula, loops
+from prodata.engine import formula, limits, loops
 from prodata.engine.cache import NodeEntry
 from prodata.nodes import REGISTRY
 from prodata.nodes.loop import LoopEndConfig, LoopStartConfig
@@ -140,6 +140,14 @@ class LoopRun:
                     extra={"stopped": True},
                 )
                 return stop, body
+            if (
+                expired := limits.flow_expired(
+                    workflow,
+                    self.progress.get("flow_started", 0.0),
+                    self.progress.get("default_time_limit_s", 0),
+                )
+            ) is not None:
+                return limits.as_node_result(expired), body
             value = values[turn - 1] if values is not None else turn
             self.progress["detail"] = f"volta {turn} de {total}" if total else f"volta {turn}"
             source = current if e_cfg.output == "accumulate" else base

@@ -21,6 +21,7 @@ from prodata import __version__  # noqa: E402
 from prodata.brand import marca  # noqa: E402
 from prodata.engine.formula import FUNCTION_DOCS, KEYWORDS, LOGICAL  # noqa: E402
 from prodata.nodes import CATEGORIES, catalog  # noqa: E402
+from prodata.nodes.base import EXECUTION_CONFIG_FIELDS  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "contexto-ia.md"
 
@@ -214,6 +215,8 @@ A saída `T` do Filter leva as linhas que passaram na condição. O campo do nom
 
 Formato de cada campo: `nome` (padrão). Campos com "aparece se" só valem naquela condição. Em listas, cada item tem os subcampos indicados.
 
+Qualquer caixa aceita também os campos opcionais de execução no `config`: `limit_seconds` (0, tempo máximo da caixa em segundos), `limit_memory_mb` (0, memória máxima da caixa em MB) e `isolate` (false, rodar em processo separado).
+
 {tools}
 """
 
@@ -269,8 +272,14 @@ def _tools() -> str:
             sections.append(f"#### `{tool['type']}`: {tool['name']}")
             sections.append(tool["description"])
             sections.append(f"Entradas: {_ports(tool['inputs'])}. Saídas: {_ports(tool['outputs'])}.")
-            # campos sql_*: preenchidos pelo programa ao traduzir para SQL, nunca escritos à mão
-            lines = [line for f in tool["config_fields"] if not f["name"].startswith("sql_") for line in _field(f)]
+            # campos sql_*: preenchidos pelo programa ao traduzir para SQL; campos comuns de execução: listados acima
+            skip_common = set(EXECUTION_CONFIG_FIELDS)
+            lines = [
+                line
+                for f in tool["config_fields"]
+                if not f["name"].startswith("sql_") and f["name"] not in skip_common
+                for line in _field(f)
+            ]
             sections.append("\n".join(lines) if lines else "Sem configuração.")
     old = [t["type"] for t in tools if t["hidden"] and t["type"] != "flow.loop_end"]
     if old:

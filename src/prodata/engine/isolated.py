@@ -16,6 +16,7 @@ import multiprocessing as mp
 import shutil
 import sys
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from multiprocessing.connection import Connection
@@ -25,6 +26,7 @@ from typing import Any
 import polars as pl
 
 from prodata import errors
+from prodata.engine import limits
 
 # Pesadas (RF-5211): as que podem demorar muito e usar várias vezes a memória das entradas.
 HEAVY = frozenset({
@@ -109,11 +111,17 @@ def _serve(conn: Connection, memory_mb: int, data_root: str, exports: str) -> No
                 out[port] = str(path)
             conn.send(("ok", out, output.extra, reading.peak_bytes, reading.peak_delta))
         except MemoryError:
-            conn.send(("erro", "MemoryError", "a caixa passou do limite de memória"))
+            reading = sampler.stop()
+            conn.send(("erro", "MemoryLimit", str(reading.peak_bytes)))
         except (
             Exception
         ) as exc:  # o tipo e a mensagem voltam para o programa traduzir como faria no processo principal
-            conn.send(("erro", type(exc).__name__, str(exc)))
+            reading = sampler.stop()
+            low = str(exc).lower()
+            if "out of memory" in low or "memory" in type(exc).__name__.lower():
+                conn.send(("erro", "MemoryLimit", str(reading.peak_bytes)))
+            else:
+                conn.send(("erro", type(exc).__name__, str(exc)))
 
 
 def _rebuild(kind: str, message: str) -> BaseException:
@@ -204,6 +212,13 @@ class IsolatedWorker:
             self._stop()
             raise IsolatedError("Execução interrompida: a caixa foi parada no meio.")
 
+    def _job_peak(self) -> int:
+        if self._job is None:
+            return 0
+        from prodata.documents.worker import _job_peak_memory
+
+        return _job_peak_memory(self._job)
+
     def run(
         self,
         node_type: str,
@@ -213,9 +228,15 @@ class IsolatedWorker:
         memory_mb: int = 0,
         ready: dict[str, Path] | None = None,
         cancelled: Callable[[], bool] | None = None,
+        *,
+        memory_scope: limits.LimitScope = "workflow",
+        timeout_s: float = 0.0,
+        time_limit_s: int = 0,
+        time_scope: limits.LimitScope = "node",
     ) -> tuple[dict[str, pl.DataFrame], dict[str, Any], int, int]:
         """Roda a caixa no processo separado. Devolve (saídas, extra, pico absoluto, subida do pico)."""
         limit = memory_mb or self.memory_mb
+        deadline = (time.perf_counter() + timeout_s) if timeout_s > 0 else None
         folder = self.cache_dir / "_isolada" / uuid.uuid4().hex
         folder.mkdir(parents=True, exist_ok=True)
         self._workflow_id = ids[0]
@@ -254,20 +275,26 @@ class IsolatedWorker:
                             self._aborted = True
                         if self._aborted or self._proc is None or not self._proc.is_alive():
                             raise EOFError
+                        if deadline is not None and time.perf_counter() >= deadline:
+                            self._stop()
+                            raise limits.time_error(
+                                time_limit_s or max(1, round(timeout_s)), scope=time_scope
+                            )
                     answer = self._conn.recv()
                     if self._aborted or (cancelled and cancelled()):
                         self._aborted = True
                         self._check_aborted()
                 except EOFError, BrokenPipeError, ConnectionResetError, OSError:
-                    code = self._proc.exitcode if self._proc is not None else None
+                    peak = self._job_peak()
                     aborted = self._aborted
                     self._stop()
                     if aborted:
                         raise IsolatedError("Execução interrompida: a caixa foi parada no meio.") from None
-                    raise IsolatedError(
-                        f"O processo separado da caixa terminou (código {code}): provavelmente passou do limite de memória de {limit} MB."
-                    ) from None
+                    raise limits.memory_error(limit, peak_bytes=peak, scope=memory_scope) from None
             if answer[0] != "ok":
+                if answer[1] == "MemoryLimit":
+                    peak = max(int(answer[2] or 0), self._job_peak())
+                    raise limits.memory_error(limit, peak_bytes=peak, scope=memory_scope)
                 raise _rebuild(answer[1], answer[2])
             # Sem mapear o arquivo: no Windows, um arquivo mapeado não deixaria apagar a pasta temporária.
             tables = {
@@ -329,6 +356,9 @@ def run_node(
     cfg: Any,
     ctx: Any,
     progress: dict[str, Any] | None = None,
+    *,
+    flow_started: float = 0.0,
+    default_time_limit_s: int = 0,
 ) -> Any:
     """Roda a caixa no processo principal ou, quando há ganho (RF-5211), no processo separado."""
     from prodata.nodes.base import NodeOutput
@@ -342,7 +372,21 @@ def run_node(
         progress["interruptible"] = True
     ready = None if ctx.injected else _cached_inputs(runner, workflow, node)
     cancelled = (lambda: bool(progress.get("cancel"))) if progress is not None else None
+    mem_mb, mem_scope = limits.node_memory_limit(workflow, cfg)
+    timeout_s, time_limit_s, time_scope = limits.node_time_limit(
+        workflow, cfg, flow_started or time.perf_counter(), default_time_limit_s
+    )
     tables, extra, peak, delta = worker_of(runner).run(
-        node.type, dict(node.config), ctx.inputs, (ctx.workflow_id, node.id), ready=ready, cancelled=cancelled
+        node.type,
+        dict(node.config),
+        ctx.inputs,
+        (ctx.workflow_id, node.id),
+        memory_mb=mem_mb,
+        ready=ready,
+        cancelled=cancelled,
+        memory_scope=mem_scope,
+        timeout_s=timeout_s,
+        time_limit_s=time_limit_s,
+        time_scope=time_scope,
     )
     return NodeOutput(tables=tables, extra={**extra, "isolada": {"pico": peak, "subida": delta}})

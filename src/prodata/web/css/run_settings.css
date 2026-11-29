@@ -1,0 +1,53 @@
+/* Execução do fluxo: botão dividido Executar e diálogo de limites/modo/perfil (spec 052, RF-5231..5234). */
+
+.run-split { display: inline-flex; align-items: stretch; margin-left: 6px; }
+.topbar-actions .run-split .btn-primary { margin-left: 0; }
+.run-split .run-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.run-split.is-running .run-main { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+.run-split .run-arrow {
+  position: relative; width: 26px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, var(--marca-botao-texto, #fff) 28%, transparent);
+}
+.topbar .run-split .run-arrow {
+  background: var(--marca-botao); border-color: var(--marca-botao);
+  border-left-color: color-mix(in srgb, var(--marca-botao-texto, #fff) 28%, transparent);
+  color: var(--marca-botao-texto);
+}
+.topbar .run-split .run-arrow:hover:not(:disabled) {
+  background: var(--marca-botao-hover); border-color: var(--marca-botao-hover);
+  border-left-color: color-mix(in srgb, var(--marca-botao-texto, #fff) 28%, transparent);
+}
+.run-split.is-running .run-arrow { display: none; }
+.run-custom-dot {
+  display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--marca-realce, var(--accent)); box-shadow: 0 0 0 1.5px var(--marca-botao, var(--action));
+}
+.run-split.has-custom .run-custom-dot { display: block; }
+
+.run-cfg-form { display: flex; flex-direction: column; gap: 16px; }
+.run-cfg-section { display: flex; flex-direction: column; gap: 10px; }
+.run-cfg-heading {
+  margin: 0; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--text-3);
+}
+.run-cfg-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-cfg-preset {
+  padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); color: var(--text-2); font: 500 var(--fs-xs) var(--font);
+  cursor: pointer; transition: background .12s, border-color .12s, color .12s;
+}
+.run-cfg-preset:hover { border-color: var(--border-strong); color: var(--text); }
+.run-cfg-preset.active {
+  background: var(--accent-weak); border-color: var(--accent); color: var(--text); font-weight: 600;
+}
+.run-cfg-row { display: flex; align-items: center; gap: 8px; }
+.run-cfg-row .input { width: 120px; }
+.run-cfg-unit { font-size: var(--fs-xs); color: var(--text-2); }
+.run-cfg-seg { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+.run-cfg-seg .segment { justify-content: center; }
+.run-cfg-summary {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius);
+  background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2);
+}
+.run-cfg-summary > .icon { color: var(--accent); flex-shrink: 0; }
+.run-cfg-summary strong { color: var(--text); font-weight: 600; }

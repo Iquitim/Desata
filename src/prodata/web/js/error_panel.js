@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { openRunSettings } from './run_settings.js';
 import { schemaChange } from './schema_notice.js';
 import { mutate, select, store } from './store.js';
 import { toast, toastError } from './ui.js';
@@ -48,11 +49,37 @@ async function useColumn(n, old, chosen) {
   }
 }
 
+/** Abre o grupo Avançado no Configurar e destaca o campo de limite desta caixa (spec 052, RF-5234). */
+function focusNodeLimit(kind) {
+  const panel = document.querySelector('#leftPanel');
+  if (!panel) return;
+  const fieldName = kind === 'memory' ? 'limit_memory_mb' : 'limit_seconds';
+  const input = panel.querySelector(`input[id^="f_${fieldName}_"]`);
+  if (!input) { openRunSettings(); return; }
+  const details = input.closest('details');
+  if (details) details.open = true;
+  const box = input.closest('.field') || input;
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  box.classList.remove('flash-field');
+  void box.offsetWidth;
+  box.classList.add('flash-field');
+  input.focus({ preventScroll: true });
+}
+
 export function errorDetails(n, res) {
   const hint = res.extra?.error_hint;
+  const limitHit = res.extra?.limit_hit;
   const technical = res.extra?.error_detail;
   const parts = [];
   if (res.error_field) parts.push(h('div', {}, `Campo: ${res.error_field}`));
+  if (limitHit) {
+    parts.push(h('div', { class: 'err-fix' },
+      limitHit.hint ? h('span', {}, limitHit.hint) : null,
+      button({
+        icon: 'gauge', label: 'Mudar o limite', size: 'sm',
+        onClick: () => (limitHit.scope === 'node' ? focusNodeLimit(limitHit.kind) : openRunSettings()),
+      })));
+  }
   if (hint?.kind === 'column_missing') {
     for (const column of hint.columns) {
       const near = hint.similar?.[column] || [];

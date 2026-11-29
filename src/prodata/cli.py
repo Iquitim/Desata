@@ -19,6 +19,7 @@ from prodata.api.deps import Services
 from prodata.brand import marca
 from prodata.config import Settings
 from prodata.domain.execution import ExecutionReport
+from prodata.domain.execution_settings import SCHEDULED_DEFAULT_SECONDS
 from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError, ProdataError
@@ -152,6 +153,17 @@ def _record(
             print(f"Estado do agendamento não publicado no espaço: {exc}", file=sys.stderr)
 
 
+def _scheduled_limit(services: Services, schedule_id: str | None) -> int:
+    """Tempo máximo padrão de uma execução agendada: o do agendamento, ou 2 h (spec 052, RF-5233)."""
+    if not schedule_id or not re.fullmatch(r"[a-f0-9]{8}", schedule_id):
+        return 0
+    try:
+        item = services.schedules.store.get(schedule_id)
+    except NotFoundError, ProdataError, OSError, AttributeError:
+        return SCHEDULED_DEFAULT_SECONDS
+    return item.options.limit_seconds
+
+
 def _space_official(
     services: Services, args: argparse.Namespace, space_id: str, workflow_id: str
 ) -> Workflow:
@@ -199,7 +211,8 @@ def run(args: argparse.Namespace) -> int:
             return REFUSED
         print(f"{marca().nome} {__version__} · {workflow.name} ({len(workflow.nodes)} caixas)")
         runner = runner_for(services, space.group(1) if space else None)  # definições da equipe (spec 048)
-        report = runner.run(workflow, args.ate, unattended=True)
+        limit_s = _scheduled_limit(services, getattr(args, "agendamento", None))
+        report = runner.run(workflow, args.ate, unattended=True, default_time_limit_s=limit_s)
     except ProdataError as exc:
         print(f"Erro: {exc.message}", file=sys.stderr)
         _record(args, started, "refused", name, exc.message)
