@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,12 +10,11 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from prodata.brand import marca
-from prodata.connectors import jira_read, sql
-from prodata.connectors.api import read_api
+from prodata.connectors import sql
 from prodata.connectors.api_loop import run_loop
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.jira_model import source_jira_id
-from prodata.connectors.queries import read_definition, source_query_id
+from prodata.connectors.queries import source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import (
     DEFAULT_LABEL,
@@ -24,14 +22,12 @@ from prodata.domain.labels import (
     Confidentiality,
     needs_protection,
 )
-from prodata.engine import constants as constants_engine
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.forms import ui
 from prodata.ingestion.datasets import resolve_inside, sanitize_filename
-from prodata.ingestion.folders import read_source, source_folder_id
+from prodata.ingestion.folders import source_folder_id
 from prodata.ingestion.options import ReadOptions
-from prodata.ingestion.readers import read_table_noted
-from prodata.nodes import output_names
+from prodata.nodes import memory_guard, output_names
 from prodata.nodes.atomic import write_table_atomic
 from prodata.nodes.base import NodeContext, NodeOutput, Port, SchemaPolicy, ToolConfig, tool
 from prodata.nodes.excel_output import (
@@ -40,6 +36,7 @@ from prodata.nodes.excel_output import (
     write_excel_book,
 )
 from prodata.nodes.excel_template import drawing_warning, template_path, write_template
+from prodata.nodes.io_sources import read_input, with_constants
 from prodata.nodes.output_names import new_file_path
 from prodata.services.audit import log_export
 
@@ -143,7 +140,7 @@ def _source_on_request(ctx: NodeContext, cfg: InputDataConfig) -> str | None:
 )
 def input_data(ctx: NodeContext, cfg: InputDataConfig) -> NodeOutput:
     try:
-        return _read_source(ctx, cfg)
+        return read_input(ctx, cfg)
     except NotFoundError as exc:
         sample = ctx.samples.get(cfg.dataset)
         if sample is None:  # RF-4012: diz onde resolver, em vez de só "não encontrado"
@@ -161,100 +158,6 @@ def input_data(ctx: NodeContext, cfg: InputDataConfig) -> NodeOutput:
                 ],
             },
         )
-
-
-def _read_source(ctx: NodeContext, cfg: InputDataConfig) -> NodeOutput:
-    if not cfg.dataset:
-        raise ValueError("Escolha uma fonte no campo 'Fonte'.")
-    if source_jira_id(cfg.dataset) is not None:
-        return _read_jira(ctx, cfg)
-    folder_id = source_folder_id(cfg.dataset)
-    if folder_id is not None:
-        return _read_folder(ctx, folder_id, cfg.limit)
-    pdf = source_pdf_ref(cfg.dataset)
-    if pdf is not None:
-        return _read_pdf(ctx, pdf, cfg.limit)
-    api_id = source_api_id(cfg.dataset)
-    if api_id is not None:
-        if ctx.apis is None:
-            raise ValueError("APIs não estão disponíveis neste ambiente.")
-        api = _with_constants(ctx.apis.get(api_id), ctx)
-        frame, result = read_api(api, ctx.apis.secret_reader(api.id))
-        extra: dict[str, Any] = {"source": api.name, "source_read_at": _now(), "api_pages": result.pages}
-        if result.truncated:
-            extra["warnings"] = [
-                f"Parou no limite de {result.pages} páginas e ainda havia mais: aumente o limite na vista Dados."
-            ]
-        return NodeOutput(tables={"out": frame.head(cfg.limit) if cfg.limit else frame}, extra=extra)
-    query_id = source_query_id(cfg.dataset)
-    if query_id is not None:
-        if ctx.queries is None or ctx.connections is None:
-            raise ValueError("Consultas de banco não estão disponíveis neste ambiente.")
-        query = ctx.queries.get(query_id)
-        df = read_definition(query, ctx.connections, limit=cfg.limit or None)
-        return NodeOutput(tables={"out": df}, extra={"source": query.name, "source_read_at": _now()})
-    path = ctx.datasets.resolve(cfg.dataset)
-    info = ctx.datasets.info_of(cfg.dataset)
-    df, notes = read_table_noted(path, cfg, n_rows=cfg.limit or None)
-    # Quando o arquivo foi modificado e se é vinculado: o Configurar mostra de quando são os dados (spec 017).
-    extra = {
-        "source_modified": info.modified_at.isoformat() if info.modified_at else None,
-        "source_read_at": _now(),
-    }
-    if info.linked_path:
-        extra["source_linked"] = info.linked_path
-    if notes:  # colunas protegidas como texto (zeros à esquerda, spec 049)
-        extra["warnings"] = notes
-    return NodeOutput(tables={"out": df}, extra=extra)
-
-
-def _read_folder(ctx: NodeContext, folder_id: str, limit: int) -> NodeOutput:
-    """Pasta de arquivos da aba Dados (spec 035): as opções de leitura são as do cadastro."""
-    folders = ctx.datasets.folders
-    table, extra = read_source(folders.get(folder_id), limit, ctx.report, _now(), folders.get, ctx.memory_ok)
-    return NodeOutput(tables={"out": table}, extra=extra)
-
-
-def _read_pdf(ctx: NodeContext, ref: tuple[str, str], limit: int) -> NodeOutput:
-    """Leitor de PDF da vista Dados (spec 037): a extração e a política de falha são as do cadastro."""
-    frame, extra = ctx.datasets.pdfs.read(ref[0], ref[1], report=ctx.report)
-    return NodeOutput(
-        tables={"out": frame.head(limit) if limit else frame}, extra={**extra, "source_read_at": _now()}
-    )
-
-
-def _read_jira(ctx: NodeContext, cfg: InputDataConfig) -> NodeOutput:
-    if ctx.jira is None:
-        raise ValueError("O Jira não está disponível neste ambiente.")
-    query = ctx.jira.query(source_jira_id(cfg.dataset))
-    frame, info = jira_read.load(query, ctx.jira, report=ctx.report)
-    extra: dict[str, Any] = {
-        "source": query.name,
-        "source_read_at": _now(),
-        "jira_calls": info["calls"],
-        "jira_incremental": info["incremental"],
-    }
-    return NodeOutput(tables={"out": frame.head(cfg.limit) if cfg.limit else frame}, extra=extra)
-
-
-def _with_constants(api: Any, ctx: NodeContext) -> Any:
-    """Constantes no endereço e nos parâmetros fixos da API (spec 028): entram com o valor de agora."""
-    if not ctx.constants:
-        return api
-    fill = lambda text: constants_engine.fill_text(text, ctx.constants)  # noqa: E731
-    return api.model_copy(
-        update={
-            "url": fill(api.url),
-            "params": [p if p.secret else p.model_copy(update={"value": fill(p.value)}) for p in api.params],
-            "headers": [
-                h if h.secret else h.model_copy(update={"value": fill(h.value)}) for h in api.headers
-            ],
-        }
-    )
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 # ------------------------------------------------------------------ API Loop
@@ -341,7 +244,7 @@ def api_loop(ctx: NodeContext, cfg: ApiLoopConfig) -> NodeOutput:
         raise ValueError("Escolha uma API no campo 'API'.")
     if ctx.apis is None:
         raise ValueError("APIs não estão disponíveis neste ambiente.")
-    api = _with_constants(ctx.apis.get(cfg.source), ctx)
+    api = with_constants(ctx.apis.get(cfg.source), ctx)
     result = run_loop(
         ctx.input(),
         api,
@@ -786,8 +689,17 @@ def database_input(ctx: NodeContext, cfg: DatabaseInputConfig) -> NodeOutput:
         query = sql.table_query(conn, cfg.table)
     else:
         query = cfg.query
-    df = sql.read_sql(conn, ctx.connections.password(conn.id), query, limit=cfg.limit or None)
-    return NodeOutput(tables={"out": df})
+    password = ctx.connections.password(conn.id)
+    guess = memory_guard.check_query(  # antes de ler (spec 053, RF-5301)
+        ctx,
+        cfg.limit,
+        sample=lambda n: sql.read_sql(conn, password, query, limit=n),
+        count=lambda: sql.count_rows(conn, password, query),
+    )
+    df = sql.read_sql(conn, password, query, limit=cfg.limit or None)
+    return NodeOutput(
+        tables={"out": df}, extra={"estimativa": guess} if guess and not guess["rapida"] else {}
+    )
 
 
 # ------------------------------------------------------------------ tradução para SQL (spec 020)

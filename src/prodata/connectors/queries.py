@@ -62,6 +62,12 @@ def read_definition(
     return sql.read_sql(conn, connections.password(conn.id), definition.to_sql(connections), limit=limit)
 
 
+def count_definition(definition: QueryDefinition, connections: ConnectionStore) -> int | None:
+    """Linhas que a consulta devolve, para estimar a memória antes de ler (spec 053); None quando não dá."""
+    conn = connections.get(definition.connection)
+    return sql.count_rows(conn, connections.password(conn.id), definition.to_sql(connections))
+
+
 class QueryStore:
     def __init__(self, path: Path) -> None:
         self.path = path

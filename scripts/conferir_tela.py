@@ -1546,21 +1546,33 @@ def cnpj(pg: Page) -> None:
     pg.wait_for_timeout(1500)
     _print(pg, "cnpj-filtro")
     pg.locator(".dv-editor-actions button", has_text="Salvar").first.click()
-    pg.wait_for_timeout(800)
-    saved = pg.evaluate(
-        "(id) => fetch('/api/folders').then((r) => r.json()).then((l) => l.find((s) => s.id === id))",
-        created["id"],
-    )
+    saved: dict[str, Any] = {}
+    for _ in range(50):  # espera o salvamento (até 15 s): um tempo fixo às vezes lia antes de gravar
+        saved = pg.evaluate(
+            "(id) => fetch('/api/folders').then((r) => r.json()).then((l) => l.find((s) => s.id === id))",
+            created["id"],
+        )
+        if saved.get("layout_filter", {}).get("cnpj"):
+            break
+        pg.wait_for_timeout(300)
     check("o filtro salvo guarda os CNPJs no formato da Receita",
           sorted(saved["layout_filter"].get("cnpj", [])) == ["00000000000191", "12345678"], saved["layout_filter"])  # fmt: skip
     # a pergunta de memória (o freio de verdade é testado no motor; aqui, a tela)
     pg.evaluate(
         """() => import('/static/js/memory_ask.js').then((m) => { window.__mem = null; m.askMemory({ node_results: { x: {
           status: 'error', error: 'Esta leitura deve ocupar cerca de 6,0 GB, mais de 1/4 da memória deste computador (16,0 GB).',
-          extra: { pergunta_memoria: { estimado: 6 * 1024 ** 3, memoria: 16 * 1024 ** 3 } } } } }).then((ids) => { window.__mem = ids; }); })"""
+          extra: { pergunta_memoria: { estimado: 6 * 1024 ** 3, memoria: 16 * 1024 ** 3, limite: 4 * 1024 ** 3,
+            titulo: 'Esta leitura passa de 1/4 da memória',
+            dica: 'Com um filtro na fonte (UF, município, CNAE, situação ou CNPJ), o programa lê os arquivos aos poucos e guarda só as linhas que passam.' }
+          } } } }).then((ids) => { window.__mem = ids; }); })"""
     )
     mem = pg.locator("dialog[open]", has=pg.locator(".mem-bar"))
     mem.wait_for(timeout=5000)
+    check(
+        "a pergunta do CNPJ mantém o título e a dica do filtro (spec 053, RF-5304)",
+        "passa de 1/4 da memória" in mem.inner_text() and "UF, município" in mem.inner_text(),
+        mem.inner_text(),
+    )
     check("a pergunta de memória mostra a barra e os dois botões",
           mem.locator("button", has_text="Parar").count() == 1
           and mem.locator("button", has_text="Continuar assim mesmo").count() == 1)  # fmt: skip
@@ -2359,9 +2371,12 @@ CHECKS: dict[str, Callable[[Page], None]] = {
 # ---------------------------------------------------------------- servidor e navegador
 
 
-def start_server(data: Path, port: int = PORT, user: str = "ana") -> subprocess.Popen[bytes]:
+def start_server(
+    data: Path, port: int = PORT, user: str = "ana", extra_env: dict[str, str] | None = None
+) -> subprocess.Popen[bytes]:
     env = {
         **os.environ,
+        **(extra_env or {}),
         "PRODATA_USUARIO": user,  # identidade de teste (spec 047): cada servidor é uma pessoa
         "PRODATA_PORT": str(port),
         "PRODATA_STORAGE_DIR": str(data),

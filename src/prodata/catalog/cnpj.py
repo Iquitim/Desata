@@ -29,6 +29,7 @@ import polars as pl
 
 from prodata.catalog.readers.receita import GROUP_NAMES
 from prodata.errors import MemoryAskError
+from prodata.ingestion import estimate as memory_estimate
 
 LAYOUT_PREFIX = "receita.cnpj/"
 MAX_RATIO = 60  # o CSV da Receita fica umas 4 a 10 vezes maior que o ZIP; 60 vezes é bomba
@@ -438,11 +439,20 @@ def memory_question(estimated: int, memory: int, layout: str, read_so_far: bool 
             else "Use um limite de linhas")  # fmt: skip
     what = ("O que já foi lido passou" if read_so_far
             else f"Esta leitura deve ocupar cerca de {_gb(estimated)}, mais")  # fmt: skip
-    return MemoryAskError(
-        f"{what} de 1/4 da memória deste computador ({_gb(memory)}). Acima disso o Windows usa o disco como memória e "
-        f"tudo fica muito lento. {hint}, ou escolha Continuar assim mesmo.",
-        estimated,
+    # O mesmo mecanismo das outras fontes (spec 053, RF-5304), com o texto de sempre do CNPJ.
+    return memory_estimate.memory_question(
+        memory_estimate.Estimate(estimated, None, "amostra dos arquivos do CNPJ"),
+        memory_budget(memory),
         memory,
+        message=(
+            f"{what} de 1/4 da memória deste computador ({_gb(memory)}). Acima disso o Windows usa o disco como "
+            f"memória e tudo fica muito lento. {hint}, ou escolha Continuar assim mesmo."
+        ),
+        title="Esta leitura passa de 1/4 da memória",
+        tip=(
+            "Com um filtro na fonte (UF, município, CNAE, situação ou CNPJ), o programa lê os arquivos aos poucos e "
+            "guarda só as linhas que passam."
+        ),
     )
 
 

@@ -54,7 +54,7 @@ from prodata.engine.run_log import log_entry
 from prodata.engine.run_queue import RunQueue
 from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
-from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for
+from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for, memory_guard
 from prodata.nodes.io import OutputDataConfig, export_path
 from prodata.scheduling.queue import hold_flow_mark
 from prodata.services.constants import ConstantStore
@@ -436,7 +436,14 @@ class WorkflowRunner:
         if friendly.hint:
             extra["error_hint"] = friendly.hint
         if isinstance(exc, MemoryAskError):  # a tela pergunta Parar ou Continuar (spec 049, RF-4957)
-            extra["pergunta_memoria"] = {"estimado": exc.estimate, "memoria": exc.memory}
+            extra["pergunta_memoria"] = {
+                "estimado": exc.estimate,
+                "memoria": exc.memory,
+                "limite": exc.budget,
+                "metodo": exc.method,
+                "titulo": exc.title,
+                "dica": exc.tip,
+            }
         if isinstance(
             exc, limits.LimitExceededError
         ):  # sugestão e link para mudar o limite (spec 052, RF-5234)
@@ -632,6 +639,8 @@ class WorkflowRunner:
             catalog_root=self.catalog_root,
             team_holidays=self.team_holidays,
             memory_ok=node.id in self.memory_ok,
+            memory_budget=memory_guard.budget(self.cache),
+            previous_bytes=memory_guard.previous_bytes(self.cache, workflow.id, node.id),
             column_formats=formats_for(workflow, node.id),
         )
         ctx.run_subflow = lambda child: subflow.run(self, workflow, node, child, ctx)

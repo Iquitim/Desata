@@ -28,12 +28,27 @@ class TooLargeError(ProdataError):
 
 
 class MemoryAskError(ProdataError):
-    """A leitura vai passar de 1/4 da memória do computador: a tela pergunta Parar ou Continuar assim mesmo
-    (spec 049, RF-4957). A resposta vale só para aquela execução."""
+    """A leitura deve passar do que cabe na memória: a tela pergunta Parar ou Continuar assim mesmo (spec 049,
+    RF-4957; spec 053, RF-5302). A resposta vale só para aquela execução. ``budget``: o que cabe (no CNPJ, 1/4 da
+    memória do computador); ``title`` e ``tip``: o título e a dica da janela da pergunta."""
 
     code = "memory"
 
-    def __init__(self, message: str, estimate: int, memory: int) -> None:
+    def __init__(
+        self,
+        message: str,
+        estimate: int,
+        memory: int,
+        *,
+        budget: int = 0,
+        method: str = "",
+        title: str = "",
+        tip: str = "",
+    ) -> None:
         super().__init__(message)
         self.estimate = estimate
         self.memory = memory
+        self.budget = budget or memory // 4
+        self.method = method
+        self.title = title
+        self.tip = tip

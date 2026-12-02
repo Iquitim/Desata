@@ -1240,6 +1240,74 @@ def parar_isolada(pg: Page) -> None:
     )
 
 
+# ---------------------------------------------------------------- spec 053: estimativa antes de ler (T01)
+
+PORT_MEM = 8793
+
+
+def memoria_estimada(pg: Page) -> None:
+    """RF-5301..5303, CA-01: um servidor com 2 MB de memória para os resultados e um CSV de verdade. Executar para
+    antes de ler com a pergunta (estimativa, o que cabe, a memória); Continuar assim mesmo lê e guarda a estimativa."""
+    folder = Path(tempfile.mkdtemp(prefix="conferir-memoria-"))
+    csv = folder / "vendas_grandes.csv"
+    lines = ["id;cliente;uf;valor;obs"]
+    lines += [f"{i};Cliente {i % 997} da Silva;{('SP', 'RJ', 'MG')[i % 3]};{i * 1.37 % 9999:.2f};texto {i}"
+              for i in range(120_000)]  # fmt: skip
+    csv.write_text("\n".join(lines), encoding="utf-8")
+    server = base.start_server(folder / "dados", PORT_MEM, "ana", {"PRODATA_CACHE_MEMORY_MB": "2"})
+    page = pg.context.new_page()
+    try:
+        resp = page.request.post(  # antes de abrir a tela: a lista de fontes já vem com o arquivo
+            f"http://127.0.0.1:{PORT_MEM}/api/datasets",
+            multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
+        )
+        check("o CSV de 120 mil linhas sobe", resp.ok, resp.status)
+        base.ready(page, f"http://127.0.0.1:{PORT_MEM}/")
+        base.new_flow(page)
+        page.evaluate(
+            "() => window.__A.addNode('io.input_data', 240, 200, { dataset: 'vendas_grandes.csv' })"
+        )
+        page.evaluate(  # sem esperar: o Executar só termina depois da resposta à pergunta
+            "() => { import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+        )
+        mem = page.locator("dialog[open]", has=page.locator(".mem-bar"))
+        mem.wait_for(timeout=60000)
+        text = mem.inner_text()
+        check(
+            "a pergunta vem antes de ler, com a estimativa, o que cabe e a memória do computador",
+            "pode não caber na memória" in text and "deve ocupar cerca de" in text
+            and "Cabe agora" in text and "do computador" in text,
+            text,
+        )  # fmt: skip
+        check(
+            "a pergunta tem Parar e Continuar assim mesmo (o grande volume chega na T04)",
+            mem.locator("button", has_text="Parar").count() == 1
+            and mem.locator("button", has_text="Continuar assim mesmo").count() == 1
+            and "grande volume" not in text.lower(),
+        )  # fmt: skip
+        check(
+            "a dica do CNPJ (filtro na fonte) não aparece numa fonte comum",
+            "UF, município" not in text,
+            text,
+        )
+        _shots(page, "memoria-pergunta")
+        mem.locator("button", has_text="Continuar assim mesmo").click()
+        page.wait_for_function(
+            "() => !window.__S.store.running && Object.values(window.__S.store.execution?.node_results || {})"
+            ".some((r) => r.status === 'executed')",
+            timeout=120000,
+        )
+        result = page.evaluate("() => Object.values(window.__S.store.execution.node_results)[0]")
+        check(
+            "Continuar assim mesmo lê o arquivo e a estimativa fica no relatório da caixa",
+            result["status"] == "executed" and result["extra"].get("estimativa", {}).get("bytes", 0) > 0,
+            result.get("error"),
+        )
+    finally:
+        page.close()
+        base.stop_server(server)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1252,6 +1320,7 @@ CHECKS_097 = {
     "retomar": retomar,
     "fila": fila,
     "parar_isolada": parar_isolada,
+    "memoria_estimada": memoria_estimada,
 }
 
 

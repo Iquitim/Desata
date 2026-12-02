@@ -367,6 +367,11 @@ def test_memoria_acima_de_um_quarto_pergunta_e_continuar_le(
     assert report["status"] == "error" and "1/4 da memória" in report["error"]
     assert report["extra"]["pergunta_memoria"]["memoria"] == 400
     assert report["extra"]["pergunta_memoria"]["estimado"] > 100
+    ask = report["extra"][
+        "pergunta_memoria"
+    ]  # o mesmo mecanismo das outras fontes, com o texto do CNPJ (RF-5304)
+    assert ask["titulo"] == "Esta leitura passa de 1/4 da memória" and "UF, município" in ask["dica"]
+    assert ask["limite"] == 100
     ok = client.post("/api/execute", json={"workflow": flow, "memoria_ok": ["s"]}).json()["node_results"]["s"]
     assert ok["status"] == "executed", ok
     again = client.post("/api/execute", json={"workflow": flow}).json()["node_results"]["s"]

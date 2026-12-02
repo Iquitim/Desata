@@ -129,8 +129,12 @@ class NodeContext:
     team_holidays: Any = None
     # Formato de exibição das colunas (spec 050): o Excel grava o formato de número equivalente.
     column_formats: dict[str, DisplayFormat] = field(default_factory=dict)
-    # A pessoa respondeu Continuar assim mesmo: esta leitura pode passar de 1/4 da memória (spec 049, RF-4957).
+    # A pessoa respondeu Continuar assim mesmo: esta leitura pode passar do que cabe (spec 049, RF-4957).
     memory_ok: bool = False
+    # O que cabe na memória para os resultados antes desta caixa (spec 053, RF-5302); 0 = sem estimativa (prévia).
+    memory_budget: int = 0
+    # Quanto o resultado desta caixa ocupou na execução anterior (spec 051): a estimativa do banco (RF-5301).
+    previous_bytes: int = 0
 
     def state_dir(self) -> Path:
         """Pasta desta caixa na pasta de dados do computador. Nunca vai no arquivo do fluxo."""

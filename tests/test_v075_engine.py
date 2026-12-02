@@ -419,6 +419,9 @@ def test_flow_runs_the_same_with_almost_no_memory(
     exports = tmp_path / "exports"
     exports.mkdir()
     tight = WorkflowRunner(ResultCache(tmp_path / "c1", memory_bytes=1), store, exports)
+    # Com 1 byte, toda fonte pergunta antes de ler (spec 053, RF-5302): aqui a resposta é Continuar assim mesmo,
+    # para medir só o que este teste mede (tudo vai para o disco e o resultado é o mesmo).
+    tight = tight.with_stores(memory_ok=frozenset(n.id for n in demo.nodes))
     roomy = WorkflowRunner(ResultCache(tmp_path / "c2", memory_bytes=10**9), store, exports)
     skip = {"n_api_estados", "n_api_municipios", "n_api_join"}
     a, b = tight.run(demo), roomy.run(demo)

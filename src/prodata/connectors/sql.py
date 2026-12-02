@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import socket
 from typing import Any
@@ -21,6 +22,7 @@ _FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 
+log = logging.getLogger(__name__)
 SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sys", "INFORMATION_SCHEMA")
 
 
@@ -121,6 +123,29 @@ def read_sql(conn: Connection, password: str, query: str, limit: int | None = No
         return _execute(uri, sql, pre)
     except Exception as exc:  # o driver lança RuntimeError/ValueError genéricos com a mensagem do banco
         raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
+
+
+COUNT_TIMEOUT_MS = 5000
+
+
+def count_rows(conn: Connection, password: str, query: str) -> int | None:
+    """Quantas linhas a consulta devolve, para estimar a memória antes de ler (spec 053, RF-5301).
+
+    Só no Postgres, onde ``statement_timeout`` encerra a contagem no servidor depois de 5 s. Nos outros bancos não há
+    um limite de tempo seguro pelo driver (a contagem continuaria rodando no servidor), então fica sem estimativa.
+    Qualquer falha também fica sem estimativa: estimar nunca impede de ler.
+    """
+    if conn.kind != "postgres":
+        return None
+    sql = f"SELECT COUNT(*) AS n FROM ({ensure_read_only(query)}) AS _q"
+    pre = ["SET default_transaction_read_only = on", f"SET statement_timeout = {COUNT_TIMEOUT_MS}"]
+    try:
+        ensure_reachable(conn)
+        df = _execute(build_uri(conn, password), sql, pre)
+        return int(df.item()) if df.height else None
+    except Exception:  # tempo esgotado, permissão, driver: a leitura segue sem estimativa (e fica no log)
+        log.info("Sem contagem de linhas para estimar a memória em %s", conn.name)
+        return None
 
 
 def table_query(conn: Connection, qualified: str) -> str:
