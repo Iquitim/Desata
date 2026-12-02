@@ -2,14 +2,23 @@
 
 ## Estimativa (RF-5301..5304)
 
-- `engine/estimate.py` (novo): `estimate_source(node, ctx) -> Estimate(bytes, rows, method, factor)` por formato:
-  Parquet (`pyarrow`/`polars` metadados: `total_uncompressed_size` das colunas), Arrow (tamanho do arquivo), CSV e
-  JSON (amostra de 10 mil linhas: bytes na memória ÷ bytes no arquivo, vezes o arquivo), Excel (spec 056: linhas ×
-  tamanho médio da amostra), pasta (soma), banco (`COUNT(*)` com 5 s de limite, senão "sem estimativa").
-- `MemoryAskError` (spec 049) generalizado: `memory_question(estimate, memory, what)`; ganha a opção
-  `big_volume`. O CNPJ passa a chamar o mesmo (`catalog/cnpj.py`).
-- `runner`: antes de cada fonte, `estimate` contra `cache.memory_limit - cache.used`; resposta guardada por
-  execução, como o `memory_ok` de hoje.
+- `ingestion/estimate.py` (novo): `estimate_file(path, options) -> Estimate(bytes, rows, method, factor)` por
+  formato: Parquet (metadados: tamanho descompactado dos grupos de linhas), Arrow (o primeiro lote × as linhas), CSV e
+  JSON Lines (amostra dos primeiros 4 MB: bytes na memória ÷ bytes no arquivo, vezes o arquivo), JSON (tamanho do
+  arquivo), Excel (spec 056: linhas × tamanho médio da amostra, cada aba), pasta (a soma; o fator do 1º arquivo).
+- **Sem custo nos arquivos comuns:** antes da amostra, a estimativa rápida (tamanho do arquivo × o maior fator do
+  formato) dispensa a medição quando o arquivo claramente cabe. A amostra só é lida perto do limite.
+- **Banco:** o tamanho medido na execução anterior (spec 051) é a estimativa, sem custo. Sem execução anterior,
+  `COUNT(*)` com 5 s de limite (`statement_timeout`) no Postgres, vezes a largura de uma amostra de mil linhas. Nos
+  outros bancos, sem um limite de tempo seguro, fica "sem estimativa" (e a leitura segue como hoje).
+- `MemoryAskError` (spec 049) generalizado: `estimate.memory_question(...)` leva a estimativa, o que cabe, a memória
+  do computador, o título e a dica da tela. O CNPJ passa a chamar o mesmo (`catalog/cnpj.py`) com o texto de hoje.
+- `nodes/memory_guard.py` (novo): `check_file`, `check_folder` e `check_query` comparam a estimativa com o que cabe
+  (`NodeContext.memory_budget`, que o runner preenche com o limite da memória dos resultados menos o que ela já
+  usa) e guardam a estimativa no relatório (`extra["estimativa"]`). A resposta Continuar assim mesmo vale para
+  aquela execução, como o `memory_ok` de hoje.
+- O botão **Usar o modo grande volume** na pergunta (RF-5302) entra na T04, junto com o modo do fluxo: antes dele, o
+  botão não teria o que fazer.
 
 ## Modo grande volume (RF-5311..5316)
 
