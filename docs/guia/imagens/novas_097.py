@@ -8,7 +8,10 @@ Por enquanto (spec 052 T03–T07):
 - ``retomar-continuar``: fluxo parado com erro oferecendo **Continuar de onde parou** (menu, aviso e caixa);
 - ``retomar-disco``: caixa reaproveitada do disco após reabrir, mostrando ``do disco, da execução de HH:MM``;
 - ``fila-execucao``: aba B na fila esperando a aba A, com selo ``na fila``, barra ``Na fila: 1º, depois de ...`` e **Sair da fila**;
-- ``parar-no-meio``: barra de status com a mensagem de Parar em caixa no processo principal e botão **Parando…**.
+- ``parar-no-meio``: barra de status com a mensagem de Parar em caixa no processo principal e botão **Parando…**;
+- ``memoria-pergunta``: a pergunta antes de ler uma fonte que não cabe (spec 053 T01), com a régua da leitura contra o
+  que cabe. A pergunta real é provada pela conferência de tela ``memoria_estimada`` (servidor com pouca memória); aqui
+  a janela é aberta com os números de um computador de 16 GB, no formato que o motor manda.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("retomar_disco", lambda: _retomar_disco(pg, shot)),
         ("fila_execucao", lambda: _fila_execucao(pg, shot)),
         ("parar_no_meio", lambda: _parar_no_meio(pg, shot)),
+        ("memoria_pergunta", lambda: _memoria_pergunta(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -308,3 +312,31 @@ def _parar_no_meio(pg: Any, shot: Shot) -> None:
     _quiet(pg)
     shot(pg, "parar-no-meio")
     pg.wait_for_function("() => !window.__S.store.running", timeout=30000)
+
+
+# ---------------------------------------------------------------- spec 053 T01: estimativa antes de ler
+
+
+def _memoria_pergunta(pg: Any, shot: Shot) -> None:
+    """RF-5302: a pergunta antes de ler um CSV de 9,4 GB num computador de 16 GB (cabem 3,9 GB agora)."""
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.evaluate(
+        """() => {
+          const id = window.__A.addNode('io.input_data', 300, 200, { dataset: 'transacoes_vendas.csv', __label: 'Transações de vendas' }).id;
+          const gb = 1024 ** 3;
+          const message = 'Esta leitura deve ocupar cerca de 9,4 GB (amostra de 61.440 linhas), mais do que cabe agora na '
+            + 'memória para os resultados (3,9 GB, de 15,6 GB do computador). Acima disso o computador passa a usar o disco '
+            + 'como memória e tudo fica muito lento. Use um limite de linhas na fonte ou filtre na origem (na consulta, ou um '
+            + 'arquivo menor), ou escolha Continuar assim mesmo.';
+          import('/static/js/memory_ask.js').then((m) => m.askMemory({ node_results: { [id]: { status: 'error', error: message,
+            extra: { pergunta_memoria: { estimado: 9.4 * gb, memoria: 15.6 * gb, limite: 3.9 * gb,
+              metodo: 'amostra de 61.440 linhas', titulo: 'Esta leitura pode não caber na memória', dica: '' } } } } }));
+        }"""
+    )
+    dlg = pg.locator("dialog[open]", has=pg.locator(".mem-bar"))
+    dlg.wait_for(timeout=5000)
+    pg.evaluate("() => window.__S.select(null)")  # o cartão do arquivo de exemplo não aparece ao lado da pergunta
+    _quiet(pg)
+    shot(pg, "memoria-pergunta")
+    dlg.locator("button", has_text="Parar").click()
