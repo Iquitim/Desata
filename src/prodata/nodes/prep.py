@@ -183,12 +183,14 @@ class FilterConfig(ToolConfig):
     )
 
 
-def _simple_mask(df: pl.DataFrame, cfg: FilterConfig) -> pl.Series:
-    if cfg.column not in df.columns:
+def simple_condition(schema: pl.Schema, cfg: FilterConfig) -> pl.Expr:
+    """A condição do modo Básico como expressão: a mesma no modo memória e no grande volume (spec 053)."""
+    if cfg.column not in schema:
         raise ValueError(
             f"Coluna '{cfg.column}' não existe na entrada." if cfg.column else "Escolha a coluna."
         )
-    s = df[cfg.column]
+    s = pl.col(cfg.column)
+    dtype = schema[cfg.column]
     if cfg.operator == "is_null":
         return s.is_null()
     if cfg.operator == "is_not_null":
@@ -207,21 +209,21 @@ def _simple_mask(df: pl.DataFrame, cfg: FilterConfig) -> pl.Series:
         return mask.fill_null(False)
 
     value: object = cfg.value
-    if s.dtype.is_numeric():
+    if dtype.is_numeric():
         try:
             value = float(cfg.value.replace(",", "."))
         except ValueError as exc:
             raise ValueError(f"'{cfg.value}' não é um número válido para a coluna '{cfg.column}'.") from exc
-    elif s.dtype == pl.Boolean:
+    elif dtype == pl.Boolean:
         value = cfg.value.strip().lower() in ("true", "1", "sim", "verdadeiro")
-    elif s.dtype == pl.Date or isinstance(s.dtype, pl.Datetime):
+    elif dtype == pl.Date or isinstance(dtype, pl.Datetime):
         # spec 040: data compara como data, nunca como texto ("07/08/2026" contra "2026-08-07")
         value = (
             moment_or_error(cfg.value, cfg.column)
-            if isinstance(s.dtype, pl.Datetime)
+            if isinstance(dtype, pl.Datetime)
             else date_or_error(cfg.value, cfg.column)
         )
-        if isinstance(s.dtype, pl.Datetime) and not isinstance(value, datetime):
+        if isinstance(dtype, pl.Datetime) and not isinstance(value, datetime):
             s = s.dt.date()  # só a data: compara o dia, não o instante
     else:
         s = s.cast(pl.String)
@@ -233,7 +235,7 @@ def _simple_mask(df: pl.DataFrame, cfg: FilterConfig) -> pl.Series:
         "<": s.__lt__,
         "<=": s.__le__,
     }
-    return ops[cfg.operator](value).fill_null(False)
+    return ops[cfg.operator](pl.lit(value)).fill_null(False)
 
 
 def _filter_annotation(c: FilterConfig) -> str:
@@ -261,7 +263,7 @@ def filter_rows(ctx: NodeContext, cfg: FilterConfig) -> NodeOutput:
             raise ValueError("Escreva a expressão do filtro.")
         mask = formula.evaluate_mask(df, cfg.expression)
     else:
-        mask = _simple_mask(df, cfg)
+        mask = df.select(simple_condition(df.schema, cfg)).to_series()
     return NodeOutput(tables={"T": df.filter(mask), "F": df.filter(~mask)})
 
 
@@ -475,10 +477,16 @@ class CleanseConfig(ToolConfig):
 )
 def cleanse(ctx: NodeContext, cfg: CleanseConfig) -> NodeOutput:
     df = ctx.input()
-    targets = [c for c in (cfg.columns or df.columns) if c in df.columns]
+    exprs = cleanse_exprs(df.schema, cfg)
+    return NodeOutput(tables={"out": df.with_columns(exprs) if exprs else df})
+
+
+def cleanse_exprs(schema: pl.Schema, cfg: CleanseConfig) -> list[pl.Expr]:
+    """As expressões da limpeza: as mesmas no modo memória e no grande volume (spec 053)."""
+    targets = [c for c in (cfg.columns or list(schema)) if c in schema]
     exprs: list[pl.Expr] = []
     for name in targets:
-        dtype = df.schema[name]
+        dtype = schema[name]
         expr = pl.col(name)
         if dtype == pl.String:
             if cfg.trim_whitespace:
@@ -501,7 +509,7 @@ def cleanse(ctx: NodeContext, cfg: CleanseConfig) -> NodeOutput:
         else:
             continue
         exprs.append(expr.alias(name))
-    return NodeOutput(tables={"out": df.with_columns(exprs) if exprs else df})
+    return exprs
 
 
 # ------------------------------------------------------------------ Unique
@@ -560,8 +568,15 @@ def sort(ctx: NodeContext, cfg: SortConfig) -> NodeOutput:
         raise ValueError(f"Coluna(s) inexistente(s): {', '.join(missing)}")
     if not items:
         return NodeOutput(tables={"out": df})
-    out = df.sort([s.column for s in items], descending=[s.descending for s in items], nulls_last=True)
+    columns, descending = sort_keys(items)
+    out = df.sort(columns, descending=descending, nulls_last=True, maintain_order=True)
     return NodeOutput(tables={"out": out})
+
+
+def sort_keys(items: list[SortItem]) -> tuple[list[str], list[bool]]:
+    """Colunas e direções, as mesmas nos dois modos (spec 053). Os dois ordenam com ``maintain_order=True``: empate
+    mantém a ordem de chegada (sem isso, linhas empatadas podiam sair numa ordem diferente a cada execução)."""
+    return [s.column for s in items], [s.descending for s in items]
 
 
 # ------------------------------------------------------------------ Sample

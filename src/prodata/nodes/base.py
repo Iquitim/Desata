@@ -11,7 +11,7 @@ import builtins
 import types
 import typing
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -135,6 +135,10 @@ class NodeContext:
     memory_budget: int = 0
     # Quanto o resultado desta caixa ocupou na execução anterior (spec 051): a estimativa do banco (RF-5301).
     previous_bytes: int = 0
+    # Grande volume (spec 053, RF-5312): as entradas como planos (LazyFrame), lidos em partes só quando o plano roda,
+    # e o que precisa ficar aberto até lá (as conexões do DuckDB que a Formula e o Filter usam).
+    lazy_inputs: dict[str, pl.LazyFrame] = field(default_factory=dict)
+    keep_alive: list[Any] = field(default_factory=list)
 
     def state_dir(self) -> Path:
         """Pasta desta caixa na pasta de dados do computador. Nunca vai no arquivo do fluxo."""
@@ -150,6 +154,12 @@ class NodeContext:
             raise InvalidInputError(f"Conecte a entrada [{port}].")
         return self.inputs[port]
 
+    def lazy_input(self, port: str = "in") -> pl.LazyFrame:
+        """A entrada como plano (grande volume). Sem plano, a tabela que já está na memória."""
+        if port in self.lazy_inputs:
+            return self.lazy_inputs[port]
+        return self.input(port).lazy()
+
     def model(self, port: str = "M") -> dict[str, Any]:
         if port not in self.models:
             raise InvalidInputError(f"Conecte um modelo treinado na entrada [{port}].")
@@ -163,7 +173,25 @@ class NodeOutput:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+class NotStreamableError(InvalidInputError):
+    """Esta configuração da caixa precisa da tabela inteira (spec 053, RF-5314): a caixa recebe a tabela já reduzida
+    pelas anteriores. ``reason`` diz por quê, para a tela mostrar antes de executar."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass
+class LazyOutput:
+    """O que a versão em partes de uma caixa devolve (spec 053, RF-5312): planos, ainda sem ler nada."""
+
+    tables: dict[str, pl.LazyFrame] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
 RunFn = Callable[[NodeContext, Any], NodeOutput]
+LazyFn = Callable[[NodeContext, Any], LazyOutput]
 
 
 @dataclass(frozen=True)
@@ -188,6 +216,13 @@ class ToolSpec:
     explainer: str | None = None
     # Devolve um texto se a caixa só deve rodar a pedido (chamada que pode gravar ou gastar cota): não roda ao abrir o fluxo.
     only_on_request: Callable[[NodeContext, Any], str | None] | None = None
+    # Versão em partes (spec 053, RF-5313): mesma lógica, sem materializar. Presente = caixa compatível com o
+    # modo grande volume ("lê em partes" no catálogo e no Manual).
+    lazy: LazyFn | None = None
+
+    @property
+    def streaming(self) -> bool:
+        return self.lazy is not None
 
     def annotation(self, cfg: Any) -> str:
         if self.annotate is None:
@@ -213,6 +248,7 @@ class ToolSpec:
             "hidden": self.hidden,
             "explainer": self.explainer,
             "can_isolate": can_isolate(self),
+            "streaming": self.streaming,
         }
 
 
@@ -256,6 +292,18 @@ def tool(
             explainer=explainer,
             only_on_request=only_on_request,
         )
+        return fn
+
+    return register
+
+
+def lazy_of(tool_type: str) -> Callable[[LazyFn], LazyFn]:
+    """Pendura a versão em partes numa ferramenta já registrada (spec 053, RF-5313)."""
+
+    def register(fn: LazyFn) -> LazyFn:
+        if tool_type not in REGISTRY:
+            raise RuntimeError(f"Ferramenta desconhecida para a versão em partes: {tool_type}")
+        REGISTRY[tool_type] = replace(REGISTRY[tool_type], lazy=fn)
         return fn
 
     return register
