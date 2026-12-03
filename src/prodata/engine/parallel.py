@@ -10,7 +10,7 @@ from prodata.connectors.api_model import source_api_id
 from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import source_query_id
 from prodata.domain.workflow import Workflow
-from prodata.engine import isolated, loops, scheduler
+from prodata.engine import isolated, loops, profiles, scheduler
 from prodata.engine import schema_drift as drift
 from prodata.engine.metrics import MemorySampler
 from prodata.errors import ProdataError
@@ -100,7 +100,8 @@ def max_parallel(workflow: Workflow, progress: dict[str, Any]) -> int:
     """Quantas ao mesmo tempo. Em sequência: no grande volume (o plano único) e com limite de memória no fluxo."""
     if progress.get("mode") == "large" or workflow.execution.limit_memory_mb > 0:
         return 1
-    return scheduler.default_parallel()
+    profile = workflow.execution.profile  # spec 054, RF-5431
+    return scheduler.default_parallel() if profile == "balanced" else profiles.max_parallel(profile)
 
 
 def sampler_for(runner: Any, node_id: str, progress: dict[str, Any] | None) -> MemorySampler:

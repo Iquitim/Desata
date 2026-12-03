@@ -78,6 +78,7 @@ def entry_of(
         "pico": max(peaks) if peaks else 0,
         "caixas": boxes,
         "avisos": [w.kind for w in report.perf_warnings],
+        "perfil": report.run_mode.get("profile", "balanced"),  # spec 054, RF-5433
     }
     if wait_ms > 0:
         row["espera_ms"] = int(wait_ms)

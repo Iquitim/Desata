@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Response
+from pydantic import BaseModel, Field
 
 from prodata.api.deps import ServicesDep
 from prodata.domain.workflow import ID_PATTERN
@@ -35,6 +36,26 @@ def performance(services: ServicesDep) -> dict[str, int]:
         "limite_resultados": services.cache.memory_limit,
         "memoria_computador": total_memory(),
     }
+
+
+class PerfUpdate(BaseModel):
+    perfil: Literal["balanced", "high", "low"] | None = None
+    memoria_resultados_mb: int | None = Field(None, ge=1)
+    voltar_ao_perfil: bool = False
+
+
+@router.get("/api/desempenho")
+def program_performance(services: ServicesDep) -> dict[str, Any]:
+    """Desempenho do programa (spec 054): o perfil, a memória para os resultados e o efeito de cada perfil aqui."""
+    return services.perf.describe()
+
+
+@router.put("/api/desempenho")
+def update_program_performance(req: PerfUpdate, services: ServicesDep) -> dict[str, Any]:
+    """Muda o perfil do programa e a memória para os resultados; vale na hora, sem reiniciar (RF-5435)."""
+    services.perf.update(req.perfil, req.memoria_resultados_mb, clear_custom=req.voltar_ao_perfil)
+    services.cache.set_limit(services.perf.results_memory())
+    return services.perf.describe()
 
 
 @router.get("/api/workflows/{workflow_id}/historico")

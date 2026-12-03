@@ -25,6 +25,7 @@ import { autoBlockedReason, autosaveActive, setAutosave } from './save_flow.js';
 import { runNoticeOn, setRunNotice } from './run_notice.js';
 import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js';
 import { openSpacesDialog } from './team_spaces.js';
+import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
 
 export { slowestNote } from './node_timing.js';
@@ -95,6 +96,7 @@ const viewItems = (a) => {
       onSelect: () => { setNumberStyle(style); emit('numbers'); },
     })) },
     'separator',
+    { label: 'Desempenho do programa…', icon: 'gauge', title: 'O perfil do programa e a memória para os resultados', onSelect: () => openProgramPerformance() },
     { label: 'Atalhos do teclado', icon: 'keyboard', shortcut: '?', onSelect: a.shortcuts },
   ];
 };

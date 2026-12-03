@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from prodata.domain.execution import AnchorSummary, ColumnSummary, LogEntry, NodeResult
 from prodata.domain.workflow import Node, Workflow
-from prodata.engine import limits, node_context
+from prodata.engine import limits, node_context, profiles
 from prodata.engine.meter import Meter, tap
 from prodata.engine.profiling import simple_type
 from prodata.errors import ProdataError
@@ -49,6 +49,7 @@ def start(progress: dict[str, Any], workflow: Workflow, loop_members: set[str]) 
     """``loop_members``: as caixas de dentro dos laços rodam a cada volta pelo laço, fora do plano. No Automático,
     o fluxo começa no modo memória até ``decide`` olhar as fontes."""
     progress["setting"] = workflow.execution.mode
+    progress["profile"] = workflow.execution.profile  # spec 054
     progress["mode"] = "large" if workflow.execution.mode == "large" else "memory"
     progress["mode_reason"] = ""
     progress[PLAN] = {}
@@ -66,6 +67,11 @@ def decide(
     if progress.get("setting") != "auto":
         return []
     budget = memory_guard.budget(runner.cache)
+    low = (
+        progress.get("profile") == "low"
+    )  # Baixo consumo: grande volume quando a fonte passa de 100 MB (spec 054)
+    if low:
+        budget = min(budget, profiles.LOW_LARGE_BYTES)
     for node_id in order:
         node = workflow.node(node_id)
         if node.type != "io.input_data" or node.disabled or node_id in progress["fora_do_plano"]:
@@ -83,6 +89,9 @@ def decide(
             progress["mode_reason"] = (
                 f"{name} deve ler cerca de {gb(found.bytes)}, mais do que cabe agora na memória ({gb(budget)}): o "
                 "modo Automático executou o fluxo no grande volume, em partes."
+                if not low
+                else f"{name} deve ler cerca de {gb(found.bytes)}, mais de 100 MB: no perfil Baixo consumo, o modo "
+                "Automático executou o fluxo no grande volume, em partes."
             )
             return [
                 LogEntry(
@@ -102,6 +111,7 @@ def summary(progress: dict[str, Any]) -> dict[str, str]:
         "mode": progress.get("mode", "memory"),
         "setting": progress.get("setting", "auto"),
         "reason": progress.get("mode_reason", ""),
+        "profile": progress.get("profile", "balanced"),  # spec 054, RF-5433
     }
 
 

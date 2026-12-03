@@ -34,7 +34,7 @@ from prodata.connectors.jira_store import JiraStore
 from prodata.connectors.queries import QueryStore
 from prodata.connectors.secrets import installation_key
 from prodata.domain.workflow import Workflow
-from prodata.engine.cache import ResultCache
+from prodata.engine.cache import ResultCache, total_memory
 from prodata.engine.runner import WorkflowRunner
 from prodata.ingestion import DatasetStore
 from prodata.nodes import REGISTRY
@@ -56,6 +56,7 @@ from prodata.scheduling.store import ScheduleStore
 from prodata.services.audit import setup_audit
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
+from prodata.services.perf_settings import PerfSettings
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.trust import TrustRegistry
@@ -76,11 +77,9 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
     datasets = DatasetStore(settings.datasets_dir, settings.max_upload_mb * 1024 * 1024)
     effective_cache = cache_dir or settings.cache_dir
     effective_cache.mkdir(parents=True, exist_ok=True)
-    cache = ResultCache(
-        effective_cache,
-        settings.cache_memory_mb * 1024 * 1024,
-        settings.cache_disk_mb * 1024 * 1024,
-    )
+    # memória para os resultados: a variável, o valor personalizado ou o do perfil do programa (spec 054, RF-5435)
+    perf = PerfSettings(settings.storage_dir / "desempenho.json", total_memory(), settings.cache_memory_mb)
+    cache = ResultCache(effective_cache, perf.results_memory(), settings.cache_disk_mb * 1024 * 1024)
     workflows = WorkflowRepository(settings.workflows_dir)
     secrets: SecretStore = (
         KeyringSecretStore() if settings.secrets_backend == "keyring" else MemorySecretStore()
@@ -177,6 +176,7 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         history=RunHistory(settings.storage_dir / "historico"),  # spec 051: só neste computador
         team=team,
         catalog=catalog,
+        perf=perf,
     )
 
 

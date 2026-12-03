@@ -310,6 +310,13 @@ class ResultCache:
         """Entre caixas, com a memória do programa alta (RF-5322): solta até o cache usar ``target`` bytes."""
         return self._release_until(lambda used: used <= target, keep, workflow_id, later)
 
+    def set_limit(self, memory_bytes: int) -> int:
+        """Muda a memória para os resultados na hora (spec 054, RF-5435) e solta o que passar. Devolve os bytes soltos."""
+        with self._lock:
+            self.memory_limit = memory_bytes
+        freed = self._release_until(lambda used: used <= memory_bytes, set(), "", set())
+        return sum(b for _, _, b in freed)
+
     def release_nodes(self, workflow_id: str, node_ids: list[str]) -> int:
         """No fim da execução (RF-5323): estas caixas saem da memória e continuam no disco. Devolve os bytes soltos."""
         freed = 0

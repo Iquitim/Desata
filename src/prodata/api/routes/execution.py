@@ -46,6 +46,12 @@ def execute(req: ExecuteRequest, services: ServicesDep) -> ExecutionReport:
         workflow = workflow.model_copy(
             update={"execution": workflow.execution.model_copy(update={"mode": req.modo})}
         )
+    if workflow.execution.profile == "balanced" and services.perf.profile != "balanced":
+        # na tela, o fluxo sem perfil próprio usa o do programa (spec 054, RF-5432)
+        profile = services.perf.profile
+        workflow = workflow.model_copy(
+            update={"execution": workflow.execution.model_copy(update={"profile": profile})}
+        )
     if req.memoria_ok:
         runner = runner.with_stores(memory_ok=frozenset(req.memoria_ok))
     report = runner.run(workflow, req.target_node_id, hold_exports=req.hold_exports, resume=req.resume)

@@ -121,3 +121,19 @@
 .rm-whole-box strong { font-size: var(--fs-sm); }
 .rm-whole-box span { font-size: var(--fs-xs); color: var(--text-2); }
 @media (prefers-reduced-motion: reduce) { .rm-mode { transition: none; } }
+
+/* Perfis e memória para os resultados (spec 054, RF-5431..5435). */
+.pf-lane { fill: var(--accent); opacity: .85; }
+.pf-mem { fill: none; stroke: var(--text-3); stroke-width: 1.2; }
+.pf-mem-fill { fill: color-mix(in srgb, var(--warn) 55%, transparent); }
+.pf-effect { margin-top: 3px; color: var(--text) !important; font-weight: 600; }
+.pf-advanced summary { cursor: pointer; }
+.pf-slider { position: relative; padding: 6px 0; }
+.pf-range { width: 100%; accent-color: var(--accent); }
+.pf-mark { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--text-2); pointer-events: auto; }
+.pf-legend { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
+.pf-legend strong { color: var(--text); font-size: var(--fs-sm); }
+.pf-origin { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--text-2); }
+.pf-warn { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; padding: 6px 8px; border-radius: var(--radius);
+  font-size: var(--fs-xs); color: var(--text); background: var(--warn-weak); border: 1px solid var(--warn); }
+.pf-warn .icon { color: var(--warn); flex-shrink: 0; margin-top: 1px; }

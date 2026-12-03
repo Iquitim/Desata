@@ -92,7 +92,7 @@ def test_auto_uses_big_volume_when_a_source_does_not_fit(tmp_path: Path) -> None
 
 def test_auto_stays_in_memory_when_everything_fits(tmp_path: Path) -> None:
     report = _runner(tmp_path).run(_flow("auto"))
-    assert report.run_mode == {"mode": "memory", "setting": "auto", "reason": ""}
+    assert report.run_mode == {"mode": "memory", "setting": "auto", "reason": "", "profile": "balanced"}
     assert not [entry for entry in report.logs if entry.node_name == "Modo de execução"]
 
 
@@ -127,7 +127,7 @@ def test_big_volume_answer_runs_without_asking(tmp_path: Path) -> None:
     report = _runner(tmp_path, SMALL).run(_flow("large"))
     assert report.node_results["fonte"].status == "executed"
     assert "pergunta_memoria" not in report.node_results["fonte"].extra
-    assert report.run_mode == {"mode": "large", "setting": "large", "reason": ""}
+    assert report.run_mode == {"mode": "large", "setting": "large", "reason": "", "profile": "balanced"}
 
 
 def test_the_source_is_estimated_once_per_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

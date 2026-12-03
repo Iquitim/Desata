@@ -1,9 +1,10 @@
 // Execução do fluxo… (spec 052, RF-5231..5234): limites de tempo e memória guardados em `workflow.execution`
-// (e removidos quando voltam ao padrão), e o modo de execução (spec 053, RF-5311). O Perfil (054) entra na spec dele.
+// (e removidos quando voltam ao padrão), o modo de execução (spec 053, RF-5311) e o perfil (spec 054, RF-5431).
 
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { profileLabel, profileSection } from './perf_ui.js';
 import { modeLabel, modeSection } from './run_mode_ui.js';
 import { isWorkflowQueued } from './run_queue_ui.js';
 import { isStopping, stopRun } from './run_stop.js';
@@ -55,7 +56,7 @@ function fmtMem(mb) {
 }
 
 function summaryText(state) {
-  return `${modeLabel(state.mode)} · ${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)}`;
+  return `${modeLabel(state.mode)} · ${profileLabel(state.profile)} · ${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)}`;
 }
 
 /** Abre o diálogo Execução do fluxo… (RF-5231). */
@@ -101,8 +102,10 @@ export function openRunSettings() {
 
   let close = () => {};
   const mode = modeSection(state, { onChange: draw, close: () => close() });
+  const profile = profileSection(state, draw);
   const body = h('div', { class: 'run-cfg-form' },
     mode,
+    profile,
     h('div', { class: 'run-cfg-section' },
       h('h3', { class: 'run-cfg-heading' }, 'Limites de proteção'),
       h('div', { class: 'field' },
@@ -135,7 +138,7 @@ export function openRunSettings() {
     actions: [
       button({ label: 'Restaurar padrão', variant: 'ghost', onClick: () => {
         Object.assign(state, DEFAULTS); timeInput.value = '0'; memInput.value = '0';
-        mode.redraw(); draw();
+        mode.redraw(); profile.redraw(); draw();
       } }),
       button({ label: 'Cancelar', variant: 'ghost', onClick: () => close() }),
       button({ icon: 'check', label: 'Aplicar', variant: 'primary', onClick: () => { save(state); close(); } }),

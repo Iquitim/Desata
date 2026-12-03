@@ -319,6 +319,9 @@ export const api = {
     request('POST', '/api/execute', { workflow, target_node_id: targetNodeId, hold_exports: holdExports, espaco, memoria_ok: memoriaOk, resume, modo }),
   // As caixas que precisam da tabela inteira no grande volume (spec 053, RF-5314)
   largeCheck: (workflow) => request('POST', '/api/execute/grande-volume', { workflow }),
+  // Desempenho do programa (spec 054): o perfil e a memória para os resultados
+  performance: () => request('GET', '/api/desempenho'),
+  updatePerformance: (change) => request('PUT', '/api/desempenho', change),
   pendingExports: (workflow, targetNodeId = null) =>
     request('POST', '/api/exports/pending', { workflow, target_node_id: targetNodeId }),
   columnValues: (wfId, nodeId, anchor, column, limit = 500, search = '') =>

@@ -19,6 +19,7 @@ from prodata.ingestion import DatasetStore
 from prodata.scheduling.service import SchedulingService
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
+from prodata.services.perf_settings import PerfSettings
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.trust import TrustRegistry
@@ -49,6 +50,7 @@ class Services:
     history: RunHistory
     team: TeamService
     catalog: CatalogService
+    perf: PerfSettings  # spec 054: o perfil do programa e a memória para os resultados
 
 
 def get_services(request: Request) -> Services:

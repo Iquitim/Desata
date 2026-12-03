@@ -889,11 +889,11 @@ def limites(pg: Page) -> None:
     menu_item.click()
     dlg = pg.locator("dialog[open]")
     dlg.wait_for(timeout=5000)
-    # O Modo chegou na spec 053 (T04); o Perfil fica oculto até a 054.
+    # O Modo chegou na spec 053 (T04) e o Perfil, na 054 (T06).
     dlg_text = dlg.inner_text()
     check(
-        "diálogo Execução do fluxo mostra o Modo (053) e ainda não o Perfil (054)",
-        "modo de execução" in dlg_text.lower() and "perfil" not in dlg_text.lower(),
+        "diálogo Execução do fluxo mostra o Modo (053) e o Perfil (054)",
+        "modo de execução" in dlg_text.lower() and "perfil" in dlg_text.lower(),
         dlg_text,
     )
     # Escolhe 15 min e 2 GB para conferir visual e resumo nos dois temas.
@@ -901,11 +901,11 @@ def limites(pg: Page) -> None:
     dlg.locator(".run-cfg-preset", has_text="2 GB").click()
     summary = dlg.locator(".run-cfg-summary").inner_text()
     check(
-        "diálogo Execução do fluxo mostra resumo com o modo, 15 min e 2 GB (sem perfil)",
+        "diálogo Execução do fluxo mostra resumo com o modo, o perfil, 15 min e 2 GB",
         "15 min" in summary
         and "2 GB" in summary
         and "modo automático" in summary.lower()
-        and "perfil" not in summary.lower(),
+        and "perfil equilibrado" in summary.lower(),
         summary,
     )
     _shots(pg, "execucao-fluxo")
@@ -1338,7 +1338,7 @@ def memoria_estimada(pg: Page) -> None:
         result = next(iter(report["node_results"].values()))
         check(
             "Usar o modo grande volume executa em partes, sem perguntar de novo",
-            result["status"] == "executed" and report["run_mode"] == {"mode": "large", "setting": "large", "reason": ""},
+            result["status"] == "executed" and {k: report["run_mode"][k] for k in ("mode", "setting", "reason")} == {"mode": "large", "setting": "large", "reason": ""},
             report.get("run_mode"),
         )  # fmt: skip
         notice = page.locator(".run-notice").last
@@ -1386,12 +1386,12 @@ def modo_grande_volume(pg: Page) -> None:
             }"""
         )
         dlg = _open_run_settings(page)
-        cards = dlg.locator(".rm-mode")
+        cards = dlg.locator(".rm-mode[data-mode]")
         check(
             "três modos, cada um com o desenho e a frase; Automático é o padrão e vem marcado",
-            cards.count() == 3 and dlg.locator(".rm-art svg").count() == 3
-            and dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Automático")
-            and "padrão" in dlg.locator('.rm-mode[aria-checked="true"]').inner_text(),
+            cards.count() == 3 and dlg.locator(".rm-mode[data-mode] .rm-art svg").count() == 3
+            and dlg.locator('.rm-mode[data-mode][aria-checked="true"]').inner_text().startswith("Automático")
+            and "padrão" in dlg.locator('.rm-mode[data-mode][aria-checked="true"]').inner_text(),
             dlg.inner_text(),
         )  # fmt: skip
         whole = dlg.locator(".rm-whole")
@@ -1408,13 +1408,13 @@ def modo_grande_volume(pg: Page) -> None:
         check("no Memória, a lista some", whole.is_hidden())
         dlg.locator(".rm-mode[data-mode=memory]").press("ArrowDown")  # as setas mudam a escolha
         check("as setas passam para o Grande volume",
-              dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Grande volume")
+              dlg.locator('.rm-mode[data-mode][aria-checked="true"]').inner_text().startswith("Grande volume")
               and whole.is_visible())  # fmt: skip
         summary = dlg.locator(".run-cfg-summary").inner_text()
         check("o resumo diz o modo", "modo grande volume" in summary.lower(), summary)
         dlg.locator("button", has_text="Restaurar padrão").click()
         check("Restaurar padrão volta ao Automático",
-              dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Automático"))  # fmt: skip
+              dlg.locator('.rm-mode[data-mode][aria-checked="true"]').inner_text().startswith("Automático"))  # fmt: skip
         whole.locator(".rm-whole-box").first.click()
         page.wait_for_timeout(300)
         check(
@@ -1620,6 +1620,80 @@ def paralelo(pg: Page) -> None:
         base.stop_server(server)
 
 
+PORT_PROFILES = 8800
+
+
+def perfis(pg: Page) -> None:
+    """Spec 054, RF-5431..5435: os três perfis em Execução do fluxo… (desenho, frase e o efeito neste computador) e o
+    diálogo Exibir → Desempenho do programa (perfil do programa; a memória para os resultados com o aviso acima de 50%,
+    o personalizado e Voltar ao do perfil), valendo na hora."""
+    folder = Path(tempfile.mkdtemp(prefix="conferir-perfis-"))
+    server = base.start_server(folder / "dados", PORT_PROFILES, "ana")
+    page = pg.context.new_page()
+    try:
+        base.ready(page, f"http://127.0.0.1:{PORT_PROFILES}/")
+        base.new_flow(page)
+        dlg = _open_run_settings(page)
+        cards = dlg.locator(".rm-mode[data-profile]")
+        cards.first.locator(".pf-effect").wait_for(timeout=10000)
+        check(
+            "Execução do fluxo… mostra os três perfis, cada um com o desenho e o efeito neste computador",
+            cards.count() == 3 and dlg.locator(".rm-mode[data-profile] svg").count() == 3
+            and "caixas ao mesmo tempo" in cards.nth(1).inner_text() and "uma caixa por vez" in cards.nth(2).inner_text(),
+            dlg.inner_text(),
+        )  # fmt: skip
+        dlg.locator('.rm-mode[data-profile="high"]').click()
+        check(
+            "o resumo diz o perfil",
+            "perfil alta performance" in dlg.locator(".run-cfg-summary").inner_text().lower(),
+        )
+        _shots(page, "perfil-fluxo")
+        dlg.locator("button", has_text="Aplicar").click()
+        check(
+            "o perfil fica no fluxo",
+            page.evaluate("() => window.__S.store.workflow.execution?.profile") == "high",
+        )
+        page.locator("#topActions .top-menu", has_text="Exibir").click()
+        page.locator(".menu-item", has_text="Desempenho do programa").click()
+        prog = page.locator("dialog[open]", has=page.locator(".pf-range"))
+        prog.wait_for(timeout=10000)
+        prog.locator('.rm-mode[data-profile="low"]').click()
+        page.wait_for_function(
+            "() => document.querySelector('dialog[open] .rm-mode[data-profile=\"low\"]')?.getAttribute('aria-checked') === 'true'",
+            timeout=10000,
+        )
+        info = page.evaluate("() => fetch('/api/desempenho').then((r) => r.json())")
+        check("escolher o perfil do programa vale na hora", info["perfil"] == "low", info["perfil"])
+        prog.locator("details.pf-advanced summary").click()
+        top = int(prog.locator(".pf-range").get_attribute("max") or 0)
+        prog.locator(".pf-range").evaluate(
+            "(el, v) => { el.value = String(v); el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); }",
+            top,
+        )
+        page.wait_for_function(
+            "() => document.querySelector('dialog[open] .pf-origin')?.textContent.startsWith('Personalizado')",
+            timeout=10000,
+        )
+        check("acima de metade da memória, o aviso aparece", prog.locator(".pf-warn").is_visible())
+        chosen = int(prog.locator(".pf-range").input_value())  # o controle anda de 256 em 256 MB
+        limit = page.evaluate("() => fetch('/api/performance').then((r) => r.json())")["limite_resultados"]
+        check("a memória personalizada vale na hora", limit == chosen * 2**20, (limit, chosen))
+        _shots(page, "desempenho-programa")
+        prog.locator("button", has_text="Voltar ao do perfil").click()
+        page.wait_for_function(
+            "() => document.querySelector('dialog[open] .pf-origin')?.textContent.startsWith('O do perfil')",
+            timeout=10000,
+        )
+        check(
+            "Voltar ao do perfil desfaz",
+            page.evaluate("() => fetch('/api/desempenho').then((r) => r.json())")["memoria_personalizada_mb"]
+            is None,
+        )
+    finally:
+        page.close()
+        base.stop_server(server)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1636,6 +1710,7 @@ CHECKS_097 = {
     "modo_grande_volume": modo_grande_volume,
     "progresso_real": progresso_real,
     "paralelo": paralelo,
+    "perfis": perfis,
 }
 
 
