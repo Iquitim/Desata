@@ -31,6 +31,12 @@ class Plan:
     alone: set[str] = field(default_factory=set)
     keys: dict[str, set[str]] = field(default_factory=dict)
     max_parallel: int = 1
+    # Admissão pela memória (RF-5402): quanto a caixa deve ocupar, perguntado na hora de começar (as entradas já
+    # estão prontas), e quanto cabe. Sem ``budget``, não há admissão.
+    cost_of: Callable[[str], int] = lambda _node_id: 0
+    budget: Callable[[], int] | None = None
+    # Avisado a cada rodada com as caixas prontas que esperam memória (para o andamento).
+    on_wait: Callable[[list[str]], None] = lambda _ids: None
 
 
 def dependencies(
@@ -60,23 +66,33 @@ def run(plan: Plan, step: Callable[[str], None]) -> None:
         return
     done: set[str] = set()
     running: dict[Future[None], str] = {}
+    costs: dict[str, int] = {}
     with ThreadPoolExecutor(max_workers=plan.max_parallel, thread_name_prefix="caixa") as pool:
         while pending or running:
-            for node_id in _ready(plan, pending, done, set(running.values())):
+            picked, waiting = _ready(plan, pending, done, set(running.values()), costs)
+            plan.on_wait(waiting)
+            for node_id in picked:
                 pending.remove(node_id)
                 running[pool.submit(step, node_id)] = node_id
             if not running:  # nada pronto nem em curso: dependência que nunca termina (não deveria acontecer)
                 raise RuntimeError(f"Caixas sem como começar: {', '.join(pending)}")
             finished, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in finished:
-                done.add(running.pop(future))
+                node_id = running.pop(future)
+                done.add(node_id)
+                costs.pop(node_id, None)
                 future.result()  # um erro inesperado do agendador sobe (o da caixa já virou resultado)
 
 
-def _ready(plan: Plan, pending: list[str], done: set[str], running: set[str]) -> list[str]:
-    """As que podem começar agora, na ordem do fluxo. (Com uma sozinha em curso, nada é escolhido: ela começou com
-    nada em curso e ``run`` só volta a escolher quando algo termina.)"""
+def _ready(
+    plan: Plan, pending: list[str], done: set[str], running: set[str], costs: dict[str, int]
+) -> tuple[list[str], list[str]]:
+    """As que podem começar agora, na ordem do fluxo, e as prontas que esperam memória. (Com uma sozinha em curso,
+    nada é escolhido: ela começou com nada em curso e ``run`` só volta a escolher quando algo termina.)"""
     picked: list[str] = []
+    waiting: list[str] = []
+    room = plan.budget() if plan.budget is not None and running else None
+    used = sum(costs.get(n, 0) for n in running)
     busy = set().union(*(plan.keys.get(n, set()) for n in running))
     waiting_keys: set[str] = set()  # chave de uma caixa anterior que ainda não começou: a vez é dela
     for node_id in pending:
@@ -89,7 +105,16 @@ def _ready(plan: Plan, pending: list[str], done: set[str], running: set[str]) ->
                 if not running and not picked:
                     picked.append(node_id)
                 break  # a sozinha espera as que estão em curso, e nada passa na frente dela
+            cost = plan.cost_of(node_id) if plan.budget is not None else 0
+            if (running or picked) and plan.budget is not None:
+                room = plan.budget() if room is None else room
+                if used + cost > room:  # junto com as outras não cabe: espera a vez (RF-5402)
+                    waiting.append(node_id)
+                    waiting_keys |= mine
+                    continue
+            costs[node_id] = cost
+            used += cost
             picked.append(node_id)
             busy |= mine
         waiting_keys |= mine
-    return picked
+    return picked, waiting

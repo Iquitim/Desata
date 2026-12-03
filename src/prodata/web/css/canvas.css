@@ -275,6 +275,13 @@ g.edge.held .edge-line { stroke: var(--marca-org, #a9852f); stroke-dasharray: 6 
 .node-plan-chip { background: var(--accent); color: var(--surface); }
 .node-plan { background: var(--surface); color: var(--text-2); border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .node-plan .icon { color: var(--accent); }
+.node.run-mem .node-card { border-color: var(--warn); border-style: dashed; opacity: .85; }
+.node-mem-chip {
+  position: absolute; z-index: 3; right: 8px; top: -9px; display: inline-flex; align-items: center; gap: 3px;
+  height: 17px; padding: 0 6px; border-radius: 999px; font: 600 var(--fs-2xs) var(--font); white-space: nowrap;
+  color: var(--text); background: var(--warn-weak, var(--surface)); border: 1px solid var(--warn); box-shadow: var(--shadow-sm);
+}
+.node-mem-chip .icon { color: var(--warn); }
 
 /* Animações discretas (spec 025): só ao executar e ao criar. Com o programa parado, nada se move. */
 .edge-flow { fill: none; stroke: var(--accent); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 1 13; pointer-events: none; animation: edge-flow .7s linear infinite; }

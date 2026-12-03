@@ -28,3 +28,18 @@ fluxo termina antes.
 ### Dica
 - Ramos independentes lado a lado no desenho aproveitam o paralelismo; uma corrente longa de caixas, uma depois da
   outra, não.
+
+## Memória e recursos (T02 — RF-5402, RF-5403)
+
+### Como funciona
+- **Esperando memória:** uma caixa só começa junto com as que já estão rodando se, somadas, cabem na memória para os
+  resultados. Se não cabem, ela espera uma terminar: o cartão fica com o selo "esperando memória" e a barra de status
+  diz quantas esperam. Sozinha, a caixa começa sempre.
+- **Uma de cada vez onde precisa:** caixas que gravam no mesmo arquivo, chamam a mesma API, leem do mesmo banco ou
+  do Jira rodam uma depois da outra, na ordem do fluxo. Caixas de arquivos, APIs ou bancos diferentes rodam juntas.
+
+### Dica
+- Se muitas caixas ficam "esperando memória", o perfil Baixo consumo (uma de cada vez) ou o grande volume deixam a
+  execução mais previsível.
+
+- **Print:** um ramo esperando memória (selo no cartão) ao lado de outro rodando.

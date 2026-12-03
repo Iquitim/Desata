@@ -1,7 +1,7 @@
 # Tarefas da spec 054 (0.9.7)
 
 - [x] T01 Agendador de caixas por entradas prontas, relatório em ordem, laços em sequência (RF-5401, RF-5406)
-- [ ] T02 Admissão pela memória e recursos exclusivos em ordem (RF-5402, RF-5403)
+- [x] T02 Admissão pela memória e recursos exclusivos em ordem (RF-5402, RF-5403)
 - [ ] T03 Parar e limites com várias caixas em curso; tela com várias caixas acesas e faixas na linha do tempo (RF-5404, RF-5405)
 - [ ] T04 Cache compartilhado: mesma leitura uma vez, subfluxo, impressão sem nome e posição, origens separadas (RF-5411..5414)
 - [ ] T05 DuckDB em Join, Summarize, Sort e Unique, com transbordo e equivalência (RF-5421..5423)

@@ -152,6 +152,7 @@ export function showProgress(progress) {
   const plan = new Set(progress?.plan_nodes || []); // spec 053: as caixas do plano que vai ao disco agora
   const fraction = progress?.andamento?.fraction ?? null;
   // spec 054: várias caixas ao mesmo tempo (sem a lista, a resposta antiga com uma só)
+  const waitingMemory = new Set(progress?.waiting_memory || []); // spec 054, RF-5402
   const runningNow = new Set(progress?.running_all || (progress?.running ? [progress.running] : []));
   for (const [id, { el }] of nodeEls) {
     const done = progress?.done?.[id];
@@ -162,6 +163,7 @@ export function showProgress(progress) {
     el.classList.toggle('run-wait', !!progress && order.has(id) && !done && !runningNow.has(id));
     el.classList.toggle('run-plan', inPlan);
     planChip(el, inPlan);
+    memoryChip(el, waitingMemory.has(id) && !done);
     progressBar(el, now || inPlan ? fraction : null);
   }
   els.viewport.classList.toggle('is-running', !!progress);
@@ -189,6 +191,14 @@ function planChip(el, on) {
   const chip = el.querySelector(':scope > .node-plan-chip');
   if (!on) { chip?.remove(); return; }
   if (!chip) el.append(h('span', { class: 'node-plan-chip', title: 'Estas caixas leem e calculam juntas, em partes, numa leitura só' }, icon('stack', 11), 'parte do mesmo plano'));
+}
+
+/** Pronta, mas junto com as que estão rodando não caberia na memória: espera a vez (spec 054, RF-5402). */
+function memoryChip(el, on) {
+  const chip = el.querySelector(':scope > .node-mem-chip');
+  el.classList.toggle('run-mem', on);
+  if (!on) { chip?.remove(); return; }
+  if (!chip) el.append(h('span', { class: 'node-mem-chip', title: 'Pronta para rodar, mas junto com as caixas em curso não caberia na memória: começa quando uma delas terminar' }, icon('clock', 11), 'esperando memória'));
 }
 
 /** Depois de executar no grande volume: a caixa do meio do plano não guarda resultado (spec 053, RF-5312). */

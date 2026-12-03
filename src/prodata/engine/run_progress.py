@@ -85,6 +85,7 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
     return {
         "running": current["running"],
         "running_all": list(current.get("running_all") or []),  # spec 054
+        "waiting_memory": list(current.get("waiting_memory") or []),  # spec 054, RF-5402
         "done": dict(current["done"]),
         "detail": detail,
         "order": list(current["order"]),

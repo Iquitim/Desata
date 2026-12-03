@@ -89,7 +89,9 @@ export function statusRunText(progress = store.progress) {
   }
   if (progress.order?.length) {
     const done = Object.keys(progress.done || {}).length;
-    return `Executando… ${done}/${progress.order.length}${progress.detail ? ` · ${progress.detail}` : ''}`;
+    const waiting = progress.waiting_memory?.length || 0; // spec 054: junto com as outras, não caberia
+    const memory = waiting ? ` · ${waiting === 1 ? '1 caixa esperando' : `${waiting} caixas esperando`} memória` : '';
+    return `Executando… ${done}/${progress.order.length}${progress.detail ? ` · ${progress.detail}` : ''}${memory}`;
   }
   return progress.detail || 'Executando…';
 }

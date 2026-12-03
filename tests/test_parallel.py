@@ -219,3 +219,113 @@ def test_report_order_is_the_flow_order_even_when_a_fast_branch_ends_first(
     report = _runner(tmp_path).run(flow)
     assert list(report.node_results) == order
     assert [log.node_id for log in report.logs] == order
+
+
+# ------------------------------------------------------------------ T02: memória e recursos (RF-5402, RF-5403)
+
+
+def _csv_runner(tmp: Path, memory: int) -> WorkflowRunner:
+    store = DatasetStore(tmp / "ds", max_bytes=2**31)
+    rows = "".join(f"{i};texto da linha {i}\n" for i in range(120_000)).encode()
+    for name in ("esq.csv", "dir.csv"):
+        store.save(name, io.BytesIO(b"id;obs\n" + rows))
+    (tmp / "exp").mkdir(exist_ok=True)
+    runner = WorkflowRunner(ResultCache(tmp / "cache", memory_bytes=memory), store, tmp / "exp")
+    return runner.with_stores(memory_ok=frozenset({"esq", "dir"}))  # a pergunta da 053 respondida: Continuar
+
+
+def _two_branches() -> Workflow:
+    source = lambda node_id: {"id": node_id, "type": "io.input_data", "config": {"dataset": f"{node_id}.csv"}}  # noqa: E731
+    return _flow(
+        [source("esq"), source("dir"), _select("sa"), _select("sb")],
+        [("esq", "out", "sa", "in"), ("dir", "out", "sb", "in")],
+    )
+
+
+def test_branches_that_do_not_fit_together_wait_for_memory(tmp_path: Path, slow_select: list[Any]) -> None:
+    """RF-5402, CA-02: cada ramo cabe sozinho, os dois juntos não: rodam um depois do outro, com "esperando memória"."""
+    runner = _csv_runner(tmp_path, memory=6 * 2**20)
+    seen: list[list[str]] = []
+    stop = threading.Event()
+
+    def poll() -> None:
+        while not stop.is_set():
+            if waiting := runner.progress("paralelo").get("waiting_memory"):
+                seen.append(waiting)
+            time.sleep(0.02)
+
+    watcher = threading.Thread(target=poll)
+    watcher.start()
+    try:
+        report = runner.run(_two_branches())
+    finally:
+        stop.set()
+        watcher.join()
+    assert all(r.status == "executed" for r in report.node_results.values()), report.node_results
+    spans = {s[0]: s for s in slow_select}
+    assert not _overlap(spans["sa"], spans["sb"])
+    assert ["sb"] in seen
+
+
+def test_with_room_the_same_branches_run_together(tmp_path: Path, slow_select: list[Any]) -> None:
+    runner = _csv_runner(tmp_path, memory=2**30)
+    runner.run(_two_branches())
+    spans = {s[0]: s for s in slow_select}
+    assert _overlap(spans["sa"], spans["sb"])
+
+
+def test_two_outputs_to_the_same_file_run_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RF-5403, CA-03: dois Output Data no mesmo arquivo, um de cada vez, na ordem do fluxo; em arquivos diferentes,
+    juntos."""
+    spans = _slow(monkeypatch, ("io.output_data",))
+    out = lambda node_id, name: {"id": node_id, "type": "io.output_data",  # noqa: E731
+                                  "config": {"filename": name, "format": "csv", "if_exists": "replace"}}  # fmt: skip
+    runner = _runner(tmp_path)
+    same = _flow([_text("a"), _text("b"), out("o1", "saida"), out("o2", "saida")],
+                 [("a", "out", "o1", "in"), ("b", "out", "o2", "in")])  # fmt: skip
+    report = runner.run(same)
+    assert all(r.status == "executed" for r in report.node_results.values()), report.node_results
+    assert spans["o2"][0] >= spans["o1"][1]  # o2 vem depois no fluxo: espera o1 terminar
+    spans.clear()
+    other = _flow([_text("a"), _text("b"), out("o1", "uma"), out("o2", "outra")],
+                  [("a", "out", "o1", "in"), ("b", "out", "o2", "in")])  # fmt: skip
+    runner.run(other)
+    assert _overlap(("o1", *spans["o1"]), ("o2", *spans["o2"]))
+
+
+def test_same_key_waits_for_the_earlier_box_even_if_ready_first() -> None:
+    """A caixa de depois, com a mesma chave, espera a de antes começar e terminar, mesmo pronta antes dela."""
+    started: dict[str, float] = {}
+    ended: dict[str, float] = {}
+
+    def step(node_id: str) -> None:
+        started[node_id] = time.perf_counter()
+        time.sleep(0.2)
+        ended[node_id] = time.perf_counter()
+
+    plan = scheduler.Plan(
+        order=["lenta", "antes", "depois"],
+        deps={"lenta": set(), "antes": {"lenta"}, "depois": set()},
+        keys={"antes": {"arquivo:x"}, "depois": {"arquivo:x"}},
+        max_parallel=4,
+    )
+    scheduler.run(plan, step)
+    assert started["depois"] >= ended["antes"]
+
+
+def test_resource_keys(tmp_path: Path) -> None:
+    from prodata.engine import parallel
+
+    runner = _runner(tmp_path)
+    wf = _flow(
+        [
+            {"id": "o", "type": "io.output_data", "config": {"filename": "Saida", "format": "csv"}},
+            {"id": "loop", "type": "io.api_loop", "config": {"source": "ibge"}},
+            {"id": "api", "type": "io.input_data", "config": {"dataset": "api:ibge"}},
+            _text("t"),
+        ],
+        [],
+    )
+    keys = {n: parallel.resource_keys(runner, wf, n) for n in ("o", "loop", "api", "t")}
+    assert keys["o"] == {"arquivo:" + str(runner.exports_dir / "Saida.csv").lower()}
+    assert keys["loop"] == {"api:ibge"} and keys["t"] == set()
