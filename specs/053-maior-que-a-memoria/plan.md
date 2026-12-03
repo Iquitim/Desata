@@ -61,6 +61,22 @@
   partes. `large_mode.check(workflow, order)` lista as caixas que vão trabalhar com a tabela inteira, com o motivo
   (RF-5314), para o diálogo; e, antes de carregar a entrada de uma delas, o tamanho é conferido pelo arquivo do disco
   e a execução para antes, se não couber. As caixas dos laços ficam fora do plano.
+- **O modo do fluxo (T04, RF-5302, RF-5303, RF-5311):** `Workflow.execution.mode` (`auto`, `memory`, `large`).
+  - **Automático:** quando o fluxo ganha a vez de executar, `large_mode.decide` estima as fontes (Input Data de
+    arquivo, pasta e banco, fora dos laços e sem limite de linhas) pelo mesmo `io_sources.estimate_input` que a caixa
+    usa antes de ler; passando do que cabe, o fluxo inteiro roda no grande volume. A estimativa fica guardada para a
+    caixa não estimar de novo (a contagem do banco não roda duas vezes). Sem ninguém olhando, a mesma decisão (RF-5303).
+  - O relatório diz o modo usado (`ExecutionReport.run_mode`: modo, o que estava escolhido e o motivo), o aviso de fim
+    diz "no modo grande volume" e o Log ganha uma linha com o motivo quando o Automático escolheu o grande volume.
+  - **Pergunta de memória:** o terceiro botão, **Usar o modo grande volume**, só aparece quando ele ajuda de verdade
+    (`MemoryAskError.large`): fonte que lê em partes (CSV, Parquet, Arrow, JSON Lines, pasta deles, banco que lê em
+    lotes) e fluxo fora do grande volume. Excel, JSON em lista e o CNPJ continuam com Parar e Continuar assim mesmo. A
+    resposta vale para aquela execução (`ExecuteRequest.modo`), como o Continuar assim mesmo.
+  - **Diálogo Execução do fluxo…:** os três modos em cartões com um desenho e uma frase; no Automático e no Grande
+    volume, a lista das caixas que precisam da tabela inteira, com o motivo (`POST /api/execute/grande-volume`, pelo
+    `large_mode.check`), cada uma levando à caixa no desenho.
+  - **Mensagem do limite de memória** (`engine/limits.py`): fora do grande volume, a sugestão volta a dizer "ou use o
+    modo grande volume (Execução do fluxo…)"; a mensagem da estimativa sem ninguém olhando também.
 - Tela: `results.js`, perfil e dashboard pedem páginas ao servidor, que lê com `scan_ipc().slice()`; perfil com
   agregações em `LazyFrame`.
 
