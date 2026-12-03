@@ -13,9 +13,9 @@ cada um com o executor do programa: tempo total, pico de memória e CPU, e o tem
 
 ``--modo`` (spec 053): ``memory``, ``large`` ou ``ambos``. Em ``ambos``, cada modo roda num processo separado (a
 memória de um não contamina o outro), as tabelas gravadas são comparadas e o CA-02 é conferido (decisão de 2026-12-03): o fluxo ler →
-filtrar → resumir → gravar Parquet dá a mesma tabela; com 30 mi de linhas ou mais, usa no grande volume menos de 1/4
-da memória do modo memória; e, com as medições de 10 mi e de 30 mi gravadas, a memória do grande volume cresce menos
-de 20% de uma para a outra.
+filtrar → resumir → gravar Parquet dá a mesma tabela; com 30 mi de linhas ou mais, usa no grande volume menos de 1/10
+da memória do modo memória; e, com as medições de 10 mi e de 30 mi gravadas, a memória do grande volume sobe menos de
+300 MB de uma para a outra.
 """
 
 from __future__ import annotations
@@ -218,17 +218,20 @@ def _same(a: pl.DataFrame, b: pl.DataFrame) -> bool:
 CA02_LINHAS = (10_000_000, 30_000_000)
 
 
+CA02_SUBIDA_MB = 300
+
+
 def crescimento(rotulo: str) -> tuple[float, str] | None:
-    """CA-02 da spec 053: quanto a memória do grande volume cresce de 10 mi para 30 mi de linhas (as duas medições
-    gravadas); com o aviso, se passar de 20%."""
+    """CA-02 da spec 053: quantos MB a memória do grande volume sobe de 10 mi para 30 mi de linhas (as duas medições
+    gravadas); com o aviso, se passar de 300 MB."""
     arquivos = [OUT / f"{rotulo}-{n // 1000}k-modos.json" for n in CA02_LINHAS]
     if not all(a.is_file() for a in arquivos):
         return None
     menor, maior = (json.loads(a.read_text(encoding="utf-8"))["ca02_mb"]["grande"] for a in arquivos)
-    subiu = maior / menor - 1
+    subiu = round(maior - menor, 1)
     return subiu, (
-        f"CA-02: de 10 mi para 30 mi, o grande volume cresceu {subiu:.0%}, não menos de 20%"
-        if subiu >= 0.2
+        f"CA-02: de 10 mi para 30 mi, o grande volume subiu {subiu} MB, não menos de {CA02_SUBIDA_MB} MB"
+        if subiu >= CA02_SUBIDA_MB
         else ""
     )
 
@@ -255,9 +258,9 @@ def ambos(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
     memoria = {f["id"]: f for f in por_modo["memory"]["fluxos"]}
     grande = {f["id"]: f for f in por_modo["large"]["fluxos"]}
     ca02 = (grande["medicao_ca02"]["subiu_mb"], memoria["medicao_ca02"]["subiu_mb"])
-    if linhas >= CA02_LINHAS[1] and not ca02[0] < ca02[1] / 4:
+    if linhas >= CA02_LINHAS[1] and not ca02[0] < ca02[1] / 10:
         avisos.append(
-            f"CA-02: o grande volume subiu {ca02[0]} MB, não menos de 1/4 dos {ca02[1]} MB do modo memória"
+            f"CA-02: o grande volume subiu {ca02[0]} MB, não menos de 1/10 dos {ca02[1]} MB do modo memória"
         )
     shutil.rmtree(pasta, ignore_errors=True)
     return {"rotulo": rotulo, "linhas": linhas, "modos": por_modo, "ca02_mb": {"grande": ca02[0], "memoria": ca02[1]},
@@ -329,7 +332,7 @@ def main() -> int:
             f"CA-02: grande volume {junto['ca02_mb']['grande']} MB contra {junto['ca02_mb']['memoria']} MB no modo memória"
         )
         if (cresceu := crescimento(args.rotulo)) is not None:
-            print(f"CA-02: de 10 mi para 30 mi, o grande volume cresceu {cresceu[0]:.0%}")
+            print(f"CA-02: de 10 mi para 30 mi, o grande volume subiu {cresceu[0]} MB")
             avisos += [cresceu[1]] if cresceu[1] else []
         print("\n".join(avisos) if avisos else "Mesmas tabelas nos dois modos; CA-02 cumprido.")
         print(f"Gravado: {destino}")
