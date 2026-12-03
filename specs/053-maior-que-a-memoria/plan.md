@@ -34,6 +34,10 @@
   (o DuckDB lendo o plano do Polars e devolvendo um plano) não fica em partes quando devolve todas as linhas: o pico
   crescia com a tabela (2,1 GB com 120 mi), e juntar as colunas calculadas ao lado das originais obrigava o Polars a
   guardar o lado mais rápido.
+  **Revisão de 2026-12-03 (T08):** o `map_batches` sobre a tabela inteira escondia do Polars as colunas usadas, e a
+  leitura trazia todas. O código passa a rodar como expressão sobre uma estrutura só com as colunas que a fórmula
+  cita (`pl.struct(citadas).map_batches(..., is_elementwise=True)`): as outras passam direto, ou nem são lidas.
+  As alteradas ficam no lugar e as novas vão para o fim, na ordem das fórmulas, como no modo memória.
 - Configuração que precisa da tabela inteira (amostra aleatória, Join pela data anterior) diz por quê
   (`NotStreamableError`), para a tela mostrar antes de executar (RF-5314).
 - `ToolSpec` ganha `streaming: bool` e as ferramentas compatíveis implementam `lazy(inputs: dict[str, LazyFrame],
