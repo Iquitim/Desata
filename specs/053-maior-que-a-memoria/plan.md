@@ -163,5 +163,20 @@
 - `tests/test_estimate.py` (cada formato, erro máximo de 50% nos dados de referência), `tests/test_streaming_equiv.py`
   (cada ferramenta compatível, nos dois modos, mesmo resultado), `tests/test_big_volume.py` (fronteiras do plano,
   ramo que divide, parar antes com a lista, progresso), `tests/test_make_room.py`.
-- `scripts/medir_motor.py` com 10 mi de linhas nos dois modos (CA-02).
+- `scripts/medir_motor.py --modo ambos` (T09): cada modo num processo separado, as tabelas gravadas comparadas (a
+  menos do último dígito das somas de decimais em paralelo) e o CA-02 conferido.
+- **O que a medição de 10 mi de linhas mostrou (revisão de 2026-12-03, T09), pela memória privada do processo:**
+  - o `pl.scan_csv` do Polars 2.1, no Windows, cresce com o arquivo (~870 MB para um CSV de 260 MB, ~1,6 GB para um
+    de 800 MB, com ou sem `low_memory`, com qualquer tamanho de pedaço, também pelo `collect_batches`): o CSV do
+    grande volume passa a ser lido em blocos de bytes cortados numa quebra de linha fora das aspas, e cada bloco pelo
+    mesmo `read_csv` com as mesmas opções do modo memória e o esquema da inferência (`ingestion/csv_parts.py`); a
+    conferência dos zeros à esquerda no arquivo inteiro também vai bloco a bloco;
+  - o `read_csv` com limite de linhas carrega o arquivo inteiro: a amostra da estimativa passa a ser lida de um
+    temporário com os mesmos bytes (+640 MB virou o custo de iniciar as threads);
+  - gravar o plano no disco com zstd custava ~400 MB a mais que sem compressão; os arquivos do plano (o cache) passam
+    a lz4 (metade do custo, ainda compactos);
+  - resultado: com 30 mi de linhas, o CA-02 sobe 757 MB no grande volume contra 3,8 GB no modo memória (20%), e o
+    fluxo típico, 1,7 GB contra 10,1 GB; com 10 mi, 664 MB contra 1,7 GB (39%): o custo fixo do grande volume
+    (~650 MB numa máquina de 16 núcleos: os blocos lidos em paralelo, a gravação, as threads) ainda pesa perto do
+    modo memória nesse tamanho. Ordenar (Sort) guarda todas as linhas também no grande volume.
 - `scripts/conferir_tela_097.py`: `grande_volume` (pergunta, diálogo do modo, barra de progresso, aviso das colunas).
