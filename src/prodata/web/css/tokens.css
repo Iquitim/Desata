@@ -54,6 +54,8 @@
   --series-6: #008300;
   --series-7: #6250d6;
   --series-8: #e34948;
+  /* mapa de calor (spec 051): um tom só, do claro ao forte; os níveis se distinguem pela claridade */
+  --heat-1: #fde7d3; --heat-2: #f9c08f; --heat-3: #f2924e; --heat-4: #db6421; --heat-5: #a8420a;
   --chart-grid: #e7e7e2;
 
   --q-ok: #1a7f4f;
@@ -139,6 +141,8 @@
     --series-6: #f1fa8c;
     --series-7: #7b8ac4;
     --series-8: #ff5555;
+    /* mapa de calor: do apagado ao brilhante no escuro */
+    --heat-1: #4f3420; --heat-2: #7f4c25; --heat-3: #b9692c; --heat-4: #ec8a3a; --heat-5: #ffb36b;
     --chart-grid: #3b3e50;
     --q-ok: #50fa7b;
     --q-empty: #ffb86c;
@@ -208,6 +212,8 @@
   --series-6: #f1fa8c;
   --series-7: #7b8ac4;
   --series-8: #ff5555;
+  /* mapa de calor: do apagado ao brilhante no escuro */
+  --heat-1: #4f3420; --heat-2: #7f4c25; --heat-3: #b9692c; --heat-4: #ec8a3a; --heat-5: #ffb36b;
   --chart-grid: #3b3e50;
   --q-ok: #50fa7b;
   --q-empty: #ffb86c;

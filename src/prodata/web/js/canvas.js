@@ -44,6 +44,7 @@ import { containerMenu, dropContainer, placeContainerEl, renameContainer, render
 import { cacheActions, selectionActions } from './canvas_actions.js';
 import { renderNodes } from './canvas_nodes.js';
 import { applyFlip } from './canvas_flip.js';
+import { initHeatLegend } from './canvas_heat.js';
 import { isFlipped } from './perf_state.js';
 import { openPanel } from './perf_panel.js';
 import { CARD_H, CARD_W, hiddenNodes, setContainersCollapsed, setNodesCollapsed } from './canvas_collapse.js';
@@ -687,6 +688,7 @@ export function initCanvas(root, opts = {}) {
   root.addEventListener('contextmenu', onContextMenu);
   initBiHover(root); // prévia do visual nas caixas de BI (spec 042)
   initDistant(root, { revealRect }); // spec 055: caixa distante
+  initHeatLegend(root); // mapa de calor (spec 051)
   initMinimap(root, { // spec 055
     panBy: (dx, dy) => { view.x += dx; view.y += dy; applyView(); },
     zoomAt: (pt, factor) => { const r = els.viewport.getBoundingClientRect(); zoomBy(factor, r.left + view.x + pt.x * view.zoom, r.top + view.y + pt.y * view.zoom); },
@@ -719,6 +721,7 @@ export function initCanvas(root, opts = {}) {
   on('sources', () => render()); // fonte que falta neste computador (spec 040)
   on('timing', () => render()); // tempo nas caixas (spec 041)
   on('flip', () => { render(); applyFlip(); }); // desempenho nas caixas (spec 051): o giro no elemento que já existe
+  on('heat', () => render()); // mapa de calor (spec 051)
   on('wires', () => render()); // fios organizados ou curvos (spec 041)
   on('comments', () => render()); // selo dos comentários nas caixas (spec 048)
   on('cleaning', () => render()); // ponto das recomendações de limpeza (spec 048)

@@ -27,7 +27,7 @@ import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js'
 import { openSpacesDialog } from './team_spaces.js';
 import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
-import { flipAll, flipOn, setFlipOn } from './perf_state.js';
+import { HEAT_METRICS, flipAll, flipOn, heatMetric, setFlipOn, setHeatMetric } from './perf_state.js';
 import { panelOpen, togglePanel } from './perf_panel.js';
 
 export { slowestNote } from './node_timing.js';
@@ -90,6 +90,10 @@ const viewItems = (a) => {
     ] },
     { label: 'Minimapa sempre à vista', checked: minimapOn(), title: 'Mostra o fluxo inteiro no canto sempre que ele não cabe na tela. Desligado, o minimapa só aparece quando uma caixa fica longe do fluxo.', onSelect: () => setMinimap(!minimapOn()) },
     { label: 'Tempo nas caixas', checked: timingOn(), onSelect: () => setTiming(!timingOn()) },
+    { label: 'Mapa de calor', icon: 'flame', value: heatMetric() ? HEAT_METRICS[heatMetric()].toLowerCase() : 'desligado', title: 'Pinta as caixas pelo tempo, pela memória ou pelas linhas: a de maior valor no tom mais forte', submenu: () => [
+      { label: 'Desligado', checked: !heatMetric(), radio: true, onSelect: () => setHeatMetric(null) },
+      ...Object.entries(HEAT_METRICS).map(([key, label]) => ({ label, checked: heatMetric() === key, radio: true, onSelect: () => setHeatMetric(key) })),
+    ] },
     { label: 'Desempenho nas caixas', checked: flipOn(), title: 'Um botão em cada caixa vira o cartão e mostra o tempo, a memória (RAM e disco), as linhas e o pico; Virar todas na barra do canvas (P)', onSelect: () => setFlipOn(!flipOn()) },
     { heading: 'Tabela e avisos' },
     { label: 'Resumo das colunas na tabela', checked: summaryShown(), onSelect: () => setSummary(!summaryShown()) },
@@ -129,6 +133,8 @@ export const commandList = (a) => [
   { name: 'Nova etapa', detail: 'agrupar caixas', icon: 'group', end: 'G', keywords: 'grupo organizar', run: a.newStage },
   { name: flipOn() ? 'Desligar o desempenho nas caixas' : 'Ligar o desempenho nas caixas', detail: 'o verso de cada caixa', icon: 'gauge', keywords: 'virar memoria tempo ram disco pico desempenho performance', run: () => setFlipOn(!flipOn()) },
   ...(flipOn() ? [{ name: 'Virar todas as caixas', detail: 'ou desvirar', icon: 'gauge', end: 'P', keywords: 'desempenho verso', run: flipAll }] : []),
+  ...Object.entries(HEAT_METRICS).map(([key, label]) => ({ name: `Mapa de calor: ${label.toLowerCase()}`, detail: heatMetric() === key ? 'ligado' : 'pintar as caixas', icon: 'flame', keywords: 'calor heatmap desempenho cores lenta pesada', run: () => setHeatMetric(key) })),
+  ...(heatMetric() ? [{ name: 'Desligar o mapa de calor', icon: 'flame', keywords: 'calor heatmap', run: () => setHeatMetric(null) }] : []),
   { name: panelOpen() ? 'Fechar o painel de desempenho' : 'Painel de desempenho', detail: 'memória, tempo, linha do tempo, avisos e histórico', icon: 'gauge', end: 'Ctrl+Shift+P', keywords: 'desempenho performance memoria ram disco historico execucoes linha do tempo avisos', run: togglePanel },
   { name: 'Modo foco', detail: 'só o fluxo na tela', icon: 'maximize', end: 'F11', keywords: 'tela cheia esconder paineis', run: a.focusFromAnywhere },
   { name: 'Trocar o tema', detail: 'claro ou escuro', icon: 'moon', keywords: 'dark escuro claro aparencia', run: a.toggleTheme },

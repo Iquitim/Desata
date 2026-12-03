@@ -39,3 +39,18 @@ export function flipAll() {
   else for (const n of store.workflow?.nodes || []) flipped.add(n.id);
   emit('flip');
 }
+
+// ------------------------------------------------------------------ mapa de calor (RF-5131..5134)
+
+const HEAT_KEY = 'prodata.view.heat';
+export const HEAT_METRICS = { time: 'Tempo', memory: 'Memória', rows: 'Linhas' };
+let heat = HEAT_METRICS[storage(HEAT_KEY, null)] ? storage(HEAT_KEY, null) : null;
+
+/** A métrica do mapa de calor, ou `null` (desligado, o padrão). */
+export const heatMetric = () => heat;
+
+export function setHeatMetric(metric) {
+  heat = HEAT_METRICS[metric] ? metric : null;
+  persist(HEAT_KEY, heat);
+  emit('heat');
+}

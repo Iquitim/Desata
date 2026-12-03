@@ -202,3 +202,53 @@
 }
 .pp-pill .icon { color: var(--accent); }
 .pp-pill b { font-variant-numeric: tabular-nums; color: var(--text-2); }
+
+/* ------------------------------------------------------------------ mapa de calor (RF-5131..5134) */
+.node[data-heat="1"] { --heat-c: var(--heat-1); }
+.node[data-heat="2"] { --heat-c: var(--heat-2); }
+.node[data-heat="3"] { --heat-c: var(--heat-3); }
+.node[data-heat="4"] { --heat-c: var(--heat-4); }
+.node[data-heat="5"] { --heat-c: var(--heat-5); }
+.node[data-heat] > .node-card, .node[data-heat] > .node-back {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--heat-c) 75%, transparent), 0 0 16px 3px color-mix(in srgb, var(--heat-c) 40%, transparent), var(--shadow-sm);
+}
+.node.selected[data-heat] > .node-card, .node.selected[data-heat] > .node-back {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in srgb, var(--heat-c) 75%, transparent), 0 0 16px 3px color-mix(in srgb, var(--heat-c) 40%, transparent);
+}
+/* a faixa fica logo abaixo do cartão, como um sublinhado: não cobre nada da frente nem do verso */
+.node-heat {
+  position: absolute; z-index: 2; left: 12px; right: 12px; bottom: -8px; height: 4px; pointer-events: none;
+  border-radius: 999px; background: var(--heat-c);
+}
+.node.compact > .node-heat { left: 8px; right: 8px; }
+/* o verso usa o mesmo tom no número da métrica escolhida (RF-5134) */
+body[data-heat="time"] .node[data-heat] .nb-time .icon { color: var(--heat-c); }
+body[data-heat="memory"] .node[data-heat] .nb-ram { background: var(--heat-c); }
+body[data-heat="rows"] .node[data-heat] .nb-rows::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 2px; background: var(--heat-c); vertical-align: 0;
+}
+.heat-legend {
+  position: absolute; z-index: 9; left: 12px; bottom: 60px; width: 224px; padding: 8px 10px 10px; /* acima da barra do canvas */
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+  font: 400 var(--fs-xs) var(--font); color: var(--text-2);
+}
+.heat-legend[hidden] { display: none; }
+.heat-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.heat-title { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--text); }
+.heat-title .icon { color: var(--heat-4); }
+.heat-close {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-2); cursor: pointer;
+}
+.heat-close:hover { background: var(--surface-3); color: var(--text); }
+.heat-metrics { display: flex; gap: 2px; padding: 2px; margin-bottom: 8px; border-radius: var(--radius); background: var(--surface-2); }
+.heat-metric {
+  flex: 1; padding: 3px 0; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer;
+  color: var(--text-2); font: 600 var(--fs-2xs) var(--font);
+}
+.heat-metric[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.heat-metric:focus-visible, .heat-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.heat-steps { display: flex; gap: 2px; height: 10px; }
+.heat-steps span { flex: 1; border-radius: 2px; }
+.heat-range { display: flex; justify-content: space-between; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.heat-empty { margin: 0; color: var(--text-3); }

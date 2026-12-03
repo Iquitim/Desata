@@ -17,6 +17,7 @@ import { cleaningCount } from './cleaning_ui.js';
 import { newsOf } from './public_news.js';
 import { flipButton, flipKey, nodeBack } from './canvas_flip.js';
 import { isFlipped } from './perf_state.js';
+import { heatOf, heatTitle, refreshHeat } from './canvas_heat.js';
 
 const ANNOT_CHARS = 19; // o que cabe na caixa, em letras: não depende de a fonte já ter carregado
 const ANNOT_TAIL = 8;
@@ -96,13 +97,15 @@ function buildNode(n, hidden) {
       sourceProblem(n.id) && (sourceProblem(n.id).state === 'sample' ? 'source-sample' : 'source-missing'),
       driftHit(n.id) && 'drift-hit',
       !store.inspect.via && store.inspect.nodeId === n.id && 'inspected'],
-    dataset: { id: n.id, category: spec?.category || 'prep', ...(driftHit(n.id) ? { drift: driftHit(n.id).join(', ') } : {}) },
+    dataset: { id: n.id, category: spec?.category || 'prep', ...(driftHit(n.id) ? { drift: driftHit(n.id).join(', ') } : {}),
+      ...(heatOf(n.id) ? { heat: String(heatOf(n.id).level) } : {}) }, // mapa de calor (spec 051)
     style: { transform: `translate(${n.x}px, ${n.y}px)`, width: `${nodeWidth(n)}px`, height: `${nodeHeight(n)}px` },
   },
   h('div', {
     class: 'node-card',
     title: [n.label || spec?.name, res?.annotation, res?.extra?.disk_note, res?.error,
       cp && status === 'held' ? `Não executou: o ponto de cache “${cp.label || toolOf(cp)?.name}” já tem o resultado.` : null,
+      heatTitle(n.id),
     ].filter(Boolean).join('\n'),
   },
   h('span', { class: 'node-icon' }, icon(spec?.icon || 'info', 16)),
@@ -112,6 +115,7 @@ function buildNode(n, hidden) {
   h('span', { class: 'node-status', title: STATUS_TITLES[status] })),
   nodeBack(n),
   flipButton(n),
+  heatOf(n.id) ? h('span', { class: 'node-heat', 'aria-hidden': 'true' }) : null,
   res?.extra?.dq_failed ? h('span', { class: 'node-alert', title: 'Linhas que falharam nas regras: saem por [F]' },
     `${res.extra.dq_failed} falharam`) : null,
   missingBadge(n),
@@ -146,7 +150,8 @@ function nodeKey(n, hidden) {
     Boolean(schemaChange(n.id)), driftHit(n.id)?.join(',') || null, // formato da fonte mudou (spec 046)
     commentCount(n.id), cleaningCount(n.id), newsOf(n.id)?.novo ? newsOf(n.id).texto : null, // comentários abertos e recomendações de limpeza (spec 048)
     Boolean(res?.extra?.plano), // parte do mesmo plano (spec 053)
-    flipKey(n.id)]); // o verso da caixa (spec 051): a opção e os números, não o lado virado
+    flipKey(n.id), // o verso da caixa (spec 051): a opção e os números, não o lado virado
+    heatOf(n.id)?.level || null, heatTitle(n.id)]); // mapa de calor (spec 051)
 }
 
 /**
@@ -219,6 +224,7 @@ function planBadge(n) {
 export function renderNodes() {
   const wf = store.workflow;
   state.held = heldBy();
+  refreshHeat(); // os níveis do mapa de calor, uma vez por desenho
   const alive = new Set();
   // Caixa recém-criada surge com um leve crescimento; abrir um fluxo não anima nada.
   const unseen = nodesWorkflow === wf.id ? wf.nodes.filter((n) => !nodeEls.has(n.id)) : [];

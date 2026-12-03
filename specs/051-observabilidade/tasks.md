@@ -10,6 +10,6 @@ junto com as demais specs no fechamento da 0.9.7.
 - [x] T04 Histórico local: gravar, rotação, exportar, apagar, rotas (RF-5151..5155)
 - [x] T05 Desempenho nas caixas: opção em Exibir, botão de virar, verso, Virar todas (RF-5111..5116)
 - [x] T06 Painel de desempenho: programa, fluxo, linha do tempo, avisos, histórico (RF-5121..5127)
-- [ ] T07 Mapa de calor com legenda (RF-5131..5134)
+- [x] T07 Mapa de calor com legenda (RF-5131..5134)
 - [ ] T08 Conferências de tela nos dois temas
 - [ ] T09 Guia, manual, contexto para IA, prints nas duas marcas (RF-5171) *(no fechamento da 0.9.7, depois de todas as specs)*

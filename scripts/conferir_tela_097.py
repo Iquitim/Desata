@@ -2016,6 +2016,90 @@ def painel_desempenho(pg: Page) -> None:
     pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
 
 
+def mapa_calor(pg: Page) -> None:
+    """Spec 051, RF-5131..5134, CA-04: o mapa de calor pinta as caixas pela métrica (tempo, memória, linhas), relativo
+    ao fluxo, com a legenda que troca a métrica e desliga; a caixa sem valor fica neutra; o verso usa o mesmo tom."""
+    base.new_flow(pg)
+    pg.evaluate(
+        "() => import('/static/js/perf_state.js').then((P) => { P.setHeatMetric(null); P.setFlipOn(false); })"
+    )
+    ids = pg.evaluate(
+        """() => { const A = window.__A;
+          const g = A.addNode('io.generate_rows', 80, 80, { mode: 'numbers', column: 'n', start: 1, end: 200000, step: 1, __label: 'Muitos números' }).id;
+          const f = A.addNode('prep.formula', 340, 80, { formulas: [{ target: 'new', column: 'dobro', type: 'Float64', expression: '[n] * 2' }], __label: 'Dobro' }).id;
+          const s = A.addNode('transform.summarize', 600, 80, { aggregations: [{ column: 'dobro', agg: 'sum', alias: 'total' }], __label: 'Soma' }).id;
+          const t = A.addNode('io.text_input', 80, 280, { table: { columns: ['a'], rows: [['1']] }, __label: 'Pequena' }).id;
+          const x = A.addNode('prep.select', 340, 280, { __label: 'Sem fio' }).id;
+          A.connect(g, 'out', f, 'in'); A.connect(f, 'out', s, 'in');
+          return { g, f, s, t, x }; }"""
+    )
+    base.run(pg)
+    check("desligado (o padrão): nenhuma caixa pintada e sem legenda",
+          pg.locator(".node[data-heat]").count() == 0 and not pg.locator(".heat-legend").is_visible())  # fmt: skip
+    pg.locator("#topActions .top-menu", has_text="Exibir").click()
+    pg.locator(".menu-item", has_text="Mapa de calor").click()
+    pg.locator(".menu-item", has_text="Memória").click()
+    legend = pg.locator(".heat-legend")
+    legend.wait_for(timeout=5000)
+    level = lambda key: pg.locator(f'.node[data-id="{ids[key]}"]').get_attribute("data-heat")  # noqa: E731
+    check(
+        "Memória: o maior resultado no tom mais forte, o menor no mais claro, a caixa sem valor neutra",
+        level("f") == "5" and level("t") == "1" and level("x") is None,
+        {k: level(k) for k in ids},
+    )  # fmt: skip
+    check("a legenda: a métrica, os cinco tons e a escala com unidades",
+          legend.locator(".heat-steps span").count() == 5 and "B" in legend.locator(".heat-range").inner_text()
+          and legend.locator('.heat-metric[aria-checked="true"]').inner_text() == "Memória")  # fmt: skip
+    title = pg.locator(f'.node[data-id="{ids["f"]}"] .node-card').get_attribute("title") or ""
+    check(
+        "o valor na dica da caixa", "Mapa de calor · Memória:" in title and "o maior do fluxo" in title, title
+    )
+    toolbar = pg.locator("#canvasToolbar").bounding_box()
+    box = legend.bounding_box()
+    assert toolbar and box
+    check(
+        "a legenda não cobre a barra do canvas",
+        box["y"] + box["height"] < toolbar["y"] or box["x"] > toolbar["x"] + toolbar["width"],
+        (box, toolbar),
+    )
+    _shots(pg, "mapa-calor")
+    legend.locator('.heat-metric[data-metric="rows"]').click()
+    check(
+        "trocar para Linhas na legenda repinta (o que gera 200 mil no forte)",
+        level("g") == "5" and level("t") == "1",
+        {k: level(k) for k in ids},
+    )
+    legend.locator('.heat-metric[data-metric="time"]').click()
+    executed = pg.evaluate(
+        "() => Object.entries(window.__S.store.execution.node_results).filter(([, r]) => r.status === 'executed').map(([id]) => id)"
+    )
+    painted = pg.locator(".node[data-heat]").count()
+    check(
+        "Tempo: só as caixas executadas ganham cor",
+        painted == len(executed) and painted >= 3,
+        (painted, executed),
+    )
+    pg.evaluate(
+        "() => import('/static/js/perf_state.js').then((P) => { P.setHeatMetric('memory'); P.setFlipOn(true); })"
+    )
+    node = pg.locator(f'.node[data-id="{ids["f"]}"]')
+    node.locator(".node-flip").click()
+    pg.wait_for_timeout(450)
+    colors = pg.evaluate(
+        """(id) => { const el = document.querySelector(`.node[data-id='${id}']`);
+          return [getComputedStyle(el.querySelector('.nb-ram')).backgroundColor, getComputedStyle(el.querySelector('.node-heat')).backgroundColor]; }""",
+        ids["f"],
+    )
+    check("o verso usa o mesmo tom na barra da memória", colors[0] == colors[1], colors)
+    _shots(pg, "mapa-calor-verso")
+    legend.locator(".heat-close").click()
+    check(
+        "o × da legenda desliga o mapa",
+        pg.locator(".node[data-heat]").count() == 0 and not legend.is_visible(),
+    )
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -2036,6 +2120,7 @@ CHECKS_097 = {
     "cnpj_alfa": cnpj_alfa,
     "desempenho_caixa": desempenho_caixa,
     "painel_desempenho": painel_desempenho,
+    "mapa_calor": mapa_calor,
 }
 
 
