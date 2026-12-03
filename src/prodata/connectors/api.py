@@ -133,10 +133,13 @@ class ApiClient:
         *,
         pace: Callable[[], None] | None = None,
         request_limit: int | None = None,
+        on_throttle: Callable[[], None] | None = None,
     ) -> None:
         self.d = definition
         self.secret = secret
         self.pace = pace or (lambda: None)
+        # Avisado quando a API responde 429, antes de esperar: o API Loop diminui o ritmo (spec 054, RF-5407).
+        self.on_throttle = on_throttle or (lambda: None)
         self.request_limit = request_limit
         self.requests = 0
         self._policy = api_policy.load_policy()
@@ -378,6 +381,8 @@ class ApiClient:
                 renewed = True
                 self._oauth_token(renew=True)
                 continue
+            if answer.status == 429:
+                self.on_throttle()
             if answer.status in retry and attempt < d.retries:
                 self._wait(attempt, answer.headers)
                 attempt += 1

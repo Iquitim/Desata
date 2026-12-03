@@ -115,5 +115,7 @@ fluxo termina antes.
   todos os núcleos dentro de cada caixa; o DuckDB e as caixas a mais ao mesmo tempo custam um pouco). Ela ajuda quando
   o fluxo tem vários ramos pesados ou caixas que não caberiam na memória. O Baixo consumo é mais lento (uma caixa por
   vez, mais disco) e usa bem menos memória.
-- **Fluxo de exemplo (CA-01):** 6,2 s em sequência, 5,5 s com caixas ao mesmo tempo (−11%). Quase todo o tempo está
-  no API Loop dos municípios (5,3 s, uma chamada por estado), e caixas ao mesmo tempo não aceleram uma caixa só.
+- **Fluxo de exemplo (CA-01):** na 0.9.6, 6,2 s, quase todos no API Loop dos municípios (5,3 s: 5 chamadas por
+  segundo). Agora o exemplo chama o IBGE com 8 chamadas ao mesmo tempo e até 40 por segundo: 1,85 s com uma caixa por
+  vez e 1,13 s com caixas ao mesmo tempo (−39%; medianas de 12 rodadas alternadas). Se uma API responder 429, o API
+  Loop passa a uma chamada por vez e avisa no verso da caixa.

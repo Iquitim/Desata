@@ -64,6 +64,8 @@ def api_section() -> dict[str, list[dict[str, Any]]]:
                 source=MUNICIPIOS_ID,
                 columns={"sigla": "sigla"},
                 reuse=True,
+                concurrency=8,  # spec 054, RF-5407: o IBGE aguenta; a caixa cede se a API pedir (429)
+                calls_per_second=40,
             ),
             _node(
                 "n_api_contagem",

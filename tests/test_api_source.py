@@ -847,3 +847,74 @@ def test_preview_warns_about_plain_http(
 def test_bad_definition_is_refused_on_save(client: Any) -> None:
     res = client.put("/api/apis/ruim", json={"source": {"id": "ruim", "name": "x", "url": "ftp://a/b"}})
     assert res.status_code in (400, 422)
+
+
+# ------------------------------------------------------------------ 429 no API Loop (spec 054, RF-5407)
+
+
+def _counting_server(throttle_first: bool) -> tuple[Handler, dict[str, Any]]:
+    """Uma API que demora um pouco em cada chamada e anota quantas estavam em curso quando cada uma começou.
+    Com ``throttle_first``, o primeiro pedido responde 429 (com Retry-After 0)."""
+    import threading
+    import time
+
+    lock = threading.Lock()
+    state: dict[str, Any] = {"in_flight": 0, "seen": {}, "throttled": not throttle_first}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        code = request.url.path.rsplit("/", 1)[1]
+        with lock:
+            if not state["throttled"]:
+                state["throttled"] = True
+                return httpx.Response(429, headers={"retry-after": "0"})
+            state["in_flight"] += 1
+            state["seen"][code] = state["in_flight"]
+        time.sleep(0.02)
+        with lock:
+            state["in_flight"] -= 1
+        return httpx.Response(200, json=[{"v": f"valor de {code}"}])
+
+    return handler, state
+
+
+def test_loop_goes_one_call_at_a_time_after_a_429(serve: Any) -> None:
+    """CA-08: depois do 429, as chamadas seguintes vão uma por vez, e a tabela sai na ordem da entrada."""
+    handler, state = _counting_server(throttle_first=True)
+    serve(handler)
+    ids = [f"i{n:02d}" for n in range(40)]
+    out = loop(pl.DataFrame({"id": ids}), concurrency=8)
+    assert out.slowed and out.errors.height == 0
+    assert out.table["id"].to_list() == ids and out.table["v"].to_list() == [f"valor de {i}" for i in ids]
+    late = [state["seen"][i] for i in ids[16:]]  # as que começaram bem depois do 429
+    assert max(late) == 1
+
+
+def test_loop_without_429_keeps_calls_together(serve: Any) -> None:
+    """O controle do teste acima: sem 429, várias chamadas ficam em curso ao mesmo tempo."""
+    handler, state = _counting_server(throttle_first=False)
+    serve(handler)
+    out = loop(pl.DataFrame({"id": [f"i{n:02d}" for n in range(40)]}), concurrency=8)
+    assert not out.slowed and max(state["seen"].values()) > 1
+
+
+def test_the_box_says_it_slowed_down(serve: Any, runner: WorkflowRunner, apis: ApiStore) -> None:
+    answers = iter([httpx.Response(429, headers={"retry-after": "0"})])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/lista":
+            return httpx.Response(200, json=[{"id": 1}, {"id": 2}])
+        return next(answers, None) or api_server(request)
+
+    serve(handler)
+    report = runner.run(api_flow(LOOP_NODE, edges=LOOP_EDGE))
+    result = report.node_results["l"]
+    assert result.status == "executed", result.error
+    assert any("uma chamada por vez" in w for w in result.extra.get("warnings", []))
+
+
+def test_the_sample_calls_the_ibge_faster() -> None:
+    """RF-5407: o exemplo chama com 8 ao mesmo tempo e até 40 por segundo."""
+    from prodata.samples.workflows import demo_workflow
+
+    node = next(n for n in demo_workflow()["nodes"] if n["type"] == "io.api_loop")
+    assert node["config"]["concurrency"] == 8 and node["config"]["calls_per_second"] == 40

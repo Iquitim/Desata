@@ -370,7 +370,7 @@ Entradas: `in` (Entrada). Saídas: `out` (Respostas), `errors` (Chamadas com err
 - `columns` ({}): De onde vem cada variável. Cada valor da coluna escolhida gera uma chamada à API
 - `keep_columns` (true): Manter as colunas da tabela de entrada. Cada linha de resposta sai ao lado da linha que a pediu
 - `concurrency` (4): Chamadas ao mesmo tempo. De 1 a 16
-- `calls_per_second` (5.0): Chamadas por segundo. De 0 a 1000. Respeita o limite da API. 0 = sem limite
+- `calls_per_second` (5.0): Chamadas por segundo. De 0 a 1000. Respeita o limite da API. 0 = sem limite. Se a API pedir para ir mais devagar (HTTP 429), a caixa passa a uma chamada por vez
 - `max_calls` (1000): Limite de pedidos à API. De 1 a 1000000. Conta todos os pedidos, com páginas e novas tentativas. Ao chegar aqui, a caixa para, e o que faltou sai em E
 - `stop_after_failures` (10): Parar depois de quantas falhas seguidas. De 0 a 100000. Evita insistir numa API fora do ar ou com credencial errada. 0 = não para
 - `on_error` ("continue"): Se uma chamada falhar. Opções: `continue`, `stop`

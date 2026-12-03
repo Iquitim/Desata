@@ -187,7 +187,7 @@ class ApiLoopConfig(ToolConfig):
         ge=0,
         le=1000,
         title="Chamadas por segundo",
-        description="Respeita o limite da API. 0 = sem limite.",
+        description="Respeita o limite da API. 0 = sem limite. Se a API pedir para ir mais devagar (HTTP 429), a caixa passa a uma chamada por vez.",
     )
     max_calls: int = Field(
         1000,
@@ -265,6 +265,8 @@ def api_loop(ctx: NodeContext, cfg: ApiLoopConfig) -> NodeOutput:
         warnings.append(f"{result.truncated} chamadas pararam no limite de páginas da API.")
     if result.stopped:
         warnings.insert(0, f"Parou antes do fim: {result.stopped}")
+    if result.slowed:  # spec 054, RF-5407
+        warnings.append("A API pediu para ir mais devagar: a caixa passou a fazer uma chamada por vez.")
     extra: dict[str, Any] = {
         "api_calls": result.calls,
         "api_failed": result.failed,

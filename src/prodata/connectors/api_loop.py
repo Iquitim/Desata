@@ -49,6 +49,8 @@ class LoopResult:
     requests: int = 0
     # Por que a caixa parou antes de chamar tudo.
     stopped: str = ""
+    # A API respondeu 429 e a caixa passou a fazer uma chamada por vez (spec 054, RF-5407).
+    slowed: bool = False
 
 
 def run_loop(
@@ -82,7 +84,9 @@ def run_loop(
         )
     run = _LoopRun(origin, calls.height, stop_on_error, stop_after_failures, progress)
     with (
-        ApiClient(source, secret, pace=_Pace(per_second), request_limit=max_calls) as client,
+        ApiClient(
+            source, secret, pace=_Pace(per_second), request_limit=max_calls, on_throttle=run.slowed.set
+        ) as client,
         ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool,
     ):
         list(pool.map(lambda item: run.call(client, item), calls.to_dicts()))
@@ -91,6 +95,7 @@ def run_loop(
     result = _loop_tables(df, calls, used, run.rows, run.errors, keep_columns, run.truncated)
     result.requests = client.requests
     result.stopped = run.stopped
+    result.slowed = run.slowed.is_set()
     return result
 
 
@@ -139,6 +144,9 @@ class _LoopRun:
         self.first_error = ""
         self.stop = threading.Event()
         self.lock = threading.Lock()
+        # Depois de um 429, uma chamada por vez até o fim (spec 054, RF-5407).
+        self.slowed = threading.Event()
+        self.one_at_a_time = threading.Lock()
 
     def halt(self, reason: str) -> None:
         self.stopped = self.stopped or reason
@@ -153,7 +161,11 @@ class _LoopRun:
                 return
             if empty := [p for p, v in values.items() if v is None]:
                 raise ApiError(f"Valor vazio em [{self.origin[empty[0]]}]: a chamada não foi feita.")
-            result = client.fetch(values)
+            if self.slowed.is_set():
+                with self.one_at_a_time:
+                    result = client.fetch(values)
+            else:
+                result = client.fetch(values)
             self.rows[index] = result.rows
             with self.lock:
                 self.in_a_row = 0
