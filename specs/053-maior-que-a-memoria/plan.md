@@ -36,8 +36,18 @@
 - `engine/plan_lazy.py` (novo): agrupa caixas compatíveis ligadas em sequência num plano; fronteiras: caixa não
   compatível, saída com mais de um consumidor (vira `sink_ipc` no cache e `scan_ipc` em cada ramo), caixa que a tela
   está inspecionando, ponto de cache. Cada plano termina em `sink_ipc` (resultado no cache) ou na gravação do Output.
-- Fontes: `scan_csv` (com as opções de leitura convertidas), `scan_parquet`, `scan_ipc`; Excel em blocos (`fastexcel`
-  com `skip_rows` e `n_rows`); banco em lotes (cursor com `fetchmany`); pasta como concatenação de `scan_*`.
+- Fontes (`ingestion/scan.py`, `nodes/lazy_io.py`): `scan_csv` (com as opções de leitura convertidas), `scan_parquet`,
+  `scan_ipc`, `scan_ndjson`; pasta como concatenação dos `scan_*`, com a coluna do arquivo e o aviso das colunas
+  diferentes. CSV fora do UTF-8: convertido em partes para um temporário em UTF-8 (o Polars só lê UTF-8 em partes). Os
+  zeros à esquerda seguem a regra do modo memória, conferida no arquivo inteiro numa passada em partes.
+- **Banco em lotes:** o connectorx entrega o resultado em lotes (`return_type="arrow_stream"`), gravados num Arrow
+  temporário que o plano lê em partes; a memória fica no tamanho de um lote. ODBC não lê em lotes: lê como hoje.
+- **Excel lido inteiro (revisão de 2026-12-02):** a biblioteca (`fastexcel`/calamine) carrega a aba inteira de qualquer
+  jeito, e ler em blocos com `skip_rows`/`n_rows` faria reler o arquivo do começo a cada bloco. Como uma aba do Excel
+  tem no máximo ~1 mi de linhas, a aba é lida inteira e as caixas seguintes seguem em partes. O mesmo vale para JSON
+  em lista, API, PDF, Jira, o CNPJ (que já lê com o filtro) e a fonte com limite de linhas.
+- Os temporários e as conexões do DuckDB vivem em `NodeContext.keep_alive` até o plano terminar; quem roda o plano
+  (T03) os fecha.
 - Antes de executar, `plan_lazy.check(workflow)` lista as caixas que vão materializar e a estimativa de cada entrada
   (RF-5314), para o diálogo e para parar antes.
 - Tela: `results.js`, perfil e dashboard pedem páginas ao servidor, que lê com `scan_ipc().slice()`; perfil com
