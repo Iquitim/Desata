@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from prodata.nodes.base import LazyOutput, NodeContext, NotStreamableError, lazy_of
+from prodata.nodes.base import LazyOutput, NodeContext, lazy_of
 from prodata.nodes.prep import SelectConfig, apply_select_lazy
 from prodata.nodes.transform import (
     JoinConfig,
@@ -44,7 +44,13 @@ def summarize_lazy(ctx: NodeContext, cfg: SummarizeConfig) -> LazyOutput:
     return LazyOutput(tables={"out": out})
 
 
-@lazy_of("transform.join")
+def _join_refuse(cfg: JoinConfig) -> str | None:
+    if cfg.match == "previous":
+        return "A junção pela data anterior mais próxima ordena as duas tabelas inteiras antes de juntar."
+    return None
+
+
+@lazy_of("transform.join", refuse=_join_refuse)
 def join_lazy(ctx: NodeContext, cfg: JoinConfig) -> LazyOutput:
     left, right = ctx.lazy_input("L"), ctx.lazy_input("R")
     left_names, right_names = list(left.collect_schema()), list(right.collect_schema())
@@ -57,10 +63,6 @@ def join_lazy(ctx: NodeContext, cfg: JoinConfig) -> LazyOutput:
         raise ValueError(f"Chave(s) inexistente(s) em [L]: {', '.join(missing)}")
     if missing := [c for c in right_on if c not in right_names]:
         raise ValueError(f"Chave(s) inexistente(s) em [R]: {', '.join(missing)}")
-    if cfg.match == "previous":
-        raise NotStreamableError(
-            "A junção pela data anterior mais próxima ordena as duas tabelas inteiras antes de juntar."
-        )
     clashes = {c: f"{cfg.right_prefix}{c}" for c in right_names if c in left_names}
     renamed = [clashes.get(k, k) for k in right_on]
     joined = left.join(

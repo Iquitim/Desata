@@ -34,12 +34,13 @@ from prodata.engine import (
     errors_pt,
     graph,
     isolated,
+    large_mode,
     limits,
     loops,
+    node_context,
     node_metrics,
     perf_warnings,
     run_progress,
-    subflow,
 )
 from prodata.engine import constants as constants_engine
 from prodata.engine import (
@@ -54,7 +55,7 @@ from prodata.engine.run_log import log_entry
 from prodata.engine.run_queue import RunQueue
 from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
-from prodata.nodes import REGISTRY, NodeContext, ToolSpec, formats_for, memory_guard
+from prodata.nodes import REGISTRY, NodeContext, ToolSpec
 from prodata.nodes.io import OutputDataConfig, export_path
 from prodata.scheduling.queue import hold_flow_mark
 from prodata.services.constants import ConstantStore
@@ -221,11 +222,14 @@ class WorkflowRunner:
             "external_lock_held": external_lock_held,
         }
         self._progress[workflow.id] = progress
+        # Grande volume (spec 053): o plano único em partes; as caixas dos laços ficam fora dele.
+        large_mode.start(progress, workflow, found.members)
         try:
             return self._run_locked(
                 workflow, order, progress, started, hold_exports, resolution, found, unattended=unattended
             )
         finally:
+            large_mode.finish(progress)
             self._progress.pop(workflow.id, None)
 
     def api_texts(self, node: Node) -> list[str]:
@@ -612,41 +616,28 @@ class WorkflowRunner:
             message, field = _validation_message(exc)
             return NodeResult(status="error", error=message, error_field=field)
         annotation = spec.annotation(cfg)
+        planned = large_mode.handle(
+            self, workflow, node, spec, cfg, annotation, results, fingerprints, progress, resolution, hold
+        )
+        if planned is not None:  # grande volume: parte do plano em partes (spec 053)
+            return planned
 
         try:
             inputs = self._gather_inputs(workflow, node, spec, results, fingerprints)
         except SkippedError as skip:
             return NodeResult(status="skipped", error=skip.message, annotation=annotation)
 
-        ctx = NodeContext(
+        ctx = node_context.build(
+            self,
+            workflow,
+            node,
             inputs.tables,
             inputs.models,
-            self.datasets,
-            self.exports_dir,
-            self.connections,
-            self.queries,
-            self.apis,
-            constants=resolution.values.get(node.id, {}) if resolution else {},
-            jira=self.jira,
-            workflow_id=workflow.id,
-            node_id=node.id,
-            state_root=self.state_dir,
-            hold=hold,
-            input_fingerprints=inputs.fingerprints,
-            injected=self.injected,
-            secret_key=self.secret_key,
-            samples=workflow.samples,  # spec 040: só valem quando a fonte não está neste computador
-            catalog_root=self.catalog_root,
-            team_holidays=self.team_holidays,
-            memory_ok=node.id in self.memory_ok,
-            memory_budget=memory_guard.budget(self.cache),
-            previous_bytes=memory_guard.previous_bytes(self.cache, workflow.id, node.id),
-            column_formats=formats_for(workflow, node.id),
+            inputs.fingerprints,
+            hold,
+            resolution,
+            progress,
         )
-        ctx.run_subflow = lambda child: subflow.run(self, workflow, node, child, ctx)
-        ctx.subflow_signature = lambda child: subflow.signature(self, child)
-        if progress is not None:
-            ctx.report = lambda text: progress.__setitem__("detail", text)
         started = time.perf_counter()
         corrupt_note: str | None = None
         try:

@@ -219,6 +219,8 @@ class ToolSpec:
     # Versão em partes (spec 053, RF-5313): mesma lógica, sem materializar. Presente = caixa compatível com o
     # modo grande volume ("lê em partes" no catálogo e no Manual).
     lazy: LazyFn | None = None
+    # A configuração que precisa da tabela inteira, conhecida antes de executar (RF-5314): devolve o motivo.
+    lazy_refuse: Callable[[Any], str | None] | None = None
 
     @property
     def streaming(self) -> bool:
@@ -297,16 +299,31 @@ def tool(
     return register
 
 
-def lazy_of(tool_type: str) -> Callable[[LazyFn], LazyFn]:
-    """Pendura a versão em partes numa ferramenta já registrada (spec 053, RF-5313)."""
+def lazy_of(tool_type: str, refuse: Callable[[Any], str | None] | None = None) -> Callable[[LazyFn], LazyFn]:
+    """Pendura a versão em partes numa ferramenta já registrada (spec 053, RF-5313). ``refuse``: o motivo quando a
+    configuração precisa da tabela inteira (amostra aleatória, Excel…), conhecido antes de executar (RF-5314); a
+    versão em partes recusa pela mesma regra."""
 
     def register(fn: LazyFn) -> LazyFn:
         if tool_type not in REGISTRY:
             raise RuntimeError(f"Ferramenta desconhecida para a versão em partes: {tool_type}")
-        REGISTRY[tool_type] = replace(REGISTRY[tool_type], lazy=fn)
+
+        def guarded(ctx: NodeContext, cfg: Any) -> LazyOutput:
+            if refuse is not None and (reason := refuse(cfg)):
+                raise NotStreamableError(reason)
+            return fn(ctx, cfg)
+
+        REGISTRY[tool_type] = replace(REGISTRY[tool_type], lazy=guarded, lazy_refuse=refuse)
         return fn
 
     return register
+
+
+def whole_table_reason(spec: ToolSpec, cfg: Any) -> str | None:
+    """Por que esta caixa, com esta configuração, precisa da tabela inteira; ``None`` quando lê em partes."""
+    if spec.lazy is None:
+        return f"{spec.name} trabalha com a tabela inteira."
+    return spec.lazy_refuse(cfg) if spec.lazy_refuse is not None else None
 
 
 # ---------------------------------------------------------------- descrição de formulários

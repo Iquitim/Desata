@@ -1,0 +1,59 @@
+"""O contexto que uma caixa recebe para executar: o mesmo no modo memória e no grande volume (spec 053)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import polars as pl
+
+from prodata.domain.workflow import Node, Workflow
+from prodata.engine import constants as constants_engine
+from prodata.engine import subflow
+from prodata.nodes import NodeContext, formats_for, memory_guard
+
+
+def build(
+    runner: Any,
+    workflow: Workflow,
+    node: Node,
+    tables: dict[str, pl.DataFrame],
+    models: dict[str, dict[str, Any]],
+    fingerprints: dict[str, str],
+    hold: bool,
+    resolution: constants_engine.Resolution | None,
+    progress: dict[str, Any] | None,
+    *,
+    lazy_inputs: dict[str, pl.LazyFrame] | None = None,
+) -> NodeContext:
+    ctx = NodeContext(
+        tables,
+        models,
+        runner.datasets,
+        runner.exports_dir,
+        runner.connections,
+        runner.queries,
+        runner.apis,
+        constants=resolution.values.get(node.id, {}) if resolution else {},
+        jira=runner.jira,
+        workflow_id=workflow.id,
+        node_id=node.id,
+        state_root=runner.state_dir,
+        hold=hold,
+        input_fingerprints=fingerprints,
+        injected=runner.injected,
+        secret_key=runner.secret_key,
+        samples=workflow.samples,  # spec 040: só valem quando a fonte não está neste computador
+        catalog_root=runner.catalog_root,
+        team_holidays=runner.team_holidays,
+        memory_ok=node.id in runner.memory_ok,
+        memory_budget=memory_guard.budget(runner.cache),
+        previous_bytes=memory_guard.previous_bytes(runner.cache, workflow.id, node.id),
+        column_formats=formats_for(workflow, node.id),
+        lazy_inputs=lazy_inputs or {},
+        keep_alive=progress.setdefault("keep_alive", []) if progress is not None else [],
+    )
+    ctx.run_subflow = lambda child: subflow.run(runner, workflow, node, child, ctx)
+    ctx.subflow_signature = lambda child: subflow.signature(runner, child)
+    if progress is not None:
+        ctx.report = lambda text: progress.__setitem__("detail", text)
+    return ctx

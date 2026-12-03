@@ -525,6 +525,58 @@ class ResultCache:
             self._profiles[key] = result
         return result
 
+    def table_path(self, workflow_id: str, node_id: str, port: str) -> Path:
+        """O Arrow de uma saída no disco (o mesmo nome que ``_persist`` grava)."""
+        return self.cache_dir / _safe(workflow_id) / f"{_safe(node_id)}__{_safe(port)}.arrow"
+
+    def put_written(
+        self,
+        workflow_id: str,
+        node_id: str,
+        ports: list[str],
+        *,
+        fingerprint: str,
+        extra: dict[str, Any],
+        elapsed_ms: float,
+        port_bytes: dict[str, int],
+        summary: Any,
+    ) -> NodeEntry:
+        """Registra um resultado que já está no disco (grande volume, spec 053): nada é lido para a memória; cada
+        tabela é lida sob demanda, como depois de reabrir o programa (RF-5241). O índice é atualizado igual."""
+        key = (workflow_id, node_id)
+        entry = NodeEntry(
+            fingerprint=fingerprint,
+            tables=self._make_lazy_tables(workflow_id, node_id, ports, key),
+            extra=extra,
+            elapsed_ms=elapsed_ms,
+            port_bytes=port_bytes,
+            saved_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        entry.summary = summary
+        folder = self.cache_dir / _safe(workflow_id)
+        if "~" not in workflow_id:
+            record = {
+                "fingerprint": fingerprint,
+                "ports": ports,
+                "port_bytes": port_bytes,
+                "elapsed_ms": elapsed_ms,
+                "extra": extra,
+                "saved_at": entry.saved_at,
+                "has_models": False,
+            }
+            cache_index.upsert_node(folder, node_id, record)
+            with self._lock:
+                self._last_written[workflow_id] = node_id
+            self._enforce_disk(workflow_id, node_id)
+        with self._lock:
+            self._entries[key] = entry
+            self._order[key] = None
+            self._order.move_to_end(key)
+            self._resize(key)
+            for stale in [k for k in self._profiles if k[:2] == key]:
+                del self._profiles[stale]
+        return entry
+
     def _persist(self, workflow_id: str, node_id: str, entry: NodeEntry) -> bool:
         """Grava as tabelas em Arrow de forma atômica (RF-5243) e atualiza ``indice.json`` (RF-5241, RF-5244)."""
         folder = self.cache_dir / _safe(workflow_id)

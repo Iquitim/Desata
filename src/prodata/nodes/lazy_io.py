@@ -14,12 +14,14 @@ from typing import Any
 
 import polars as pl
 
+from prodata.connectors.api_model import source_api_id
+from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import read_definition_to_file, source_query_id
+from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import LABEL_NAMES
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.ingestion.folders import folder_warnings, source_folder_id
 from prodata.ingestion.scan import scan_table, temporary
-from prodata.nodes import output_names
 from prodata.nodes.atomic import atomic_path
 from prodata.nodes.base import REGISTRY, LazyOutput, NodeContext, NotStreamableError, lazy_of
 from prodata.nodes.io import InputDataConfig, OutputDataConfig, export_target
@@ -35,7 +37,8 @@ def _whole(ctx: NodeContext, cfg: Any) -> LazyOutput:
 
 @lazy_of("io.input_data")
 def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
-    if not cfg.dataset or cfg.limit:
+    other = source_jira_id(cfg.dataset) or source_pdf_ref(cfg.dataset) or source_api_id(cfg.dataset)
+    if not cfg.dataset or cfg.limit or other is not None:  # API, PDF e Jira: lidos como no modo memória
         return _whole(ctx, cfg)
     folder_id = source_folder_id(cfg.dataset)
     if folder_id is not None:
@@ -118,15 +121,23 @@ def _folder(ctx: NodeContext, cfg: InputDataConfig, folder_id: str) -> LazyOutpu
     return LazyOutput(tables={"out": pl.concat(frames, how="diagonal_relaxed")}, extra=extra)
 
 
-@lazy_of("io.output_data")
+def _output_refuse(cfg: OutputDataConfig) -> str | None:
+    if cfg.format not in ("csv", "parquet", "arrow"):
+        return "O Excel é montado inteiro na memória antes de gravar."
+    if "{" in cfg.filename:
+        return "O nome dinâmico separa a tabela por valor: precisa da tabela inteira."
+    return None
+
+
+@lazy_of("io.output_data", refuse=_output_refuse)
 def output_lazy(ctx: NodeContext, cfg: OutputDataConfig) -> LazyOutput:
     """Grava em partes. O plano das caixas anteriores roda aqui, de uma vez, direto para o arquivo."""
     lf = ctx.lazy_input()
-    if len(ctx.lazy_inputs) > 1 or cfg.format not in ("csv", "parquet", "arrow"):
-        raise NotStreamableError("O Excel é montado inteiro na memória antes de gravar.")
+    if len(ctx.lazy_inputs) > 1:
+        raise NotStreamableError(
+            "Só o Excel recebe várias tabelas, montado inteiro na memória antes de gravar."
+        )
     names = lf.collect_schema().names()
-    if output_names.name_columns(cfg.filename, names):
-        raise NotStreamableError("O nome dinâmico separa a tabela por valor: precisa da tabela inteira.")
     path, action = export_target(ctx, cfg)
     with atomic_path(path) as tmp:
         match cfg.format:

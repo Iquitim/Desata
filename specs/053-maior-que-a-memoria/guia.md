@@ -54,3 +54,21 @@ resultado é o mesmo do modo memória.
   ordem das linhas (soma acumulada, Pareto, Record ID, primeiro/último, treino de modelos) podem dar outros números.
   O conteúdo e a quantidade de linhas do J não mudam.
 - **Sort:** linhas empatadas mantêm a ordem em que chegaram.
+
+## O plano único em partes (T03 — RF-5312, RF-5314, RF-5315)
+
+### Como funciona
+- No modo grande volume, as caixas compatíveis seguidas viram um plano só, lido e executado em partes: a fonte não é
+  lida inteira, e as caixas do meio não guardam resultado (aparecem como "parte do mesmo plano").
+- O resultado vai para o disco só onde precisa: quando uma saída alimenta duas caixas (cada ramo lê do disco, sem
+  refazer a leitura), antes de uma caixa que precisa da tabela inteira, no fim do fluxo e nos pontos de cache.
+- **Caixa que precisa da tabela inteira** recebe a tabela já reduzida pelas caixas anteriores. Se mesmo assim não
+  couber, a execução para antes de carregar, com o nome da caixa e a sugestão: filtrar ou resumir antes dela.
+- Antes de executar, a lista dessas caixas aparece no diálogo do modo (T04).
+
+### Dica
+- Ponha os filtros e os resumos o mais cedo possível no fluxo: o que vem depois recebe menos linhas, e as caixas que
+  precisam da tabela inteira cabem na memória.
+
+- **Prints (T07/T09):** caixas "parte do mesmo plano" no canvas; a parada antes de uma caixa que precisa da tabela
+  inteira.

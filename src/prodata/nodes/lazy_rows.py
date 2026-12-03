@@ -2,20 +2,20 @@
 Sample, Union e Text To Columns.
 
 Cada uma devolve planos (``LazyFrame``) com a **mesma lógica** do modo memória: as expressões vêm das mesmas funções
-(``simple_condition``, ``cleanse_exprs``, ``sort_keys``), e a Formula e o Filter por expressão rodam o mesmo SQL no
-DuckDB, que lê e devolve em partes. ``tests/test_streaming_equiv.py`` confere, caixa por caixa, que os dois modos dão a
+(``simple_condition``, ``cleanse_exprs``, ``sort_keys``), e a Formula e o Filter por expressão rodam o próprio código do
+modo memória, lote a lote. ``tests/test_streaming_equiv.py`` confere, caixa por caixa, que os dois modos dão a
 mesma tabela.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
-import duckdb
 import polars as pl
 
 from prodata.engine import formula
-from prodata.nodes.base import LazyOutput, NodeContext, NotStreamableError, lazy_of
+from prodata.nodes.base import LazyOutput, NodeContext, lazy_of
 from prodata.nodes.prep import (
     CleanseConfig,
     FilterConfig,
@@ -33,30 +33,16 @@ from prodata.nodes.transform import UnionConfig
 _MASK = "__pd_condicao"
 
 
-def _quote(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
+def _batches(lf: pl.LazyFrame, apply: Callable[[pl.DataFrame], pl.DataFrame]) -> pl.LazyFrame:
+    """O código do modo memória aplicado lote a lote, em partes (spec 053). As funções da linguagem de fórmulas
+    trabalham valor a valor (até ``Sum``, ``Average`` e ``Median`` somam colunas da mesma linha), então cada
+    lote dá o mesmo que a tabela inteira. Antes, o código roda uma vez numa tabela vazia com as mesmas colunas: confere
+    a fórmula (o erro aparece ao montar o plano, como no modo memória) e diz os tipos do resultado.
 
-
-def _duck(ctx: NodeContext, lf: pl.LazyFrame, used: list[str]) -> duckdb.DuckDBPyConnection:
-    """Uma conexão do DuckDB com só as colunas que a fórmula usa (lidas em partes), como ``t0``. Fica aberta até
-    o plano rodar. As outras colunas nunca passam pelo DuckDB, como no modo memória: o tipo delas não muda (e tipos
-    que o DuckDB não devolve ao Polars, como a duração, não atrapalham)."""
-    con = formula.connect()
-    ctx.keep_alive.append(con)
-    con.register("t0", lf.select(used) if used else lf.select(pl.lit(None).alias("__pd_vazio")))
-    return con
-
-
-def _side_by_side(lf: pl.LazyFrame, computed: pl.LazyFrame, order: list[str]) -> pl.LazyFrame:
-    """Junta as colunas calculadas ao lado das originais, linha a linha (o DuckDB mantém a ordem das linhas:
-    ``preserve_insertion_order``), e põe as colunas na ordem do modo memória."""
-    names = computed.collect_schema().names()
-    return pl.concat([lf.drop(names, strict=False), computed], how="horizontal").select(order)
-
-
-def _used(expressions: list[str], columns: list[str]) -> list[str]:
-    wanted = {c for e in expressions for c in formula.referenced_columns(e)}
-    return [c for c in columns if c in wanted]
+    (O DuckDB lendo o plano do Polars e devolvendo todas as linhas não fica em partes: com 120 mi de linhas, o pico
+    passava de 2 GB. Lote a lote, ficou em ~350 MB.)"""
+    schema = apply(lf.head(0).collect()).schema
+    return lf.map_batches(lambda df: apply(df).cast(schema), schema=schema, streamable=True)
 
 
 # ------------------------------------------------------------------ Filter
@@ -69,12 +55,8 @@ def filter_lazy(ctx: NodeContext, cfg: FilterConfig) -> LazyOutput:
     if cfg.mode == "expression":
         if not cfg.expression.strip():
             raise ValueError("Escreva a expressão do filtro.")
-        formula.check_columns(cfg.expression, list(schema))
-        sql = formula.transpile(cfg.expression)
-        con = _duck(ctx, lf, _used([cfg.expression], list(schema)))
-        formula._one_command(con, sql)
-        mask = con.sql(f"SELECT COALESCE(CAST(({sql}) AS BOOLEAN), FALSE) AS {_quote(_MASK)} FROM t0 AS t")
-        marked = _side_by_side(lf, mask.pl(lazy=True), [*schema, _MASK])
+        expression = cfg.expression
+        marked = _batches(lf, lambda df: df.with_columns(formula.evaluate_mask(df, expression).alias(_MASK)))
     else:
         marked = lf.with_columns(simple_condition(schema, cfg).alias(_MASK))
     return LazyOutput(
@@ -90,45 +72,12 @@ def filter_lazy(ctx: NodeContext, cfg: FilterConfig) -> LazyOutput:
 
 @lazy_of("prep.formula")
 def formula_lazy(ctx: NodeContext, cfg: FormulaConfig) -> LazyOutput:
-    """Cada fórmula vira uma camada de SQL sobre a anterior, como no modo memória (uma fórmula pode usar as colunas
-    criadas pelas anteriores). O SQL e a conversão de tipo são os mesmos de ``formula.evaluate_columns``; o DuckDB
-    só vê as colunas usadas e devolve só as calculadas."""
-    lf = ctx.lazy_input()
-    columns = list(lf.collect_schema())
-    original = list(columns)
-    layers: list[tuple[str, str]] = []  # (coluna, SQL já com a conversão de tipo)
-    for rule in (f.model_dump() for f in cfg.formulas):
-        replace = rule.get("target") == "existing"
-        column = (rule.get("existing" if replace else "column") or "").strip()
-        expression = (rule.get("expression") or "").strip()
-        if not column or not expression:
-            continue
-        if replace and column not in columns:
-            raise formula.FormulaError(f"A coluna [{column}] não existe para ser alterada.")
-        formula.check_columns(expression, columns)
-        sql = formula.transpile(expression)
-        cast = formula.CASTS.get(rule.get("type") or "Auto")
-        layers.append((column, cast.format(sql) if cast else sql))
-        if column not in columns:
-            columns.append(column)
-    if not layers:
-        return LazyOutput(tables={"out": lf})
-    exprs = [
-        e for e in (r.get("expression") or "" for r in (f.model_dump() for f in cfg.formulas)) if e.strip()
-    ]
-    con = _duck(ctx, lf, _used(exprs, original))
-    for _, sql in layers:
-        formula._one_command(con, sql)
-    query, present = "t0", set(_used(exprs, original))
-    for column, sql in layers:
-        if column in present:  # troca no lugar, como o with_columns do modo memória
-            query = f"(SELECT * REPLACE (({sql}) AS {_quote(column)}) FROM {query} AS t)"
-        else:
-            query = f"(SELECT *, ({sql}) AS {_quote(column)} FROM {query} AS t)"
-            present.add(column)
-    changed = list(dict.fromkeys(c for c, _ in layers))
-    computed = con.sql(f"SELECT {', '.join(_quote(c) for c in changed)} FROM {query} AS t").pl(lazy=True)
-    return LazyOutput(tables={"out": _side_by_side(lf, computed, columns)})
+    """As fórmulas do modo memória (``formula.evaluate_columns``, o mesmo SQL e a mesma conversão de tipo), lote a
+    lote: uma fórmula pode usar as colunas criadas pelas anteriores, como no modo memória."""
+    rules = [f.model_dump() for f in cfg.formulas]
+    return LazyOutput(
+        tables={"out": _batches(ctx.lazy_input(), lambda df: formula.evaluate_columns(df, rules))}
+    )
 
 
 # ------------------------------------------------------------------ Data Cleansing, Unique, Sort, Sample
@@ -171,18 +120,16 @@ def sort_lazy(ctx: NodeContext, cfg: SortConfig) -> LazyOutput:
     )
 
 
-@lazy_of("prep.sample")
+def _sample_refuse(cfg: SampleConfig) -> str | None:
+    if cfg.mode in ("first", "last"):
+        return None
+    return "A amostra aleatória sorteia entre todas as linhas: precisa da tabela inteira."
+
+
+@lazy_of("prep.sample", refuse=_sample_refuse)
 def sample_lazy(ctx: NodeContext, cfg: SampleConfig) -> LazyOutput:
     lf = ctx.lazy_input()
-    match cfg.mode:
-        case "first":
-            return LazyOutput(tables={"out": lf.head(cfg.n)})
-        case "last":
-            return LazyOutput(tables={"out": lf.tail(cfg.n)})
-        case _:
-            raise NotStreamableError(
-                "A amostra aleatória sorteia entre todas as linhas: precisa da tabela inteira."
-            )
+    return LazyOutput(tables={"out": lf.head(cfg.n) if cfg.mode == "first" else lf.tail(cfg.n)})
 
 
 # ------------------------------------------------------------------ Union
