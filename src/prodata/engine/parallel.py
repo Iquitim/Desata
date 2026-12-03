@@ -89,6 +89,8 @@ def resource_keys(runner: Any, workflow: Workflow, node_id: str) -> set[str]:
                 return {"jira"}
             if (query_id := source_query_id(dataset)) is not None and runner.queries is not None:
                 return {f"db:{runner.queries.get(query_id).connection}"}
+            if dataset:  # a mesma fonte uma de cada vez: a segunda aproveita a leitura da primeira (RF-5411)
+                return {f"fonte:{dataset}"}
     except ProdataError, ValidationError, ValueError, KeyError:  # a caixa dá o erro dela ao executar
         return set()
     return set()

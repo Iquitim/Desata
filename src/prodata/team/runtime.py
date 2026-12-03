@@ -33,6 +33,7 @@ def runner_for(services: Services, space_id: str | None) -> WorkflowRunner:
         constants=OverlayConstants(services.constants, defs),
         # Feriados da equipe (spec 049, RF-4948): num fluxo do espaço, Feriados e Dias úteis usam a lista da equipe.
         team_holidays=_team_holidays(defs),
+        origin=f"espaco:{space_id}",  # a leitura compartilhada não cruza origens (spec 054, RF-5414)
     )
 
 

@@ -55,3 +55,15 @@ fluxo termina antes.
 
 - **Prints:** `paralelo-acesas.png` (dois ramos acesos ao mesmo tempo); a linha do tempo em faixas vem com as telas da
   051.
+
+## Mesma leitura, uma vez (T04 — RF-5411..5414)
+
+### Como funciona
+- Duas caixas que leem o mesmo arquivo com as mesmas opções, no mesmo fluxo ou em fluxos abertos em abas, leem uma
+  vez só: a segunda usa a tabela que a primeira leu. O relatório diz "leitura reaproveitada de Vendas (outra aba)".
+- Se o arquivo mudou, ou se as opções são outras, lê de novo.
+- **Subfluxo:** com as mesmas entradas e a mesma versão do subfluxo, o resultado é reaproveitado entre os fluxos que
+  o usam.
+- **Renomear, mover ou mudar os limites** de uma caixa (tempo máximo, memória máxima, rodar isolada) não faz ela nem
+  as seguintes rodarem de novo: só o que muda o dado conta.
+- **Espaço da equipe:** o que foi lido num espaço não serve a um fluxo deste computador, nem o contrário.

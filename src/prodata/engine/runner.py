@@ -44,6 +44,7 @@ from prodata.engine import (
     run_progress,
     run_step,
     scheduler,
+    shared_reads,
     spill,
     unused_columns,
 )
@@ -124,6 +125,9 @@ def _summarize(entry: NodeEntry) -> dict[str, AnchorSummary]:
 _validation_message = errors_pt.validation_message  # spec 046: tipos de erro do Pydantic em português
 
 
+RUN_ONLY = {"limit_seconds", "limit_memory_mb", "isolate"}
+
+
 class WorkflowRunner:
     def __init__(
         self,
@@ -169,6 +173,9 @@ class WorkflowRunner:
         # Andamento das execuções em curso, por fluxo (spec 018): a interface consulta para iluminar a caixa da vez.
         self._progress: dict[str, dict[str, Any]] = {}
         self.sampler = MemorySampler()  # uma thread só, ligada por caixa (spec 051, RF-5105)
+        # Mesma leitura, uma vez (spec 054): o índice é do programa; a origem separa espaços da equipe e computador.
+        self.shared_reads = shared_reads.SharedReads()
+        self.origin = "local"
         # Assinatura de cada caixa na última execução: diz se o resultado guardado vale para o fluxo atual (spec 020).
         self._ran: dict[str, dict[str, str]] = {}
         # Estado da última execução de cada fluxo, para Continuar de onde parou (spec 052, RF-5242).
@@ -177,7 +184,7 @@ class WorkflowRunner:
     def with_stores(self, **stores: Any) -> WorkflowRunner:
         """O mesmo executor (cache, andamento e assinaturas compartilhados) com outras lojas de conexões, consultas,
         APIs e constantes: um fluxo do espaço da equipe usa as definições da equipe (spec 048, RF-4803)."""
-        allowed = {"connections", "queries", "apis", "constants", "team_holidays", "memory_ok"}
+        allowed = {"connections", "queries", "apis", "constants", "team_holidays", "memory_ok", "origin"}
         if set(stores) - allowed:
             raise ValueError(f"Lojas desconhecidas: {sorted(set(stores) - allowed)}")
         clone = copy.copy(self)
@@ -608,6 +615,9 @@ class WorkflowRunner:
                     extra={"api_waiting": True},
                 )
             spill.before(self, workflow, node, cfg, inputs.tables, progress)  # abre espaço antes (spec 053)
+            if (shared := shared_reads.reuse(self, workflow, node, fp, annotation, _summarize)) is not None:
+                fingerprints[node.id] = fp  # a mesma leitura feita por outra caixa (spec 054, RF-5411)
+                return shared
             output = isolated.run_node(
                 self,
                 workflow,
@@ -648,6 +658,7 @@ class WorkflowRunner:
             fingerprint=fp, tables=output.tables, models=output.models, extra=extra_out, elapsed_ms=elapsed
         )
         self.cache.put(workflow.id, node.id, entry)
+        self.shared_reads.remember(self.origin, fp, workflow, node, node.label or spec.name)  # spec 054
         fingerprints[node.id] = fp
         return NodeResult(
             status="executed",
@@ -698,7 +709,8 @@ class WorkflowRunner:
 
     @staticmethod
     def _fingerprint(node: Node, spec: ToolSpec, cfg: Any, ctx: NodeContext, inputs: _Inputs) -> str:
-        config = cfg.model_dump(mode="json")
+        # tempo máximo, memória máxima e "rodar isolada" mudam como a caixa roda, não o dado (spec 054, RF-5413)
+        config = cfg.model_dump(mode="json", exclude=RUN_ONLY)
         payload = {
             "type": node.type,
             "config": config,

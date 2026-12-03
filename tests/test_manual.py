@@ -102,8 +102,10 @@ def test_examples_exist_and_run(manual: dict[str, Any], client: TestClient) -> N
         flow = json.loads((MANUAL / "exemplos" / f"{name}.json").read_text(encoding="utf-8"))
         report = client.post("/api/execute", json={"workflow": flow})
         assert report.status_code == 200, (name, report.text[:300])
-        bad = {
-            k: v.get("error") for k, v in report.json()["node_results"].items() if v["status"] != "executed"
+        bad = {  # "cached": a mesma fonte do exemplo anterior, lida uma vez só (spec 054, RF-5411)
+            k: v.get("error")
+            for k, v in report.json()["node_results"].items()
+            if v["status"] not in ("executed", "cached")
         }
         assert not bad, (name, bad)
 
