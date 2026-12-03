@@ -127,7 +127,9 @@ def test_limit_error_messages_match_spec() -> None:
     assert mem_exact.message == "Passou do limite de memória de 2 GB (pico 2,3 GB)."
     assert mem_exact.extra_dict()["limit_hit"]["scope"] == "workflow"
     assert mem_exact.extra_dict()["limit_hit"]["peak_exact"] is True
-    assert "grande volume" not in mem_exact.hint.lower()
+    assert (
+        "modo grande volume" in mem_exact.hint.lower()
+    )  # spec 053: volta a sugestão (fora do grande volume)
     assert "aumente o limite" in mem_exact.hint.lower()
 
     mem_approx = limits.memory_error(2048, peak_bytes=int(2.3 * 2**30), scope="node", exact=False)

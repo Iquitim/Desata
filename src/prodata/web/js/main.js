@@ -88,7 +88,7 @@ async function resolveExports(targetNodeId) {
  * Executa o fluxo. `auto`: execução que o usuário não pediu (abrir o programa ou um fluxo, trocar de aba):
  * exportações que precisariam perguntar ficam esperando o próximo "Executar".
  */
-async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = false } = {}) {
+async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = false, mode = null } = {}) {
   if (!store.workflow || isWorkflowRunning(store.workflow.id)) return;
   if (await blockedByTrust({ auto })) return; // fluxo de fora, ainda não confirmado: nada executa (spec 028)
   let workflow = store.workflow;
@@ -105,7 +105,7 @@ async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = 
   const stop = watchProgress(wfId);
   let report = null;
   try {
-    report = await api.execute(workflow, targetNodeId, auto, spaceId, memoryOk, resume);
+    report = await api.execute(workflow, targetNodeId, auto, spaceId, memoryOk, resume, mode);
     const onActive = store.workflow?.id === wfId;
     if (onActive) setExecution(report, Object.keys(report.node_results));
     else setTabExecution(wfId, report);
@@ -125,8 +125,10 @@ async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = 
     if (store.workflow?.id === wfId) showProgress(null);
     endRun(wfId);
   }
-  const allowed = !auto && report && store.workflow?.id === wfId ? await askMemory(report) : [];
-  if (allowed.length) await run(targetNodeId, { memoryOk: allowed });
+  // Pergunta de memória (spec 049, 053): Continuar assim mesmo ou Usar o modo grande volume, só na próxima execução
+  const answer = !auto && report && store.workflow?.id === wfId ? await askMemory(report) : null;
+  if (answer?.mode) await run(targetNodeId, { mode: answer.mode, memoryOk });
+  else if (answer?.allowed.length) await run(targetNodeId, { memoryOk: answer.allowed, mode });
 }
 
 /** Consulta o andamento enquanto o fluxo executa (spec 018, 052) e acende a caixa da vez. */

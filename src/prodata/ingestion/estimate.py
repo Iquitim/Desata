@@ -43,6 +43,7 @@ class Estimate:
     method: str
     factor: float | None = None
     quick: bool = False  # só o limite de cima, sem amostra (o arquivo claramente cabe)
+    parts: bool = False  # a fonte lê em partes no grande volume (spec 053): o botão da pergunta ajuda
 
     def report(self) -> dict[str, Any]:
         """O que fica no relatório da caixa (RF-5301)."""
@@ -218,6 +219,8 @@ def estimate_rows(rows: int | None, sample: pl.DataFrame, method: str) -> Estima
 
 TITLE = "Esta leitura pode não caber na memória"
 GENERAL_HINT = "Use um limite de linhas na fonte ou filtre na origem (na consulta, ou um arquivo menor)"
+# O grande volume lê em partes (spec 053): só quando a fonte lê assim e o fluxo ainda não está nele.
+LARGE_HINT = ", use o modo grande volume (em Execução do fluxo…)"
 
 
 def memory_question(
@@ -228,14 +231,16 @@ def memory_question(
     message: str | None = None,
     title: str = TITLE,
     tip: str = "",
+    large: bool = False,
 ) -> MemoryAskError:
     """A caixa para antes de ler e a tela pergunta Parar ou Continuar assim mesmo (spec 049, RF-4957; spec 053,
     RF-5302). Sem ninguém olhando (agendada, linha de comando), a mesma mensagem é o erro da caixa (RF-5303)."""
     text = message or (
         f"Esta leitura deve ocupar cerca de {gb(estimate.bytes)} ({estimate.method}), mais do que cabe agora na "
         f"memória para os resultados ({gb(budget)}, de {gb(memory)} do computador). Acima disso o computador passa a "
-        f"usar o disco como memória e tudo fica muito lento. {GENERAL_HINT}, ou escolha Continuar assim mesmo."
+        f"usar o disco como memória e tudo fica muito lento. {GENERAL_HINT}{LARGE_HINT if large else ''}, ou escolha "
+        "Continuar assim mesmo."
     )
     return MemoryAskError(
-        text, estimate.bytes, memory, budget=budget, method=estimate.method, title=title, tip=tip
+        text, estimate.bytes, memory, budget=budget, method=estimate.method, title=title, tip=tip, large=large
     )

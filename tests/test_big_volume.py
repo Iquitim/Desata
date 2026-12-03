@@ -129,6 +129,8 @@ def test_whole_table_box_stops_before_when_it_does_not_fit(tmp_path: Path) -> No
         stopped.error or ""
     )
     assert stopped.extra["tabela_inteira"]["linhas"] == ROWS
+    assert "60.000 linhas" in (stopped.error or "") and "desta caixa, para ela" in (stopped.error or "")
+    assert "memória. Esta ferramenta ainda não lê em partes. A entrada" in (stopped.error or "")
     assert runner.cache.get("gv_large", "mr") is None  # não carregou nem executou
 
     small = {
@@ -150,7 +152,11 @@ def test_check_lists_the_whole_table_boxes_before_running() -> None:
                "large")  # fmt: skip
     found = {item["node_id"]: item for item in large_mode.check(wf, ["fonte", "calc", "mr", "amostra"])}
     assert set(found) == {"mr", "amostra"}
-    assert found["mr"]["name"] == "Variação do valor" and "tabela inteira" in found["mr"]["reason"]
+    assert found["mr"] == {
+        "node_id": "mr",
+        "name": "Variação do valor",
+        "reason": "Esta ferramenta ainda não lê em partes.",
+    }
     assert "sorteia" in found["amostra"]["reason"]
 
 

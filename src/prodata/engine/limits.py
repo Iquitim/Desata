@@ -20,6 +20,11 @@ LimitKind = Literal["memory", "time"]
 LimitScope = Literal["node", "workflow"]
 
 MEMORY_HINT = "Filtre linhas ou escolha só as colunas necessárias antes desta caixa, ou aumente o limite."
+# Fora do grande volume (spec 053), a sugestão inclui o modo que lê em partes.
+MEMORY_HINT_LARGE = (
+    "Filtre linhas ou escolha só as colunas necessárias antes desta caixa, use o modo grande volume (em Execução do "
+    "fluxo…) ou aumente o limite."
+)
 TIME_HINT = "Filtre ou resuma antes desta caixa, ou aumente o limite."
 
 
@@ -99,7 +104,7 @@ def memory_error(
     peak = f" (pico {prefix}{format_bytes(peak_bytes)})" if peak_bytes > 0 else ""
     msg = f"Passou do limite de memória de {format_memory_mb(limit_mb)}{peak}."
     return LimitExceededError(
-        "memory", limit_mb, msg, scope=scope, peak_bytes=peak_bytes, peak_exact=exact, hint=MEMORY_HINT
+        "memory", limit_mb, msg, scope=scope, peak_bytes=peak_bytes, peak_exact=exact, hint=MEMORY_HINT_LARGE
     )
 
 

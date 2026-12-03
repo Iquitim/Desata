@@ -35,6 +35,7 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("fila_execucao", lambda: _fila_execucao(pg, shot)),
         ("parar_no_meio", lambda: _parar_no_meio(pg, shot)),
         ("memoria_pergunta", lambda: _memoria_pergunta(pg, shot)),
+        ("modo_execucao", lambda: _modo_execucao(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -328,15 +329,43 @@ def _memoria_pergunta(pg: Any, shot: Shot) -> None:
           const message = 'Esta leitura deve ocupar cerca de 9,4 GB (amostra de 61.440 linhas), mais do que cabe agora na '
             + 'memória para os resultados (3,9 GB, de 15,6 GB do computador). Acima disso o computador passa a usar o disco '
             + 'como memória e tudo fica muito lento. Use um limite de linhas na fonte ou filtre na origem (na consulta, ou um '
-            + 'arquivo menor), ou escolha Continuar assim mesmo.';
+            + 'arquivo menor), use o modo grande volume (em Execução do fluxo…), ou escolha Continuar assim mesmo.';
           import('/static/js/memory_ask.js').then((m) => m.askMemory({ node_results: { [id]: { status: 'error', error: message,
             extra: { pergunta_memoria: { estimado: 9.4 * gb, memoria: 15.6 * gb, limite: 3.9 * gb,
-              metodo: 'amostra de 61.440 linhas', titulo: 'Esta leitura pode não caber na memória', dica: '' } } } } }));
+              metodo: 'amostra de 61.440 linhas', titulo: 'Esta leitura pode não caber na memória', dica: '',
+              grande_volume: true } } } } }));
         }"""
     )
     dlg = pg.locator("dialog[open]", has=pg.locator(".mem-bar"))
     dlg.wait_for(timeout=5000)
-    pg.evaluate("() => window.__S.select(null)")  # o cartão do arquivo de exemplo não aparece ao lado da pergunta
+    pg.evaluate(
+        "() => window.__S.select(null)"
+    )  # o cartão do arquivo de exemplo não aparece ao lado da pergunta
     _quiet(pg)
     shot(pg, "memoria-pergunta")
     dlg.locator("button", has_text="Parar").click()
+
+
+def _modo_execucao(pg: Any, shot: Shot) -> None:
+    """RF-5311, RF-5314: Execução do fluxo… com os três modos e a lista da caixa que trabalha com a tabela inteira."""
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.evaluate(
+        """() => {
+          const A = window.__A;
+          const a = A.addNode('io.input_data', 160, 200, { dataset: 'transacoes_vendas.csv', __label: 'Transações de vendas' }).id;
+          const s = A.addNode('transform.summarize', 440, 140, { group_by: ['uf'], aggregations: [{ agg: 'count_all' }] }).id;
+          const m = A.addNode('prep.multirow', 440, 300, { recipe: 'diff', base: 'valor', column: 'variacao', __label: 'Variação diária' }).id;
+          A.connect(a, 'out', s, 'in');
+          A.connect(a, 'out', m, 'in');
+        }"""
+    )
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Execução do fluxo").click()
+    dlg = pg.locator("dialog[open]", has=pg.locator(".rm-modes"))
+    dlg.wait_for(timeout=10000)
+    dlg.locator(".rm-whole-box").first.wait_for(timeout=10000)
+    _quiet(pg)
+    shot(dlg, "modo-execucao")
+    dlg.locator("button", has_text="Cancelar").click()
+    pg.wait_for_timeout(300)

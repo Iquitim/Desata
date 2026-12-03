@@ -92,3 +92,5 @@ class ExecutionReport(BaseModel):
     bi_widgets: list[dict[str, Any]]
     logs: list[LogEntry]
     perf_warnings: list[PerfWarning] = Field(default_factory=list)  # spec 051
+    # O modo usado (memory, large), o escolhido no fluxo (auto, memory, large) e o motivo (spec 053, RF-5311).
+    run_mode: dict[str, str] = Field(default_factory=dict)

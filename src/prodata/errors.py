@@ -30,7 +30,8 @@ class TooLargeError(ProdataError):
 class MemoryAskError(ProdataError):
     """A leitura deve passar do que cabe na memória: a tela pergunta Parar ou Continuar assim mesmo (spec 049,
     RF-4957; spec 053, RF-5302). A resposta vale só para aquela execução. ``budget``: o que cabe (no CNPJ, 1/4 da
-    memória do computador); ``title`` e ``tip``: o título e a dica da janela da pergunta."""
+    memória do computador); ``title`` e ``tip``: o título e a dica da janela da pergunta; ``large``: o botão Usar o
+    modo grande volume ajuda (a fonte lê em partes, spec 053)."""
 
     code = "memory"
 
@@ -44,6 +45,7 @@ class MemoryAskError(ProdataError):
         method: str = "",
         title: str = "",
         tip: str = "",
+        large: bool = False,
     ) -> None:
         super().__init__(message)
         self.estimate = estimate
@@ -52,3 +54,4 @@ class MemoryAskError(ProdataError):
         self.method = method
         self.title = title
         self.tip = tip
+        self.large = large

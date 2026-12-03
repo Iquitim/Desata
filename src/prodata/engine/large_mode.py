@@ -26,13 +26,13 @@ import duckdb
 import polars as pl
 from pydantic import ValidationError
 
-from prodata.domain.execution import AnchorSummary, ColumnSummary, NodeResult
+from prodata.domain.execution import AnchorSummary, ColumnSummary, LogEntry, NodeResult
 from prodata.domain.workflow import Node, Workflow
-from prodata.engine import node_context
+from prodata.engine import limits, node_context
 from prodata.engine.profiling import simple_type
 from prodata.errors import ProdataError
 from prodata.ingestion.estimate import gb
-from prodata.nodes import REGISTRY, ToolSpec, memory_guard
+from prodata.nodes import REGISTRY, ToolSpec, io_sources, memory_guard
 from prodata.nodes.base import NotStreamableError, whole_table_reason
 
 log = logging.getLogger(__name__)
@@ -42,11 +42,71 @@ SAMPLE_ROWS = 2000
 
 
 def start(progress: dict[str, Any], workflow: Workflow, loop_members: set[str]) -> None:
-    """``loop_members``: as caixas de dentro dos laços rodam a cada volta pelo laço, fora do plano."""
+    """``loop_members``: as caixas de dentro dos laços rodam a cada volta pelo laço, fora do plano. No Automático,
+    o fluxo começa no modo memória até ``decide`` olhar as fontes."""
+    progress["setting"] = workflow.execution.mode
     progress["mode"] = "large" if workflow.execution.mode == "large" else "memory"
+    progress["mode_reason"] = ""
     progress[PLAN] = {}
     progress["fora_do_plano"] = set(loop_members)
     progress.setdefault("keep_alive", [])
+
+
+def decide(
+    runner: Any, workflow: Workflow, order: list[str], progress: dict[str, Any], resolution: Any
+) -> list[LogEntry]:
+    """Automático (RF-5311, RF-5303): memória enquanto cabe; grande volume quando a estimativa de uma fonte passa
+    do que cabe. Roda quando o fluxo ganha a vez (o que cabe depende do que já está na memória). A estimativa fica
+    guardada para a caixa, que não estima de novo. Devolve a linha do Log com o motivo, quando muda o modo."""
+    if progress.get("setting") != "auto":
+        return []
+    budget = memory_guard.budget(runner.cache)
+    for node_id in order:
+        node = workflow.node(node_id)
+        if node.type != "io.input_data" or node.disabled or node_id in progress["fora_do_plano"]:
+            continue
+        try:
+            cfg = REGISTRY[node.type].config.model_validate(node.config)
+            ctx = node_context.build(runner, workflow, node, {}, {}, {}, True, resolution, progress)
+            found = io_sources.estimate_input(ctx, cfg)
+        except Exception as exc:  # a fonte com problema dá o erro dela ao executar; a decisão segue sem ela
+            log.info("Sem estimativa de %s para o modo Automático: %s", node_id, exc)
+            continue
+        if found is not None and found.bytes > budget:
+            name = node.label or REGISTRY[node.type].name
+            progress["mode"] = "large"
+            progress["mode_reason"] = (
+                f"{name} deve ler cerca de {gb(found.bytes)}, mais do que cabe agora na memória ({gb(budget)}): o "
+                "modo Automático executou o fluxo no grande volume, em partes."
+            )
+            return [
+                LogEntry(
+                    node_id=workflow.id,
+                    node_name="Modo de execução",
+                    status="executed",
+                    elapsed_ms=0.0,
+                    message=progress["mode_reason"],
+                )
+            ]
+    return []
+
+
+def summary(progress: dict[str, Any]) -> dict[str, str]:
+    """O modo usado, o que estava escolhido e o motivo, para o relatório (``ExecutionReport.run_mode``)."""
+    return {
+        "mode": progress.get("mode", "memory"),
+        "setting": progress.get("setting", "auto"),
+        "reason": progress.get("mode_reason", ""),
+    }
+
+
+def fit_hint(result: NodeResult, progress: dict[str, Any]) -> NodeResult:
+    """A caixa que passou do limite de memória sugere o grande volume (``limits.MEMORY_HINT_LARGE``); no fluxo que
+    já roda nele, a sugestão fica só em filtrar antes ou aumentar o limite."""
+    hit = result.extra.get("limit_hit")
+    if progress.get("mode") == "large" and isinstance(hit, dict) and hit.get("kind") == "memory":
+        hit["hint"] = limits.MEMORY_HINT
+    return result
 
 
 def finish(progress: dict[str, Any]) -> None:
@@ -73,14 +133,22 @@ def reason_of(workflow: Workflow, node_id: str) -> str | None:
     return whole_table_reason(spec, cfg)
 
 
-def check(workflow: Workflow, order: list[str]) -> list[dict[str, str]]:
-    """As caixas que vão trabalhar com a tabela inteira, antes de executar (RF-5314): a tela mostra a lista."""
+LOOP_REASON = "Está dentro de um laço: roda a cada volta, com a tabela inteira."
+
+
+def check(workflow: Workflow, order: list[str], loop_members: set[str] | None = None) -> list[dict[str, str]]:
+    """As caixas que recebem a tabela das anteriores e vão trabalhar com ela inteira, antes de executar (RF-5314): a
+    tela mostra a lista. As caixas dos laços também (rodam a cada volta, fora do plano). As fontes não entram: não
+    recebem tabela de ninguém (a leitura que não cabe tem a pergunta própria)."""
     out = []
     for node_id in order:
         node = workflow.node(node_id)
-        if node.disabled or (reason := reason_of(workflow, node_id)) is None:
-            continue
         spec = REGISTRY.get(node.type)
+        if node.disabled or (spec is not None and not spec.inputs):
+            continue
+        reason = LOOP_REASON if node_id in (loop_members or set()) else reason_of(workflow, node_id)
+        if reason is None:
+            continue
         out.append(
             {"node_id": node_id, "name": node.label or (spec.name if spec else node.type), "reason": reason}
         )
@@ -122,6 +190,11 @@ def handle(
 # ------------------------------------------------------------------ a caixa que precisa da tabela inteira
 
 
+def _count(n: int) -> str:
+    """1234567 -> '1.234.567' (só o número; a frase tem vírgulas e o tamanho, '1,5 GB')."""
+    return f"{n:,}".replace(",", ".")
+
+
 def _input_size(path: Path) -> tuple[int, int]:
     """(linhas, bytes estimados na memória) de um resultado no disco, sem carregá-lo."""
     lf = pl.scan_ipc(path)
@@ -148,10 +221,10 @@ def _guard_whole(
         status="error",
         annotation=annotation,
         error=(
-            f"{name} precisa da tabela inteira na memória ({reason}) e a entrada tem {rows:,} linhas, cerca de "
+            f"{name} precisa da tabela inteira na memória. {reason} A entrada tem {_count(rows)} linhas, cerca de "
             f"{gb(size)}, mais do que cabe agora ({gb(budget)}). Filtre ou resuma antes desta caixa, para ela "
-            f"receber menos linhas."
-        ).replace(",", "."),
+            "receber menos linhas."
+        ),
         extra={"tabela_inteira": {"motivo": reason, "linhas": rows, "estimado": size, "limite": budget}},
     )
 

@@ -424,7 +424,10 @@ def test_flow_runs_the_same_with_almost_no_memory(
     tight = tight.with_stores(memory_ok=frozenset(n.id for n in demo.nodes))
     roomy = WorkflowRunner(ResultCache(tmp_path / "c2", memory_bytes=10**9), store, exports)
     skip = {"n_api_estados", "n_api_municipios", "n_api_join"}
-    a, b = tight.run(demo), roomy.run(demo)
+    # O modo memória: no Automático, com 1 byte o fluxo iria para o grande volume (spec 053), que tem o próprio
+    # teste com o fluxo de exemplo (test_big_volume).
+    memory = demo.model_copy(update={"execution": demo.execution.model_copy(update={"mode": "memory"})})
+    a, b = tight.run(memory), roomy.run(demo)
     for node_id, result in b.node_results.items():
         if node_id in skip or result.status != "executed":
             continue
@@ -432,7 +435,7 @@ def test_flow_runs_the_same_with_almost_no_memory(
         assert {p: s.row_count for p, s in a.node_results[node_id].anchors.items()} == {
             p: s.row_count for p, s in result.anchors.items()
         }
-    errors = {k: v.error for k, v in tight.run(demo).node_results.items() if v.status == "error"}
+    errors = {k: v.error for k, v in tight.run(memory).node_results.items() if v.status == "error"}
     assert {k: e for k, e in errors.items() if k not in skip} == {}
 
 

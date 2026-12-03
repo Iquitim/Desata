@@ -48,6 +48,8 @@ def build(
         memory_ok=node.id in runner.memory_ok,
         memory_budget=memory_guard.budget(runner.cache),
         previous_bytes=memory_guard.previous_bytes(runner.cache, workflow.id, node.id),
+        large_mode=progress is not None and progress.get("mode") == "large",
+        estimates=_estimates(progress, node.id),
         column_formats=formats_for(workflow, node.id),
         lazy_inputs=lazy_inputs or {},
         keep_alive=progress.setdefault("keep_alive", []) if progress is not None else [],
@@ -57,3 +59,11 @@ def build(
     if progress is not None:
         ctx.report = lambda text: progress.__setitem__("detail", text)
     return ctx
+
+
+def _estimates(progress: dict[str, Any] | None, node_id: str) -> dict[str, Any] | None:
+    """As estimativas das fontes guardadas nesta execução; dentro dos laços, a fonte muda a cada volta."""
+    if progress is None or node_id in progress.get("fora_do_plano", ()):
+        return None
+    estimates: dict[str, Any] = progress.setdefault("estimativas", {})
+    return estimates

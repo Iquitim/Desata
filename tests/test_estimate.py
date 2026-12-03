@@ -113,13 +113,15 @@ def test_odd_file_has_no_estimate_and_never_blocks(tmp_path: Path) -> None:
 # ------------------------------------------------------------------ a pergunta, na execução
 
 
-def _flow(dataset: str, limit: int = 0) -> Workflow:
+def _flow(dataset: str, limit: int = 0, mode: str = "memory") -> Workflow:
+    """No modo memória, a pergunta (no Automático, o fluxo passaria para o grande volume: ``test_run_mode``)."""
     return Workflow.model_validate(
         {
             "id": "est",
             "name": "Estimativa",
             "nodes": [{"id": "in", "type": "io.input_data", "config": {"dataset": dataset, "limit": limit}}],
             "edges": [],
+            "execution": {"mode": mode},
         }
     )
 
@@ -141,6 +143,7 @@ def test_source_that_does_not_fit_asks_before_reading(small_runner: WorkflowRunn
     assert ask["estimado"] > ask["limite"] > 0 and ask["memoria"] > ask["limite"]
     assert ask["metodo"].startswith("amostra") and ask["titulo"] == estimate.TITLE
     assert "Continuar assim mesmo" in (result.error or "") and "limite de linhas" in (result.error or "")
+    assert ask["grande_volume"] is True and "modo grande volume" in (result.error or "")  # o CSV lê em partes
     assert small_runner.cache.get("est", "in") is None  # não leu
 
 

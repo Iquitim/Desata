@@ -135,6 +135,11 @@ class NodeContext:
     memory_budget: int = 0
     # Quanto o resultado desta caixa ocupou na execução anterior (spec 051): a estimativa do banco (RF-5301).
     previous_bytes: int = 0
+    # O fluxo roda no grande volume (spec 053): a pergunta de memória não oferece o modo que já está em uso.
+    large_mode: bool = False
+    # Estimativas das fontes já feitas nesta execução (o Automático estima antes de decidir o modo): a caixa não
+    # estima de novo. ``None`` dentro dos laços, onde a fonte muda a cada volta.
+    estimates: dict[str, Any] | None = None
     # Grande volume (spec 053, RF-5312): as entradas como planos (LazyFrame), lidos em partes só quando o plano roda,
     # e o que precisa ficar aberto até lá (as conexões do DuckDB que a Formula e o Filter usam).
     lazy_inputs: dict[str, pl.LazyFrame] = field(default_factory=dict)
@@ -322,7 +327,7 @@ def lazy_of(tool_type: str, refuse: Callable[[Any], str | None] | None = None) -
 def whole_table_reason(spec: ToolSpec, cfg: Any) -> str | None:
     """Por que esta caixa, com esta configuração, precisa da tabela inteira; ``None`` quando lê em partes."""
     if spec.lazy is None:
-        return f"{spec.name} trabalha com a tabela inteira."
+        return "Esta ferramenta ainda não lê em partes."  # o nome da caixa vem ao lado, na tela e na mensagem
     return spec.lazy_refuse(cfg) if spec.lazy_refuse is not None else None
 
 

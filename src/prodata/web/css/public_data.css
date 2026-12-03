@@ -354,6 +354,12 @@
 .mem-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
 .mem-legend { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
 .mem-quarter { font-weight: 700; color: var(--text); }
+/* Usar o modo grande volume (spec 053, RF-5302): só quando a fonte lê em partes */
+.mem-large { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--radius);
+  font-size: var(--fs-xs); line-height: 1.45; color: var(--text-2); background: var(--accent-weak);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.mem-large .icon { flex-shrink: 0; margin-top: 1px; color: var(--accent); }
+.mem-large b { color: var(--text); }
 
 /* Receitas prontas: IPCA e PTAX (T18, RF-4961) */
 .rc-scheme { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px; border-radius: 10px; background: var(--surface-2); }

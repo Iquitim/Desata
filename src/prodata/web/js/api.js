@@ -314,8 +314,11 @@ export const api = {
   progress: (workflowId) => request('GET', `/api/execute/${encodeURIComponent(workflowId)}/progress`),
   cancelRun: (workflowId) => request('POST', `/api/execute/${encodeURIComponent(workflowId)}/cancel`),
   // espaco (spec 048): fluxo do espaço da equipe; resume (spec 052, RF-5242): Continuar de onde parou
-  execute: (workflow, targetNodeId = null, holdExports = false, espaco = null, memoriaOk = [], resume = false) =>
-    request('POST', '/api/execute', { workflow, target_node_id: targetNodeId, hold_exports: holdExports, espaco, memoria_ok: memoriaOk, resume }),
+  // modo (spec 053): Usar o modo grande volume na pergunta de memória, só nesta execução
+  execute: (workflow, targetNodeId = null, holdExports = false, espaco = null, memoriaOk = [], resume = false, modo = null) =>
+    request('POST', '/api/execute', { workflow, target_node_id: targetNodeId, hold_exports: holdExports, espaco, memoria_ok: memoriaOk, resume, modo }),
+  // As caixas que precisam da tabela inteira no grande volume (spec 053, RF-5314)
+  largeCheck: (workflow) => request('POST', '/api/execute/grande-volume', { workflow }),
   pendingExports: (workflow, targetNodeId = null) =>
     request('POST', '/api/exports/pending', { workflow, target_node_id: targetNodeId }),
   columnValues: (wfId, nodeId, anchor, column, limit = 500, search = '') =>

@@ -326,6 +326,7 @@ class WorkflowRunner:
                     )
                 )
                 self.cache.prune(workflow.id, {n.id for n in workflow.nodes})
+                logs.extend(large_mode.decide(self, workflow, order, progress, resolution))  # Automático
                 progress["resume_reuse"], resume_logs = self._resume.prepare(
                     workflow, order, self.datasets, self.cache, bool(progress.get("resume"))
                 )
@@ -389,7 +390,7 @@ class WorkflowRunner:
                         result, self.cache, workflow, node, results
                     )  # ponto de cache e ramo pulado
                     stop_reason = stop_reason or limits.workflow_time_stop(result)
-                    results[node_id] = result
+                    results[node_id] = large_mode.fit_hint(result, progress)  # spec 053
                     progress["done"][node_id] = result.status
                     if result.status in ("executed", "cached"):
                         self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
@@ -423,6 +424,7 @@ class WorkflowRunner:
             logs=logs,
         )
         report.perf_warnings = perf_warnings.check(report, workflow, self.cache.memory_limit)  # spec 051
+        report.run_mode = large_mode.summary(progress)  # spec 053
         return report
 
     # ------------------------------------------------------------------ formato das fontes e saídas (spec 046)
@@ -447,6 +449,7 @@ class WorkflowRunner:
                 "metodo": exc.method,
                 "titulo": exc.title,
                 "dica": exc.tip,
+                "grande_volume": exc.large,  # o botão Usar o modo grande volume (spec 053)
             }
         if isinstance(
             exc, limits.LimitExceededError

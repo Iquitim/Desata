@@ -15,6 +15,8 @@ from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import count_definition, read_definition, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.engine import constants as constants_engine
+from prodata.errors import NotFoundError
+from prodata.ingestion.estimate import Estimate
 from prodata.ingestion.folders import read_source, source_folder_id
 from prodata.ingestion.readers import read_table_noted
 from prodata.nodes import memory_guard
@@ -24,11 +26,75 @@ from prodata.nodes.base import NodeContext, NodeOutput
 def read_input(ctx: NodeContext, cfg: Any) -> NodeOutput:
     if not cfg.dataset:
         raise ValueError("Escolha uma fonte no campo 'Fonte'.")
+    guess = memory_guard.decide(ctx, estimate_input(ctx, cfg))  # antes de ler (spec 053, RF-5301)
+    out = _read(ctx, cfg)
+    if guess and not guess.get("rapida"):  # a rápida (sem amostra) não entra no relatório
+        out.extra["estimativa"] = guess
+    return out
+
+
+def estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
+    """Quanto a leitura deve ocupar na memória (RF-5301), sem ler e sem perguntar: a caixa compara com o que cabe
+    antes de ler, e o modo Automático decide o modo do fluxo por ela. ``None``: sem estimativa (API, PDF, Jira, o
+    CNPJ, a leitura com limite de linhas, a fonte que não está neste computador). Feita uma vez por execução."""
+    memo = ctx.estimates
+    if memo is not None and ctx.node_id in memo:
+        found: Estimate | None = memo[ctx.node_id]
+        # A rápida é só o limite de cima: se o que cabe diminuiu desde então, mede de verdade.
+        if found is None or not found.quick or found.bytes < ctx.memory_budget:
+            return found
+    found = _estimate_input(ctx, cfg)
+    if memo is not None:
+        memo[ctx.node_id] = found
+    return found
+
+
+def _estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
+    dataset = cfg.dataset
+    if (
+        not dataset
+        or cfg.limit
+        or source_jira_id(dataset)
+        or source_pdf_ref(dataset)
+        or source_api_id(dataset)
+    ):
+        return None
+    folder_id = source_folder_id(dataset)
+    if folder_id is not None:
+        source = ctx.datasets.folders.get(folder_id)
+        if source.layout:  # o CNPJ tem a pergunta própria, com o filtro na leitura (spec 049)
+            return None
+        return memory_guard.estimate_files(ctx, source.files(), source, cfg.limit)
+    query_id = source_query_id(dataset)
+    if query_id is not None:
+        if ctx.queries is None or ctx.connections is None:
+            return None
+        query = ctx.queries.get(query_id)
+        connections = ctx.connections
+        return memory_guard.estimate_query(
+            ctx,
+            cfg.limit,
+            sample=lambda n: read_definition(query, connections, limit=n),
+            count=lambda: count_definition(query, connections),
+            parts=connections.get(query.connection).kind != "odbc",  # o grande volume lê em lotes
+        )
+    try:
+        path = ctx.datasets.resolve(dataset)
+    except NotFoundError:  # a amostra que veio no fluxo (spec 040)
+        return None
+    return memory_guard.estimate_file(ctx, path, cfg, cfg.limit)
+
+
+def _read(ctx: NodeContext, cfg: Any) -> NodeOutput:
     if source_jira_id(cfg.dataset) is not None:
         return _read_jira(ctx, cfg)
     folder_id = source_folder_id(cfg.dataset)
     if folder_id is not None:
-        return _read_folder(ctx, folder_id, cfg.limit)
+        source = ctx.datasets.folders.get(folder_id)  # pasta de arquivos da aba Dados (spec 035)
+        table, said = read_source(
+            source, cfg.limit, ctx.report, now_iso(), ctx.datasets.folders.get, ctx.memory_ok
+        )
+        return NodeOutput(tables={"out": table}, extra=said)
     pdf = source_pdf_ref(cfg.dataset)
     if pdf is not None:
         return _read_pdf(ctx, pdf, cfg.limit)
@@ -49,48 +115,21 @@ def read_input(ctx: NodeContext, cfg: Any) -> NodeOutput:
         if ctx.queries is None or ctx.connections is None:
             raise ValueError("Consultas de banco não estão disponíveis neste ambiente.")
         query = ctx.queries.get(query_id)
-        connections = ctx.connections
-        guess = memory_guard.check_query(
-            ctx,
-            cfg.limit,
-            sample=lambda n: read_definition(query, connections, limit=n),
-            count=lambda: count_definition(query, connections),
-        )
-        df = read_definition(query, connections, limit=cfg.limit or None)
-        extra = {"source": query.name, "source_read_at": now_iso()}
-        return NodeOutput(tables={"out": df}, extra={**extra, **_estimate(guess)})
+        df = read_definition(query, ctx.connections, limit=cfg.limit or None)
+        return NodeOutput(tables={"out": df}, extra={"source": query.name, "source_read_at": now_iso()})
     path = ctx.datasets.resolve(cfg.dataset)
     info = ctx.datasets.info_of(cfg.dataset)
-    guess = memory_guard.check_file(ctx, path, cfg, cfg.limit)  # antes de ler (spec 053, RF-5301)
     df, notes = read_table_noted(path, cfg, n_rows=cfg.limit or None)
     # Quando o arquivo foi modificado e se é vinculado: o Configurar mostra de quando são os dados (spec 017).
     extra = {
         "source_modified": info.modified_at.isoformat() if info.modified_at else None,
         "source_read_at": now_iso(),
-        **_estimate(guess),
     }
     if info.linked_path:
         extra["source_linked"] = info.linked_path
     if notes:  # colunas protegidas como texto (zeros à esquerda, spec 049)
         extra["warnings"] = notes
     return NodeOutput(tables={"out": df}, extra=extra)
-
-
-def _read_folder(ctx: NodeContext, folder_id: str, limit: int) -> NodeOutput:
-    """Pasta de arquivos da aba Dados (spec 035): as opções de leitura são as do cadastro."""
-    folders = ctx.datasets.folders
-    source = folders.get(folder_id)
-    guess = None
-    if not source.layout:  # o CNPJ tem a pergunta própria, com o filtro na leitura (spec 049)
-        files = source.files()
-        guess = memory_guard.check_files(ctx, files, source, limit) if files else None
-    table, extra = read_source(source, limit, ctx.report, now_iso(), folders.get, ctx.memory_ok)
-    return NodeOutput(tables={"out": table}, extra={**extra, **_estimate(guess)})
-
-
-def _estimate(guess: dict[str, Any] | None) -> dict[str, Any]:
-    """A estimativa da memória no relatório da caixa (RF-5301); a rápida (sem amostra) não entra."""
-    return {"estimativa": guess} if guess and not guess.get("rapida") else {}
 
 
 def _read_pdf(ctx: NodeContext, ref: tuple[str, str], limit: int) -> NodeOutput:

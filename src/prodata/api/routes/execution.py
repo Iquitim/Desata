@@ -8,8 +8,9 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from prodata.api.deps import ServicesDep
 from prodata.domain.execution import ExecutionReport
+from prodata.domain.execution_settings import ExecutionMode
 from prodata.domain.workflow import ID_PATTERN, Workflow
-from prodata.engine import graph, results
+from prodata.engine import graph, large_mode, loops, results
 from prodata.engine.loop_run import namespace
 from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError
@@ -31,6 +32,8 @@ class ExecuteRequest(BaseModel):
     memoria_ok: list[str] = Field(default_factory=list, max_length=200)
     # Continuar de onde parou (spec 052, RF-5242): reaproveita caixas anteriores já concluídas.
     resume: bool = False
+    # Usar o modo grande volume na pergunta de memória (spec 053, RF-5302): só nesta execução.
+    modo: ExecutionMode | None = None
 
 
 @router.post("/execute")
@@ -38,15 +41,33 @@ def execute(req: ExecuteRequest, services: ServicesDep) -> ExecutionReport:
     """Executa o fluxo inteiro ou apenas até ``target_node_id`` (o nó e seus ancestrais)."""
     services.trust.check_runnable(req.workflow.id)
     runner = runner_for(services, req.espaco)
+    workflow = req.workflow
+    if req.modo is not None:
+        workflow = workflow.model_copy(
+            update={"execution": workflow.execution.model_copy(update={"mode": req.modo})}
+        )
     if req.memoria_ok:
         runner = runner.with_stores(memory_ok=frozenset(req.memoria_ok))
-    report = runner.run(req.workflow, req.target_node_id, hold_exports=req.hold_exports, resume=req.resume)
+    report = runner.run(workflow, req.target_node_id, hold_exports=req.hold_exports, resume=req.resume)
     if (
         not req.hold_exports and not req.target_node_id
     ):  # automática ao abrir e "até aqui" não entram (RF-5151)
         report.perf_warnings += slower_than_usual(report, services.history.totals(req.workflow.id))
         services.history.record(report, req.workflow, "manual")
     return report
+
+
+class LargeCheckRequest(BaseModel):
+    workflow: Workflow
+
+
+@router.post("/execute/grande-volume")
+def large_volume_check(req: LargeCheckRequest) -> dict[str, Any]:
+    """As caixas que precisam da tabela inteira no grande volume, com o motivo (spec 053, RF-5314): o diálogo
+    Execução do fluxo… mostra a lista antes de executar."""
+    order = graph.topological_order(req.workflow)
+    found = loops.find(req.workflow, order)
+    return {"boxes": large_mode.check(req.workflow, order, found.members)}
 
 
 @router.get("/execute/{workflow_id}/progress")

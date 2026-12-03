@@ -1,7 +1,8 @@
 // Leitura que não cabe na memória (spec 049, RF-4957; spec 053, RF-5302): a caixa para antes de ler e a pessoa
-// escolhe Parar ou Continuar assim mesmo. Acima do que cabe, o computador usa o disco como memória e tudo fica lento.
-// A resposta vale só para a execução seguinte: na próxima vez, o programa pergunta de novo. O título, a dica e o
-// limite vêm do motor (o CNPJ usa 1/4 da memória do computador e a dica do filtro na fonte).
+// escolhe Parar, Continuar assim mesmo ou Usar o modo grande volume (só quando ajuda: a fonte lê em partes). Acima do
+// que cabe, o computador usa o disco como memória e tudo fica lento. A resposta vale só para a execução seguinte: na
+// próxima vez, o programa pergunta de novo. O título, a dica e o limite vêm do motor (o CNPJ usa 1/4 da memória do
+// computador e a dica do filtro na fonte).
 
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -33,18 +34,20 @@ function bar(estimate, memory, limit) {
 }
 
 /**
- * Depois de executar: as caixas que pararam com a pergunta de memória. Devolve os ids liberados (Continuar assim
- * mesmo) ou ``[]`` (Parar). Uma pergunta por vez, com o nome da caixa.
+ * Depois de executar: as caixas que pararam com a pergunta de memória. Devolve ``{ allowed, mode }``: os ids
+ * liberados (Continuar assim mesmo), ``mode: 'large'`` (Usar o modo grande volume) ou nada escolhido (Parar). Uma
+ * pergunta por vez, com o nome da caixa. ``null`` quando nenhuma caixa perguntou.
  */
 export async function askMemory(report) {
   const asks = Object.entries(report?.node_results || {}).filter(([, r]) => r.extra?.pergunta_memoria);
-  if (!asks.length) return [];
+  if (!asks.length) return null;
   const [id, result] = asks[0];
   const ask = result.extra.pergunta_memoria;
   const limit = ask.limite || ask.memoria / 4;
   const label = node(id)?.label || id;
+  const large = asks.some(([, r]) => r.extra.pergunta_memoria.grande_volume);
   return new Promise((resolve) => {
-    let answer = [];
+    let answer = { allowed: [], mode: null };
     const { close } = openDialog({
       title: ask.titulo || 'Esta leitura pode não caber na memória',
       size: 'md',
@@ -52,11 +55,14 @@ export async function askMemory(report) {
         h('p', {}, h('b', {}, label), ': ', result.error),
         bar(ask.estimado, ask.memoria, limit),
         ask.dica ? h('p', { class: 'field-help' }, icon('info', 12), ` ${ask.dica}`) : null,
+        large ? h('div', { class: 'mem-large' }, icon('stack', 14),
+          h('span', {}, h('b', {}, 'Usar o modo grande volume'), ' lê e calcula em partes, sem trazer a tabela inteira para a memória. Vale só para esta execução; para sempre, escolha o modo em Execução do fluxo…')) : null,
         asks.length > 1 ? h('p', { class: 'field-help' }, `Outras ${asks.length - 1} caixa(s) também pararam: a resposta vale para todas.`) : null),
       actions: [
-        button({ label: 'Parar', variant: 'primary', onClick: () => close() }),
-        button({ label: 'Continuar assim mesmo', onClick: () => { answer = asks.map(([n]) => n); close(); } }),
-      ],
+        button({ label: 'Parar', variant: large ? '' : 'primary', onClick: () => close() }),
+        button({ label: 'Continuar assim mesmo', onClick: () => { answer = { allowed: asks.map(([n]) => n), mode: null }; close(); } }),
+        large ? button({ icon: 'stack', label: 'Usar o modo grande volume', variant: 'primary', onClick: () => { answer = { allowed: [], mode: 'large' }; close(); } }) : null,
+      ].filter(Boolean),
       onClose: () => resolve(answer),
     });
   });

@@ -1,9 +1,10 @@
 // Execução do fluxo… (spec 052, RF-5231..5234): limites de tempo e memória guardados em `workflow.execution`
-// (e removidos quando voltam ao padrão). Modo (053) e Perfil (054) entram aqui nas specs que os implementam.
+// (e removidos quando voltam ao padrão), e o modo de execução (spec 053, RF-5311). O Perfil (054) entra na spec dele.
 
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { modeLabel, modeSection } from './run_mode_ui.js';
 import { isWorkflowQueued } from './run_queue_ui.js';
 import { isStopping, stopRun } from './run_stop.js';
 import { emit, mutate, on, store } from './store.js';
@@ -54,7 +55,7 @@ function fmtMem(mb) {
 }
 
 function summaryText(state) {
-  return `${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)}`;
+  return `${modeLabel(state.mode)} · ${fmtTime(state.limit_seconds)} · ${fmtMem(state.limit_memory_mb)}`;
 }
 
 /** Abre o diálogo Execução do fluxo… (RF-5231). */
@@ -98,7 +99,10 @@ export function openRunSettings() {
   });
   draw();
 
+  let close = () => {};
+  const mode = modeSection(state, { onChange: draw, close: () => close() });
   const body = h('div', { class: 'run-cfg-form' },
+    mode,
     h('div', { class: 'run-cfg-section' },
       h('h3', { class: 'run-cfg-heading' }, 'Limites de proteção'),
       h('div', { class: 'field' },
@@ -124,16 +128,19 @@ export function openRunSettings() {
     });
   };
 
-  const { close } = openDialog({
+  ({ close } = openDialog({
     title: 'Execução do fluxo',
     size: 'md',
     body,
     actions: [
-      button({ label: 'Restaurar padrão', variant: 'ghost', onClick: () => { Object.assign(state, DEFAULTS); timeInput.value = '0'; memInput.value = '0'; draw(); } }),
+      button({ label: 'Restaurar padrão', variant: 'ghost', onClick: () => {
+        Object.assign(state, DEFAULTS); timeInput.value = '0'; memInput.value = '0';
+        mode.redraw(); draw();
+      } }),
       button({ label: 'Cancelar', variant: 'ghost', onClick: () => close() }),
       button({ icon: 'check', label: 'Aplicar', variant: 'primary', onClick: () => { save(state); close(); } }),
     ],
-  });
+  }));
 }
 
 /** Há caixas já concluídas antes de uma falha ou parada (RF-5242): vale oferecer Continuar de onde parou. */
@@ -178,7 +185,7 @@ export function runButton(onRun) {
         { label: 'Limpar o cache deste fluxo', icon: 'trash', disabled: store.running || !store.workflow, onSelect: clearFlowCache },
         'separator',
         { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, onSelect: () => openRunSettings() },
-        { note: isCustomExecution() ? summaryText(currentExecution()) : 'Limites de tempo e memória deste fluxo.' },
+        { note: isCustomExecution() ? summaryText(currentExecution()) : 'Modo automático e limites de tempo e memória deste fluxo.' },
       ]);
     },
   });

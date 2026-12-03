@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import conferir_tela as base
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 
 check = base.check
 
@@ -889,11 +889,11 @@ def limites(pg: Page) -> None:
     menu_item.click()
     dlg = pg.locator("dialog[open]")
     dlg.wait_for(timeout=5000)
-    # Modo e Perfil ainda ficam ocultos até as specs 053 e 054.
+    # O Modo chegou na spec 053 (T04); o Perfil fica oculto até a 054.
     dlg_text = dlg.inner_text()
     check(
-        "diálogo Execução do fluxo ainda não mostra Modo nem Perfil",
-        "Modo de execução" not in dlg_text and "Perfil" not in dlg_text,
+        "diálogo Execução do fluxo mostra o Modo (053) e ainda não o Perfil (054)",
+        "modo de execução" in dlg_text.lower() and "perfil" not in dlg_text.lower(),
         dlg_text,
     )
     # Escolhe 15 min e 2 GB para conferir visual e resumo nos dois temas.
@@ -901,10 +901,10 @@ def limites(pg: Page) -> None:
     dlg.locator(".run-cfg-preset", has_text="2 GB").click()
     summary = dlg.locator(".run-cfg-summary").inner_text()
     check(
-        "diálogo Execução do fluxo mostra resumo com 15 min e 2 GB (sem modo nem perfil)",
+        "diálogo Execução do fluxo mostra resumo com o modo, 15 min e 2 GB (sem perfil)",
         "15 min" in summary
         and "2 GB" in summary
-        and "modo" not in summary.lower()
+        and "modo automático" in summary.lower()
         and "perfil" not in summary.lower(),
         summary,
     )
@@ -1245,33 +1245,73 @@ def parar_isolada(pg: Page) -> None:
 PORT_MEM = 8793
 
 
-def memoria_estimada(pg: Page) -> None:
-    """RF-5301..5303, CA-01: um servidor com 2 MB de memória para os resultados e um CSV de verdade. Executar para
-    antes de ler com a pergunta (estimativa, o que cabe, a memória); Continuar assim mesmo lê e guarda a estimativa."""
-    folder = Path(tempfile.mkdtemp(prefix="conferir-memoria-"))
+def _big_csv(folder: Path) -> Path:
     csv = folder / "vendas_grandes.csv"
     lines = ["id;cliente;uf;valor;obs"]
     lines += [f"{i};Cliente {i % 997} da Silva;{('SP', 'RJ', 'MG')[i % 3]};{i * 1.37 % 9999:.2f};texto {i}"
               for i in range(120_000)]  # fmt: skip
     csv.write_text("\n".join(lines), encoding="utf-8")
-    server = base.start_server(folder / "dados", PORT_MEM, "ana", {"PRODATA_CACHE_MEMORY_MB": "2"})
-    page = pg.context.new_page()
+    return csv
+
+
+def _small_memory_server(page_of: Page, port: int, prefix: str) -> tuple[Any, Page]:
+    """Um servidor com 2 MB de memória para os resultados e um CSV de verdade (120 mil linhas) já na lista."""
+    folder = Path(tempfile.mkdtemp(prefix=prefix))
+    csv = _big_csv(folder)
+    server = base.start_server(folder / "dados", port, "ana", {"PRODATA_CACHE_MEMORY_MB": "2"})
+    page = page_of.context.new_page()
+    resp = page.request.post(  # antes de abrir a tela: a lista de fontes já vem com o arquivo
+        f"http://127.0.0.1:{port}/api/datasets",
+        multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
+    )
+    check("o CSV de 120 mil linhas sobe", resp.ok, resp.status)
+    base.ready(page, f"http://127.0.0.1:{port}/")
+    return server, page
+
+
+def _open_run_settings(page: Page) -> Locator:
+    page.locator("#topActions .run-arrow").click()
+    page.locator(".menu-item", has_text="Execução do fluxo").click()
+    dlg = page.locator("dialog[open]", has=page.locator(".rm-modes"))
+    dlg.wait_for(timeout=5000)
+    return dlg
+
+
+def _run_and_wait_ask(page: Page) -> Locator:
+    page.evaluate(  # sem esperar: o Executar só termina depois da resposta à pergunta
+        "() => { import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+    )
+    mem = page.locator("dialog[open]", has=page.locator(".mem-bar"))
+    mem.wait_for(timeout=60000)
+    return mem
+
+
+def _wait_run(page: Page) -> dict[str, Any]:
+    page.wait_for_function(
+        "() => !window.__S.store.running && Object.values(window.__S.store.execution?.node_results || {})"
+        ".some((r) => r.status === 'executed')",
+        timeout=120000,
+    )
+    report: dict[str, Any] = page.evaluate("() => window.__S.store.execution")
+    return report
+
+
+def memoria_estimada(pg: Page) -> None:
+    """RF-5301..5303, CA-01: no modo Memória (escolhido no diálogo), Executar para antes de ler com a pergunta
+    (estimativa, o que cabe, a memória) e os três botões; Usar o modo grande volume executa em partes, só naquela
+    execução; Continuar assim mesmo lê e guarda a estimativa."""
+    server, page = _small_memory_server(pg, PORT_MEM, "conferir-memoria-")
     try:
-        resp = page.request.post(  # antes de abrir a tela: a lista de fontes já vem com o arquivo
-            f"http://127.0.0.1:{PORT_MEM}/api/datasets",
-            multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
-        )
-        check("o CSV de 120 mil linhas sobe", resp.ok, resp.status)
-        base.ready(page, f"http://127.0.0.1:{PORT_MEM}/")
         base.new_flow(page)
         page.evaluate(
             "() => window.__A.addNode('io.input_data', 240, 200, { dataset: 'vendas_grandes.csv' })"
         )
-        page.evaluate(  # sem esperar: o Executar só termina depois da resposta à pergunta
-            "() => { import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
-        )
-        mem = page.locator("dialog[open]", has=page.locator(".mem-bar"))
-        mem.wait_for(timeout=60000)
+        dlg = _open_run_settings(page)
+        dlg.locator(".rm-mode[data-mode=memory]").click()
+        dlg.locator("button", has_text="Aplicar").click()
+        check("o modo Memória fica no fluxo",
+              page.evaluate("() => window.__S.store.workflow.execution?.mode") == "memory")  # fmt: skip
+        mem = _run_and_wait_ask(page)
         text = mem.inner_text()
         check(
             "a pergunta vem antes de ler, com a estimativa, o que cabe e a memória do computador",
@@ -1280,10 +1320,12 @@ def memoria_estimada(pg: Page) -> None:
             text,
         )  # fmt: skip
         check(
-            "a pergunta tem Parar e Continuar assim mesmo (o grande volume chega na T04)",
+            "a pergunta tem Parar, Continuar assim mesmo e Usar o modo grande volume (o CSV lê em partes)",
             mem.locator("button", has_text="Parar").count() == 1
             and mem.locator("button", has_text="Continuar assim mesmo").count() == 1
-            and "grande volume" not in text.lower(),
+            and mem.locator("button.btn-primary", has_text="Usar o modo grande volume").count() == 1
+            and "Vale só para esta execução" in text,
+            text,
         )  # fmt: skip
         check(
             "a dica do CNPJ (filtro na fonte) não aparece numa fonte comum",
@@ -1291,18 +1333,114 @@ def memoria_estimada(pg: Page) -> None:
             text,
         )
         _shots(page, "memoria-pergunta")
+        mem.locator("button", has_text="Usar o modo grande volume").click()
+        report = _wait_run(page)
+        result = next(iter(report["node_results"].values()))
+        check(
+            "Usar o modo grande volume executa em partes, sem perguntar de novo",
+            result["status"] == "executed" and report["run_mode"] == {"mode": "large", "setting": "large", "reason": ""},
+            report.get("run_mode"),
+        )  # fmt: skip
+        notice = page.locator(".run-notice").last
+        check("o aviso de fim diz que rodou no modo grande volume",
+              "no modo grande volume" in notice.inner_text(), notice.inner_text())  # fmt: skip
+        check("a resposta não muda o modo do fluxo",
+              page.evaluate("() => window.__S.store.workflow.execution?.mode") == "memory")  # fmt: skip
+        # o resultado ficou guardado (a próxima execução não leria nada): limpa o cache pelo menu, como a pessoa faria
+        page.locator("#topActions .run-arrow").click()
+        page.locator(".menu-item", has_text="Limpar o cache deste fluxo").click()
+        page.locator(".toast", has_text="Cache deste fluxo limpo").wait_for(timeout=10000)
+        mem = _run_and_wait_ask(page)  # e a próxima leitura pergunta de novo
         mem.locator("button", has_text="Continuar assim mesmo").click()
-        page.wait_for_function(
-            "() => !window.__S.store.running && Object.values(window.__S.store.execution?.node_results || {})"
-            ".some((r) => r.status === 'executed')",
-            timeout=120000,
-        )
-        result = page.evaluate("() => Object.values(window.__S.store.execution.node_results)[0]")
+        report = _wait_run(page)
+        result = next(iter(report["node_results"].values()))
         check(
             "Continuar assim mesmo lê o arquivo e a estimativa fica no relatório da caixa",
-            result["status"] == "executed" and result["extra"].get("estimativa", {}).get("bytes", 0) > 0,
+            result["status"] == "executed" and result["extra"].get("estimativa", {}).get("bytes", 0) > 0
+            and report["run_mode"]["mode"] == "memory",
             result.get("error"),
+        )  # fmt: skip
+    finally:
+        page.close()
+        base.stop_server(server)
+
+
+PORT_MODE = 8794
+
+
+def modo_grande_volume(pg: Page) -> None:
+    """RF-5311, RF-5314: o diálogo com os três modos (desenho e frase), a lista das caixas que precisam da tabela
+    inteira (levando à caixa) e o Automático escolhendo o grande volume quando a fonte não cabe, com o motivo no Log."""
+    server, page = _small_memory_server(pg, PORT_MODE, "conferir-modo-")
+    try:
+        base.new_flow(page)
+        ids = page.evaluate(
+            """() => {
+              const a = window.__A.addNode('io.input_data', 160, 200, { dataset: 'vendas_grandes.csv' });
+              const s = window.__A.addNode('transform.summarize', 420, 200,
+                { group_by: ['uf'], aggregations: [{ agg: 'count_all' }] });
+              const m = window.__A.addNode('prep.multirow', 420, 380, { recipe: 'diff', base: 'valor', column: 'variacao' });
+              window.__A.connect(a.id, 'out', s.id, 'in');
+              window.__A.connect(a.id, 'out', m.id, 'in');
+              return { a: a.id, s: s.id, m: m.id };
+            }"""
         )
+        dlg = _open_run_settings(page)
+        cards = dlg.locator(".rm-mode")
+        check(
+            "três modos, cada um com o desenho e a frase; Automático é o padrão e vem marcado",
+            cards.count() == 3 and dlg.locator(".rm-art svg").count() == 3
+            and dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Automático")
+            and "padrão" in dlg.locator('.rm-mode[aria-checked="true"]').inner_text(),
+            dlg.inner_text(),
+        )  # fmt: skip
+        whole = dlg.locator(".rm-whole")
+        whole.locator(".rm-whole-box").first.wait_for(timeout=10000)
+        check(
+            "no Automático, a lista das caixas que trabalham com a tabela inteira, com o motivo",
+            whole.locator(".rm-whole-box").count() == 1
+            and "tabela inteira" in whole.inner_text()
+            and "ainda não lê em partes" in whole.inner_text(),
+            whole.inner_text(),
+        )
+        _shots(page, "modo-execucao")
+        dlg.locator(".rm-mode[data-mode=memory]").click()
+        check("no Memória, a lista some", whole.is_hidden())
+        dlg.locator(".rm-mode[data-mode=memory]").press("ArrowDown")  # as setas mudam a escolha
+        check("as setas passam para o Grande volume",
+              dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Grande volume")
+              and whole.is_visible())  # fmt: skip
+        summary = dlg.locator(".run-cfg-summary").inner_text()
+        check("o resumo diz o modo", "modo grande volume" in summary.lower(), summary)
+        dlg.locator("button", has_text="Restaurar padrão").click()
+        check("Restaurar padrão volta ao Automático",
+              dlg.locator('.rm-mode[aria-checked="true"]').inner_text().startswith("Automático"))  # fmt: skip
+        whole.locator(".rm-whole-box").first.click()
+        page.wait_for_timeout(300)
+        check(
+            "a caixa da lista leva à caixa no desenho (o diálogo fecha e a caixa fica selecionada)",
+            page.locator("dialog[open]", has=page.locator(".rm-modes")).count() == 0
+            and page.evaluate("() => window.__S.store.selection.nodeId") == ids["m"],
+        )
+        page.evaluate(
+            "(id) => window.__A.removeNodes([id])", ids["m"]
+        )  # sem a tabela inteira: tudo em partes
+        page.evaluate("() => { import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }")
+        report = _wait_run(page)
+        check(
+            "no Automático, a fonte que não cabe faz o fluxo rodar no grande volume, sem perguntar",
+            report["run_mode"]["mode"] == "large" and report["run_mode"]["setting"] == "auto"
+            and all(r["status"] == "executed" for r in report["node_results"].values())
+            and page.locator("dialog[open]", has=page.locator(".mem-bar")).count() == 0,
+            report.get("run_mode"),
+        )  # fmt: skip
+        notice = page.locator(".run-notice").last
+        check("o aviso de fim diz grande volume (automático)",
+              "no grande volume (automático)" in notice.inner_text(), notice.inner_text())  # fmt: skip
+        logs = [entry for entry in report["logs"] if entry["node_name"] == "Modo de execução"]
+        check("o Log diz por que o Automático escolheu o grande volume",
+              len(logs) == 1 and "deve ler cerca de" in logs[0]["message"], logs)  # fmt: skip
+        _shots(page, "modo-automatico-aviso")
     finally:
         page.close()
         base.stop_server(server)
@@ -1321,6 +1459,7 @@ CHECKS_097 = {
     "fila": fila,
     "parar_isolada": parar_isolada,
     "memoria_estimada": memoria_estimada,
+    "modo_grande_volume": modo_grande_volume,
 }
 
 

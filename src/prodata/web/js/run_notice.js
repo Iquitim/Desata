@@ -80,6 +80,7 @@ export function showRunNotice(report, workflowName, { onLog, onResume } = {}) {
   else if (s.cached) parts.push(`${fmt.int(s.cached)} do cache`);
   if (s.stopped) parts.push(`${fmt.int(s.stopped)} ficaram de fora`);
   if (s.files) parts.push(plural(s.files, 'arquivo gravado', 'arquivos gravados'));
+  if (report.run_mode?.mode === 'large') parts.push(report.run_mode.setting === 'auto' ? 'no grande volume (automático)' : 'no modo grande volume');
   const canContinue = Boolean(onResume && (s.errors || s.stopped) && (s.executed + s.cached > 0));
   const actions = [
     canContinue ? { icon: 'play', label: 'Continuar de onde parou', variant: 'primary', onClick: onResume } : null,

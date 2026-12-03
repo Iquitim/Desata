@@ -1573,13 +1573,14 @@ def cnpj(pg: Page) -> None:
         "passa de 1/4 da memória" in mem.inner_text() and "UF, município" in mem.inner_text(),
         mem.inner_text(),
     )
-    check("a pergunta de memória mostra a barra e os dois botões",
+    check("a pergunta de memória mostra a barra e os dois botões (o CNPJ não lê em partes: sem o grande volume)",
           mem.locator("button", has_text="Parar").count() == 1
-          and mem.locator("button", has_text="Continuar assim mesmo").count() == 1)  # fmt: skip
+          and mem.locator("button", has_text="Continuar assim mesmo").count() == 1
+          and mem.locator("button", has_text="grande volume").count() == 0)  # fmt: skip
     _print(pg, "cnpj-memoria")
     mem.locator("button", has_text="Continuar assim mesmo").click()
     pg.wait_for_function("() => window.__mem !== null", timeout=5000)
-    check("Continuar libera a caixa", pg.evaluate("() => window.__mem") == ["x"])
+    check("Continuar libera a caixa", pg.evaluate("() => window.__mem") == {"allowed": ["x"], "mode": None})
     # o colega: o fluxo usa o CNPJ de um mês que não está aqui
     new_flow(pg)
     pg.evaluate(

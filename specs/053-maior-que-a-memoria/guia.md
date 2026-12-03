@@ -20,18 +20,22 @@ pergunta o que fazer.
 - **A pergunta** mostra a estimativa, o que cabe agora e a memória do computador, numa régua:
   - **Parar:** nada é lido. Dá para pôr um limite de linhas na fonte ou filtrar na origem.
   - **Continuar assim mesmo:** lê desta vez (na próxima execução, pergunta de novo).
-  - **Usar o modo grande volume:** chega com o modo do fluxo (T04).
-- **Agendado e linha de comando:** ninguém para responder, então a caixa para sem ler, com a estimativa e a
-  sugestão na mensagem.
+  - **Usar o modo grande volume:** lê e calcula em partes, só nesta execução. Aparece quando ajuda de verdade: CSV,
+    Parquet, Arrow, JSON Lines, pasta deles e banco (menos ODBC). Excel, JSON em lista e o CNPJ são lidos inteiros
+    também no grande volume, então a pergunta deles fica com Parar e Continuar assim mesmo.
+- **Agendado e linha de comando:** seguem o modo do fluxo (T04). No modo Memória, ninguém para responder, então a
+  caixa para sem ler, com a estimativa e a sugestão na mensagem; no Automático, o fluxo passa sozinho para o grande
+  volume.
 - **Limite de linhas na fonte:** não pergunta (a leitura já é pequena).
 - **A estimativa fica no relatório** da caixa (quanto, quantas linhas, como foi medida).
 - **O CNPJ** usa o mesmo mecanismo, com a régua de 1/4 da memória e a dica do filtro na fonte, como antes.
 
 ### Dica
 - Uma fonte grande que você só precisa de parte: ponha o filtro na consulta do banco, ou divida o arquivo. No modo
-  grande volume (T04), o programa lê só as colunas e as linhas que o fluxo usa.
+  grande volume, o programa lê só as colunas e as linhas que o fluxo usa.
 
-- **Print:** `memoria-pergunta.png` (a pergunta antes de ler um CSV de 9,4 GB num computador de 16 GB).
+- **Print:** `memoria-pergunta.png` (a pergunta antes de ler um CSV de 9,4 GB num computador de 16 GB, com os três
+  botões).
 - **Manual:** na ferramenta Input Data, um parágrafo "Fontes grandes" com o resumo acima.
 
 ## Ferramentas que leem em partes (T02 — RF-5313)
@@ -64,7 +68,7 @@ resultado é o mesmo do modo memória.
   refazer a leitura), antes de uma caixa que precisa da tabela inteira, no fim do fluxo e nos pontos de cache.
 - **Caixa que precisa da tabela inteira** recebe a tabela já reduzida pelas caixas anteriores. Se mesmo assim não
   couber, a execução para antes de carregar, com o nome da caixa e a sugestão: filtrar ou resumir antes dela.
-- Antes de executar, a lista dessas caixas aparece no diálogo do modo (T04).
+- Antes de executar, a lista dessas caixas aparece no diálogo Execução do fluxo… (T04).
 
 ### Dica
 - Ponha os filtros e os resumos o mais cedo possível no fluxo: o que vem depois recebe menos linhas, e as caixas que
@@ -72,3 +76,36 @@ resultado é o mesmo do modo memória.
 
 - **Prints (T07/T09):** caixas "parte do mesmo plano" no canvas; a parada antes de uma caixa que precisa da tabela
   inteira.
+
+## O modo do fluxo (T04 — RF-5302, RF-5303, RF-5311)
+
+### Para que serve
+Escolher como o fluxo trata a memória: tudo na memória (o mais rápido, quando cabe), tudo em partes (para tabelas
+maiores que a memória) ou deixar o programa decidir.
+
+### Como funciona
+- **Onde:** botão Executar › seta › **Execução do fluxo…** (ou Arquivo › Execução do fluxo…), seção **Modo de
+  execução**, com três cartões, cada um com um desenho:
+  - **Automático** (padrão): memória enquanto cabe. Quando a estimativa de uma fonte passa do que cabe, o fluxo
+    inteiro roda no grande volume, sem perguntar. O aviso de fim diz "no grande volume (automático)" e o Log ganha a
+    linha **Modo de execução** com o motivo ("Vendas deve ler cerca de 9,4 GB, mais do que cabe agora…").
+  - **Memória:** cada caixa recebe a tabela inteira na memória. Se uma leitura não couber, o programa pergunta antes.
+  - **Grande volume:** as caixas compatíveis leem e calculam em partes, só com as colunas e as linhas que o fluxo usa.
+- **Caixas que trabalham com a tabela inteira:** no Automático e no Grande volume, o diálogo lista essas caixas, cada
+  uma com o motivo ("Esta ferramenta ainda não lê em partes", "A amostra aleatória sorteia entre todas as linhas",
+  "Está dentro de um laço…"). Clicar numa delas fecha o diálogo e mostra a caixa no desenho. As fontes não entram
+  na lista: a leitura que não cabe tem a pergunta própria.
+- **Usar o modo grande volume** na pergunta de memória vale só para aquela execução; o modo do fluxo não muda.
+- **Agendado e linha de comando** seguem o modo do fluxo, com a mesma decisão do Automático.
+- **Limite de memória:** quando uma caixa passa do limite, a sugestão inclui "use o modo grande volume (em Execução
+  do fluxo…)". No fluxo que já está no grande volume, a sugestão fica em filtrar antes ou aumentar o limite.
+
+### Dica
+- Deixe no Automático: os fluxos do dia a dia rodam na memória, e o arquivo gigante do fim do mês passa sozinho para
+  o grande volume.
+- Fluxo que você sabe que é grande (dezenas de milhões de linhas): escolha Grande volume, para o programa nem
+  estimar antes.
+
+- **Prints:** `modo-execucao.png` (o diálogo com os três cartões e a lista de uma caixa que trabalha com a tabela
+  inteira); `memoria-pergunta.png` (atualizado, com o terceiro botão).
+- **Manual:** no tópico Execução do fluxo, os três modos com o desenho.
