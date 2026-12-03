@@ -268,6 +268,61 @@ class ResultCache:
                 if used <= self.memory_limit:
                     return
 
+    # ------------------------------------------------------------------ transbordo (spec 053, RF-5321..5323)
+
+    def _candidates(
+        self, keep: set[tuple[str, str]], workflow_id: str, later: set[str]
+    ) -> list[tuple[str, str]]:
+        """A ordem de saída: primeiro o que nenhuma caixa ainda por executar vai ler, depois o usado há mais tempo."""
+        order = [k for k in self._order if k not in keep]
+        unused = [k for k in order if k[0] == workflow_id and k[1] not in later]
+        return unused + [k for k in order if k not in unused]
+
+    def _release_until(
+        self, enough: Callable[[int], bool], keep: set[tuple[str, str]], workflow_id: str, later: set[str]
+    ) -> list[tuple[str, str, int]]:
+        freed: list[tuple[str, str, int]] = []
+        with self._lock:
+            for key in self._candidates(keep, workflow_id, later):
+                if enough(self._used):
+                    break
+                tables = self._entries[key].tables if key in self._entries else None
+                if not isinstance(tables, StoredTables):
+                    continue  # só sai o que está gravado no disco
+                size = tables.in_memory()
+                if not size:
+                    continue
+                tables.release()
+                self._spilled.add(key)
+                self._resize(key)
+                freed.append((key[0], key[1], size))
+        return freed
+
+    def make_room(
+        self, need: int, *, keep: set[tuple[str, str]], workflow_id: str, later: set[str]
+    ) -> list[tuple[str, str, int]]:
+        """Antes de uma caixa criar uma tabela de ``need`` bytes (RF-5321): solta até caber. Devolve o que saiu."""
+        return self._release_until(lambda used: used + need <= self.memory_limit, keep, workflow_id, later)
+
+    def release_to(
+        self, target: int, *, keep: set[tuple[str, str]], workflow_id: str, later: set[str]
+    ) -> list[tuple[str, str, int]]:
+        """Entre caixas, com a memória do programa alta (RF-5322): solta até o cache usar ``target`` bytes."""
+        return self._release_until(lambda used: used <= target, keep, workflow_id, later)
+
+    def release_nodes(self, workflow_id: str, node_ids: list[str]) -> int:
+        """No fim da execução (RF-5323): estas caixas saem da memória e continuam no disco. Devolve os bytes soltos."""
+        freed = 0
+        with self._lock:
+            for node_id in node_ids:
+                key = (workflow_id, node_id)
+                tables = self._entries[key].tables if key in self._entries else None
+                if isinstance(tables, StoredTables) and (size := tables.in_memory()):
+                    tables.release()
+                    self._resize(key)
+                    freed += size
+        return freed
+
     def placement(self, workflow_id: str, node_id: str) -> dict[str, dict[str, Any]]:
         """Por porta: o tamanho na memória (medido ao guardar) e se está na memória e no disco agora (spec 051)."""
         with self._lock:

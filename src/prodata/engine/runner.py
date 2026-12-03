@@ -41,6 +41,7 @@ from prodata.engine import (
     node_metrics,
     perf_warnings,
     run_progress,
+    spill,
 )
 from prodata.engine import constants as constants_engine
 from prodata.engine import (
@@ -390,7 +391,9 @@ class WorkflowRunner:
                         result, self.cache, workflow, node, results
                     )  # ponto de cache e ramo pulado
                     stop_reason = stop_reason or limits.workflow_time_stop(result)
-                    results[node_id] = large_mode.fit_hint(result, progress)  # spec 053
+                    results[node_id] = spill.after(
+                        self, workflow, node_id, large_mode.fit_hint(result, progress), progress
+                    )
                     progress["done"][node_id] = result.status
                     if result.status in ("executed", "cached"):
                         self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
@@ -409,6 +412,7 @@ class WorkflowRunner:
                     logs.extend(resume_engine.cache_warning_logs(workflow.id, [disk_note]))
 
         self._resume.record(workflow, results, self.datasets)
+        spill.finish(self.cache, workflow, results)  # o que só alimentava caixas já executadas (spec 053)
         node_metrics.mark_spilled(results, self.cache, workflow.id)  # foi para o disco (spec 051)
         telemetry = {
             e.id: EdgeTelemetry(kind=anchor.kind, row_count=anchor.row_count)
@@ -661,6 +665,7 @@ class WorkflowRunner:
                     error=reason,
                     extra={"api_waiting": True},
                 )
+            spill.before(self, workflow, node, cfg, inputs.tables, progress)  # abre espaço antes (spec 053)
             output = isolated.run_node(
                 self,
                 workflow,

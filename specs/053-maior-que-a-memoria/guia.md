@@ -127,3 +127,20 @@ maiores que a memória) ou deixar o programa decidir.
   o que passa.
 
 - **Sem print novo:** a tela é a mesma; muda o que fica na memória.
+
+## Transbordo mais inteligente (T06 — RF-5321..5323)
+
+### Como funciona
+- **Antes de uma caixa que cria uma tabela grande** (um Join que multiplica as linhas, um Summarize com muitos grupos),
+  o programa estima o tamanho da saída e, se não couber com o que já está na memória, manda para o disco primeiro os
+  resultados de que nenhuma caixa seguinte precisa, depois os usados há mais tempo. As entradas da caixa ficam.
+- **Entre caixas:** se a memória do programa passa de 80% do limite, os resultados vão para o disco até ficar em 60%.
+- **No fim da execução:** o resultado que só alimentava caixas já executadas sai da memória. Ele continua no disco, e
+  o Resultado e o Perfil o leem de lá em partes (T05). O das caixas sem caixa depois fica na memória.
+- O relatório de cada caixa diz quanto foi para o disco, de quais caixas e por quê; o painel de desempenho mostra isso
+  (telas da 051). A caixa cujo resultado foi para o disco ganha o aviso "foi para o disco para liberar memória".
+
+### Dica
+- Nada some: o que foi para o disco volta quando alguma caixa ou a tela precisar. Só fica um pouco mais lento.
+
+- **Sem print novo** (o painel de desempenho é das telas da 051).
