@@ -11,6 +11,23 @@
 - `results` passa a ser preenchido por uma estrutura com trava; relatório, Log e histórico montados na ordem
   topológica no fim. Laços (spec 041) continuam rodando o corpo em sequência dentro do Fim.
 - `progress.running` vira lista (`running: [ids]`); a tela acende todas.
+- **T01 em detalhe (2026-12-03):**
+  - O corpo do laço de hoje sai do runner para `engine/run_step.py` (`step(runner, estado, caixa)`), com o estado da
+    execução num objeto (`RunState`: resultados, impressões, os pedaços do Log e os widgets por caixa, o motivo de
+    parada). `engine/scheduler.py` dispara cada caixa quando as anteriores dela (no grafo, fora dos corpos de laço)
+    terminaram, até `max_parallel` ao mesmo tempo, sempre pegando a primeira pronta na ordem do fluxo: com
+    `max_parallel = 1`, a sequência é exatamente a de hoje.
+  - Rodam sozinhas (nada começa junto com elas): o Fim de um laço, o subfluxo e a caixa com limite de memória medido
+    no processo principal (a medida da 052 seria a soma das caixas). No grande volume, e com limite de memória no
+    fluxo, a execução inteira é em sequência. A caixa isolada (052) usa um processo só, com trava: duas isoladas
+    esperam a vez entre si.
+  - Sem ninguém olhando, nenhuma caixa começa antes de todas as fontes terminarem (a parada pelo formato da 046).
+  - Cada caixa mede a própria memória com um amostrador próprio (o pico vem do programa inteiro, aproximado "~",
+    como na 051).
+  - `max_parallel` pelo perfil (T06): Equilibrado, a metade dos núcleos, de 2 a 4; Alta performance, todos menos um;
+    Baixo consumo, 1. Até a T06, o Equilibrado.
+  - Relatório, Log e widgets montados na ordem do fluxo no fim (RF-5406). `progress()` ganha `running_all`; o
+    `running` continua sendo a última que começou (a barra de status e o Parar).
 
 ## Cache compartilhado (RF-5411..5414)
 
