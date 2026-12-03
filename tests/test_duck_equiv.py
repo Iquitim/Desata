@@ -178,16 +178,45 @@ def test_big_join_spills_to_disk_and_gives_the_same_table(tmp_path: Path) -> Non
 
 
 @pytest.mark.lento
-def test_running_out_of_the_limit_gives_the_memory_limit_message(tmp_path: Path) -> None:
-    """Sem caber no limite nem o resultado, a mensagem é a do limite de memória (spec 052), não o erro do DuckDB."""
+def test_a_result_bigger_than_the_limit_spills_or_gives_the_limit_message(tmp_path: Path) -> None:
+    """Um resultado (~470 MB) maior que o limite (256 MB): o DuckDB transborda para o disco e devolve a tabela certa
+    (no Linux, em geral) ou desiste; aí a mensagem é a do limite de memória (spec 052), nunca o erro do DuckDB."""
     from prodata.engine.limits import LimitExceededError
 
-    n = 1_500_000  # o resultado (~470 MB) já não cabe em 256 MB
+    n = 1_500_000
     base = pl.DataFrame({"chave": pl.int_range(0, n, eager=True)})
     left = base.with_columns(pl.format("cliente {} " + "x" * 300, pl.col("chave")).alias("texto"))
     spec = REGISTRY["prep.sort"]
     cfg = spec.config.model_validate({"sorts": [{"column": "texto", "descending": True}]})
-    with pytest.raises(LimitExceededError, match="Passou do limite de memória de 256 MB"):
-        duck.run(
+    try:
+        out = duck.run(
             "prep.sort", NodeContext({"in": left}, {}, None, tmp_path), cfg, spec.run, tmp_path / "duck", 256
         )  # type: ignore[arg-type]
+    except LimitExceededError as exc:
+        assert "Passou do limite de memória de 256 MB" in str(exc)
+        return
+    assert out is not None
+    table = out.tables["out"]
+    assert (
+        table.height == n
+        and table["texto"].to_list()[:3] == left.sort("texto", descending=True)["texto"].to_list()[:3]
+    )
+
+
+def test_duckdb_out_of_memory_becomes_the_memory_limit_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Quando o DuckDB desiste por memória, a caixa diz o limite (spec 052), com o mesmo texto em qualquer sistema."""
+    import duckdb
+
+    from prodata.engine.limits import LimitExceededError
+
+    def out_of_memory(*_a: object, **_k: object) -> pl.DataFrame:
+        raise duckdb.OutOfMemoryException("Out of Memory Error: could not allocate block")
+
+    monkeypatch.setattr(duck.Engine, "run", out_of_memory)
+    spec = REGISTRY["prep.sort"]
+    cfg = spec.config.model_validate({"sorts": [{"column": "x", "descending": False}]})
+    ctx = NodeContext({"in": pl.DataFrame({"x": [3, 1, 2]})}, {}, None, tmp_path)
+    with pytest.raises(LimitExceededError, match="Passou do limite de memória de 512 MB"):
+        duck.run("prep.sort", ctx, cfg, spec.run, tmp_path / "duck", 512)  # type: ignore[arg-type]
