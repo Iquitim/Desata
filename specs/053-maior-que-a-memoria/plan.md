@@ -22,6 +22,15 @@
 
 ## Modo grande volume (RF-5311..5316)
 
+- **Ordem das linhas do Join (decisão do usuário, 2026-12-02):** o J sai sempre na ordem do [L] (`maintain_order`),
+  nos dois modos. Antes, sem ordem declarada, o Polars seguia a tabela maior: com a esquerda menor, o J saía na ordem
+  da direita, e acrescentar linhas a uma tabela podia virar a ordem (e os valores das caixas que dependem dela, como
+  soma acumulada, Pareto, Record ID e primeiro/último). As referências dos testes de compatibilidade mudam junto. O
+  Sort também declara a ordem dos empates (a de chegada).
+- **Formula e Filter por expressão no grande volume:** o mesmo SQL no DuckDB, que lê e devolve em partes; o DuckDB vê
+  só as colunas usadas e devolve só as calculadas, juntadas lado a lado (as outras colunas não passam por ele).
+- Configuração que precisa da tabela inteira (amostra aleatória, Join pela data anterior) diz por quê
+  (`NotStreamableError`), para a tela mostrar antes de executar (RF-5314).
 - `ToolSpec` ganha `streaming: bool` e as ferramentas compatíveis implementam `lazy(inputs: dict[str, LazyFrame],
   cfg, ctx) -> dict[str, LazyFrame]` ao lado do `run` de hoje (mesma lógica, sem `collect`).
 - `engine/plan_lazy.py` (novo): agrupa caixas compatíveis ligadas em sequência num plano; fronteiras: caixa não

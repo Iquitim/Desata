@@ -33,3 +33,24 @@ pergunta o que fazer.
 
 - **Print:** `memoria-pergunta.png` (a pergunta antes de ler um CSV de 9,4 GB num computador de 16 GB).
 - **Manual:** na ferramenta Input Data, um parágrafo "Fontes grandes" com o resumo acima.
+
+## Ferramentas que leem em partes (T02 — RF-5313)
+
+### Para que serve
+No modo grande volume, as caixas compatíveis trabalham em partes, sem trazer a tabela inteira para a memória. O
+resultado é o mesmo do modo memória.
+
+### Como funciona
+- **Compatíveis (selo "lê em partes" no Manual):** Input Data (CSV, Parquet, Arrow, Excel, pasta), Filter, Select,
+  Formula, Sort, Summarize, Join, Union, Unique, Sample (primeiras e últimas N), Data Cleansing, Text To Columns e
+  Output Data (CSV, Parquet, Arrow).
+- **Precisam da tabela inteira:** a amostra aleatória e o Join pela data anterior mais próxima, além das caixas fora
+  da lista (Multi-Row Formula, modelos, Fuzzy Match, Pivot, gráficos). Elas recebem a tabela já reduzida pelas
+  caixas anteriores.
+
+### Mudança de comportamento (avisar na nota da versão)
+- **O resultado J do Join sai sempre na ordem da esquerda [L].** Antes, a ordem seguia a tabela maior: quando a
+  esquerda era a menor, o J saía na ordem da direita. Em fluxos assim, a ordem do J muda, e caixas que dependem da
+  ordem das linhas (soma acumulada, Pareto, Record ID, primeiro/último, treino de modelos) podem dar outros números.
+  O conteúdo e a quantidade de linhas do J não mudam.
+- **Sort:** linhas empatadas mantêm a ordem em que chegaram.
