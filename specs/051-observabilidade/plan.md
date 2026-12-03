@@ -93,7 +93,7 @@
   - `heatLevels()`: o valor de cada caixa pela métrica (tempo: só as executadas; memória: o tamanho do resultado;
     linhas: as que saem), e o nível de 1 a 5 por quantis dentro do fluxo (a de maior valor no 5; valores iguais, mesmo
     nível). Caixa sem valor (não executada; do cache, no tempo) fica neutra.
-  - Na caixa: `data-heat` com o nível (o halo em volta do cartão e a faixa embaixo, na cor `--heat-N`) e o valor na
+  - Na caixa: `data-heat` com o nível (o halo em volta do cartão e a faixa logo abaixo dele, na cor `--heat-N`) e o valor na
     dica do cartão. O nível entra na chave de redesenho da caixa.
   - A legenda no canto de baixo à esquerda do canvas, acima da barra (o minimapa fica embaixo à direita; em cima, cobria a primeira caixa do fluxo):
     a métrica (Tempo, Memória, Linhas, para trocar ali mesmo), os cinco tons do menor ao maior valor, com as unidades,
