@@ -19,7 +19,9 @@ from typing import Any
 import polars as pl
 
 from prodata.engine import cache_index, profiling
+from prodata.engine.table_parts import Parts
 from prodata.errors import InvalidInputError
+from prodata.ingestion import arrow_parts
 from prodata.nodes.atomic import atomic_path
 
 log = logging.getLogger(__name__)
@@ -93,6 +95,9 @@ class StoredTables(Mapping[str, pl.DataFrame]):
 
     def __len__(self) -> int:
         return len(self._ports)
+
+    def is_loaded(self, port: str) -> bool:
+        return port in self._loaded
 
     def in_memory(self) -> int:
         return sum(int(df.estimated_size()) for df in self._loaded.values())
@@ -512,15 +517,56 @@ class ResultCache:
         entry = self.get(workflow_id, node_id)
         return entry.tables.get(anchor) if entry else None
 
+    def frame(self, workflow_id: str, node_id: str, anchor: str) -> pl.LazyFrame | None:
+        """A saída como plano, para a tela (spec 053, RF-5316): a tabela que está na memória, ou o Arrow do disco
+        lido lote a lote (``arrow_parts``), sem trazer a tabela para a memória nem para o cache."""
+        entry = self.get(workflow_id, node_id)
+        if entry is None or anchor not in entry.tables:
+            return None
+        tables = entry.tables
+        if isinstance(tables, StoredTables) and not tables.is_loaded(anchor):
+            path = self.table_path(workflow_id, node_id, anchor)
+            if path.is_file():
+                return arrow_parts.scan(path)
+        return tables[anchor].lazy()
+
+    def parts(self, workflow_id: str, node_id: str, anchor: str) -> Parts | None:
+        """A saída lida lote a lote, para a tela (spec 053, RF-5316): a tabela que está na memória, em fatias, ou o
+        Arrow do disco, um lote por vez, sem trazer a tabela para a memória nem para o cache."""
+        entry = self.get(workflow_id, node_id)
+        if entry is None or anchor not in entry.tables:
+            return None
+        tables = entry.tables
+        if isinstance(tables, StoredTables) and not tables.is_loaded(anchor):
+            path = self.table_path(workflow_id, node_id, anchor)
+            if path.is_file():
+                return Parts.on_disk(path)
+        return Parts.of(tables[anchor])
+
+    def unreadable(self, workflow_id: str, node_id: str, anchor: str) -> bool:
+        """O Arrow do disco que a tela lia está estragado ou sumiu (RF-5243): descarta, como na leitura inteira."""
+        entry = self.get(workflow_id, node_id)
+        tables = entry.tables if entry is not None else None
+        if tables is not None and (not isinstance(tables, StoredTables) or tables.is_loaded(anchor)):
+            return False  # a tabela está na memória: o erro é outro
+        path = self.table_path(workflow_id, node_id, anchor)
+        try:
+            for _ in Parts.on_disk(path).batches():  # lê todos os lotes
+                pass
+        except OSError, ValueError, pl.exceptions.PolarsError:  # o pyarrow dá ArrowInvalid (um ValueError)
+            self.discard_corrupt(workflow_id, node_id)
+            return True
+        return False
+
     def profile(self, workflow_id: str, node_id: str, anchor: str) -> dict[str, Any] | None:
         key = (workflow_id, node_id, anchor)
         with self._lock:
             if key in self._profiles:
                 return self._profiles[key]
-        df = self.table(workflow_id, node_id, anchor)
-        if df is None:
+        parts = self.parts(workflow_id, node_id, anchor)
+        if parts is None:
             return None
-        result = profiling.profile(df)
+        result = profiling.profile(parts)  # lote a lote, também quando a saída está no disco
         with self._lock:
             self._profiles[key] = result
         return result

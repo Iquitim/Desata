@@ -75,16 +75,26 @@ def filters_for(config: Any, filters: list[DashFilter]) -> list[DashFilter]:
     return filters
 
 
-def filter_options(tables: list[pl.DataFrame]) -> list[dict[str, Any]]:
-    """Colunas que podem virar filtro, em quantos visuais aparecem e seus valores."""
+Frame = pl.DataFrame | pl.LazyFrame
+
+
+def _column(frame: Frame, name: str) -> pl.Series:
+    """Uma coluna; do disco, só ela é lida (spec 053, RF-5316)."""
+    if isinstance(frame, pl.LazyFrame):
+        return frame.select(name).collect(engine="streaming").to_series()
+    return frame[name]
+
+
+def filter_options(tables: list[Frame]) -> list[dict[str, Any]]:
+    """Colunas que podem virar filtro, em quantos visuais aparecem e seus valores. Uma coluna por vez."""
     columns: dict[str, dict[str, Any]] = {}
     for df in tables:
-        for name, dtype in df.schema.items():
+        for name, dtype in df.collect_schema().items():
             kind = kind_for(dtype)
             entry = columns.setdefault(name, {"column": name, "kind": kind, "visuals": 0, "_parts": []})
             entry["visuals"] += 1
             if entry["kind"] == kind:
-                entry["_parts"].append(df[name])
+                entry["_parts"].append((df, name))
     return [
         _describe(entry) for entry in sorted(columns.values(), key=lambda e: (-e["visuals"], e["column"]))
     ]
@@ -103,7 +113,7 @@ def _looks_like_dates(values: list[str]) -> bool:
 
 
 def _describe(entry: dict[str, Any]) -> dict[str, Any]:
-    parts: list[pl.Series] = entry.pop("_parts")
+    parts = [_column(frame, name) for frame, name in entry.pop("_parts")]
     if entry["kind"] == "list":
         seen: set[str] = set()
         for part in parts:
@@ -133,8 +143,9 @@ def _describe(entry: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------ dados do HTML
 
 
-def used_columns(tool: str, config: Any, df: pl.DataFrame, filters: list[DashFilter]) -> list[str]:
-    """Só o que o visual e os filtros precisam: o restante da tabela não entra no arquivo."""
+def used_columns(tool: str, config: Any, df: Frame, filters: list[DashFilter]) -> list[str]:
+    """Só o que o visual e os filtros precisam: o restante da tabela não entra no arquivo nem é lido do disco."""
+    all_columns = df.collect_schema().names()
     match config:
         case ChartConfig():
             names = [
@@ -152,11 +163,11 @@ def used_columns(tool: str, config: Any, df: pl.DataFrame, filters: list[DashFil
                 [*config.flag_columns] if config.mode == "flags" else [config.key_column, config.group_column]
             )
         case TableConfig():
-            names = [*(config.columns or df.columns), config.sort_column]
+            names = [*(config.columns or all_columns), config.sort_column]
         case _:
             raise ValueError(f"Ferramenta sem visual: {tool}")
     names += [f.column for f in filters]
-    return [c for c in dict.fromkeys(names) if c and c in df.columns]
+    return [c for c in dict.fromkeys(names) if c and c in all_columns]
 
 
 def column_type(dtype: pl.DataType) -> str:

@@ -31,6 +31,7 @@ from prodata.domain.workflow import Node, Workflow
 from prodata.engine import limits, node_context
 from prodata.engine.profiling import simple_type
 from prodata.errors import ProdataError
+from prodata.ingestion import arrow_parts
 from prodata.ingestion.estimate import gb
 from prodata.nodes import REGISTRY, ToolSpec, io_sources, memory_guard
 from prodata.nodes.base import NotStreamableError, whole_table_reason
@@ -197,7 +198,7 @@ def _count(n: int) -> str:
 
 def _input_size(path: Path) -> tuple[int, int]:
     """(linhas, bytes estimados na memória) de um resultado no disco, sem carregá-lo."""
-    lf = pl.scan_ipc(path)
+    lf = arrow_parts.scan(path)
     rows = int(lf.select(pl.len()).collect().item())
     sample = lf.head(SAMPLE_ROWS).collect()
     per_row = sample.estimated_size() / sample.height if sample.height else 0
@@ -318,7 +319,7 @@ def _stream(
         port_bytes=sizes, summary=summary,
     )  # fmt: skip
     plan.update(
-        {(node.id, p): pl.scan_ipc(runner.cache.table_path(workflow.id, node.id, p)) for p in out.tables}
+        {(node.id, p): arrow_parts.scan(runner.cache.table_path(workflow.id, node.id, p)) for p in out.tables}
     )
     fingerprints[node.id] = fp
     return NodeResult(
@@ -330,7 +331,7 @@ def _from_cache(runner: Any, workflow: Workflow, node_id: str, port: str) -> pl.
     """A entrada que não está no plano: o resultado guardado, lido do disco em partes quando ele está lá."""
     path = runner.cache.table_path(workflow.id, node_id, port)
     if path.is_file():
-        return pl.scan_ipc(path)
+        return arrow_parts.scan(path)
     entry = runner.cache.get(workflow.id, node_id)
     if entry is None or port not in entry.tables:
         return None
@@ -349,7 +350,7 @@ def _reuse(
     if not paths or not all(p.is_file() for p in paths.values()):
         return None
     summary = cached.summary or {p: _summary_of(path)[0] for p, path in paths.items()}
-    plan.update({(node.id, p): pl.scan_ipc(path) for p, path in paths.items()})
+    plan.update({(node.id, p): arrow_parts.scan(path) for p, path in paths.items()})
     return NodeResult(
         status="cached",
         elapsed_ms=cached.elapsed_ms,
@@ -385,7 +386,7 @@ def _sink(
 
 def _summary_of(path: Path) -> tuple[AnchorSummary, int]:
     """O resumo da saída (linhas, colunas, % preenchido) e o tamanho estimado, numa passada em partes no arquivo."""
-    lf = pl.scan_ipc(path)
+    lf = arrow_parts.scan(path)
     schema = lf.collect_schema()
     rows = int(lf.select(pl.len()).collect().item())
     nulls = lf.select(pl.all().null_count()).collect(engine="streaming").row(0) if schema else ()

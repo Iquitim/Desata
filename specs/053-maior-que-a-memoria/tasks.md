@@ -4,7 +4,7 @@
 - [x] T02 Ferramentas compatíveis com `lazy` e testes de equivalência, uma a uma (RF-5313)
 - [x] T03 Plano único em partes: fronteiras, ramo que divide, parar antes com a lista (RF-5312, RF-5314, RF-5315)
 - [x] T04 Modo do fluxo (Automático, Memória, Grande volume) no diálogo Execução do fluxo… e volta da sugestão "use o modo grande volume" em `engine/limits.py`; o botão Usar o modo grande volume na pergunta de memória (RF-5302, RF-5311)
-- [ ] T05 Tela lendo do disco em páginas: Resultado, Perfil, Dashboard (RF-5316)
+- [x] T05 Tela lendo do disco em páginas: Resultado, Perfil, Dashboard (RF-5316)
 - [ ] T06 Transbordo antes das caixas que materializam e pelo amostrador (RF-5321..5323)
 - [ ] T07 Progresso real nas fontes, no cartão e no painel (RF-5331..5333)
 - [ ] T08 Aviso das colunas lidas sem uso (RF-5341)

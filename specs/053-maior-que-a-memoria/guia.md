@@ -109,3 +109,21 @@ maiores que a memória) ou deixar o programa decidir.
 - **Prints:** `modo-execucao.png` (o diálogo com os três cartões e a lista de uma caixa que trabalha com a tabela
   inteira); `memoria-pergunta.png` (atualizado, com o terceiro botão).
 - **Manual:** no tópico Execução do fluxo, os três modos com o desenho.
+
+## A tela lendo do disco (T05 — RF-5316)
+
+### Como funciona
+- **Resultado, Perfil e Dashboard** de um resultado que está no disco (o do grande volume, o que saiu da memória ou o
+  que voltou de outra sessão) leem só o que a tela mostra: a página pedida, as colunas do visual, as contas do perfil.
+  A tabela não volta inteira para a memória.
+- **Ordenar** pelo cabeçalho guarda só as linhas da página. Linhas empatadas aparecem na ordem em que chegaram.
+- **Perfil:** os números são os mesmos de antes (mínimo, máximo, média, mediana, desvio, faixas do histograma). Nos
+  valores mais comuns, os empates aparecem em ordem alfabética. Contar os valores diferentes guarda os valores
+  diferentes: uma coluna em que cada linha é diferente (um código, um CPF) é a parte mais pesada do perfil.
+- **Dashboard:** cada visual lê do disco só as colunas que usa e as dos filtros.
+
+### Dica
+- Para olhar um resultado enorme, use os filtros e a busca do Resultado: o programa lê o arquivo em partes e mostra só
+  o que passa.
+
+- **Sem print novo:** a tela é a mesma; muda o que fica na memória.

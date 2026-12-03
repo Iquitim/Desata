@@ -70,8 +70,9 @@ class WorkflowRequest(BaseModel):
     workflow: Workflow
 
 
-def _visual_nodes(services: Services, workflow: Workflow) -> list[tuple[Node, pl.DataFrame]]:
-    """Visuais na página com tabela guardada que ainda vale para o fluxo atual. Nada é executado."""
+def _visual_nodes(services: Services, workflow: Workflow) -> list[tuple[Node, pl.LazyFrame]]:
+    """Visuais na página com tabela guardada que ainda vale para o fluxo atual. Nada é executado. A tabela vem como
+    plano: do disco, cada pedido lê só as colunas de que precisa (spec 053, RF-5316)."""
     on_page = (
         {i.node_id for i in workflow.dashboard.items if i.kind == "visual"} if workflow.dashboard else set()
     )
@@ -79,10 +80,18 @@ def _visual_nodes(services: Services, workflow: Workflow) -> list[tuple[Node, pl
     for node in workflow.nodes:
         if node.type not in _VISUAL_TOOLS or node.id not in on_page or node.disabled:
             continue
-        entry = services.cache.get(workflow.id, node.id)
-        if entry is not None and "out" in entry.tables and services.runner.is_fresh(workflow, node.id):
-            found.append((node, entry.tables["out"]))
+        frame = services.cache.frame(workflow.id, node.id, "out")
+        if frame is not None and services.runner.is_fresh(workflow, node.id):
+            found.append((node, frame))
     return found
+
+
+def _narrow(node: Node, frame: pl.LazyFrame, filters: list[DashFilter]) -> pl.DataFrame:
+    """Só as colunas do visual e dos filtros; com a configuração inválida, a tabela toda (o visual avisa)."""
+    cfg = _config_of(node)
+    if cfg is None:
+        return frame.collect(engine="streaming")
+    return frame.select(used_columns(node.type, cfg, frame, filters)).collect(engine="streaming")
 
 
 def _filters(workflow: Workflow) -> list[DashFilter]:
@@ -115,7 +124,7 @@ def dashboard_filter_options(req: WorkflowRequest, services: ServicesDep) -> lis
     visuals = _visual_nodes(services, req.workflow)
     options = filter_options([t for _, t in visuals])
     for option in options:
-        option["node_ids"] = [n.id for n, t in visuals if option["column"] in t.columns]
+        option["node_ids"] = [n.id for n, t in visuals if option["column"] in t.collect_schema().names()]
     return options
 
 
@@ -125,8 +134,10 @@ def dashboard_filtered(req: WorkflowRequest, services: ServicesDep) -> dict[str,
     filters = _filters(req.workflow)
     widgets: dict[str, Any] = {}
     no_column: dict[str, list[str]] = {}
-    for node, table in _visual_nodes(services, req.workflow):
-        current, missing = apply_filters(table, filters_for(_config_of(node), filters))
+    for node, frame in _visual_nodes(services, req.workflow):
+        mine = filters_for(_config_of(node), filters)
+        table = _narrow(node, frame, mine)
+        current, missing = apply_filters(table, mine)
         if missing:
             no_column[node.id] = missing
         if current.height != table.height:
@@ -148,12 +159,13 @@ def dashboard_export_data(req: WorkflowRequest, services: ServicesDep) -> dict[s
     nodes: dict[str, Any] = {}
     names: set[str] = set()
     rows = 0
-    for node, table in visuals:
-        if not wanted.intersection(table.columns):
+    for node, frame in visuals:
+        if not wanted.intersection(frame.collect_schema().names()):
             continue
         spec = REGISTRY[node.type]
         cfg = spec.config.model_validate(node.config)
-        columns = used_columns(node.type, cfg, table, filters)
+        columns = used_columns(node.type, cfg, frame, filters)
+        table = frame.select(columns).collect(engine="streaming")
         nodes[node.id] = {
             "tool": node.type,
             "title": node.label or spec.name,

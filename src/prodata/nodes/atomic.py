@@ -7,12 +7,27 @@ anterior com conteúdo truncado.
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import polars as pl
+
+# No Windows, a troca é negada enquanto alguém lê o arquivo (a tela lendo uma página do resultado em partes, spec 053;
+# um antivírus): tenta de novo por até ~2 s antes de desistir. Um arquivo aberto no Excel continua dando o erro.
+REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.6, 0.7)
+
+
+def _replace(tmp: Path, target: Path) -> None:
+    for wait in REPLACE_WAITS:
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(tmp, target)
 
 
 @contextmanager
@@ -26,7 +41,7 @@ def atomic_path(target: Path) -> Iterator[Path]:
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp{target.suffix}")
     try:
         yield tmp
-        os.replace(tmp, target)
+        _replace(tmp, target)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise

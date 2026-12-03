@@ -22,6 +22,7 @@ from pathlib import Path
 import polars as pl
 
 from prodata.errors import InvalidInputError
+from prodata.ingestion import arrow_parts
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import IDENTIFIER_DIGITS, _csv_kwargs, resolve_options
 
@@ -73,7 +74,7 @@ def scan_table(
             case "parquet":
                 return pl.scan_parquet(path), []
             case "arrow":
-                return pl.scan_ipc(path), []
+                return arrow_parts.scan(path), []  # lote a lote (o scan_ipc traz as colunas inteiras)
             case "ndjson":
                 return pl.scan_ndjson(path, infer_schema_length=opts.infer_schema_rows or None), []
         return _scan_csv(path, opts, keep_alive)

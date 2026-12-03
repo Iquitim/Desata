@@ -20,6 +20,7 @@ from prodata.connectors.queries import read_definition_to_file, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import LABEL_NAMES
 from prodata.errors import InvalidInputError, NotFoundError
+from prodata.ingestion import arrow_parts
 from prodata.ingestion.folders import folder_warnings, source_folder_id
 from prodata.ingestion.scan import scan_table, temporary
 from prodata.nodes.atomic import atomic_path
@@ -76,7 +77,8 @@ def _query(ctx: NodeContext, cfg: InputDataConfig, query_id: str) -> LazyOutput:
     if not read_definition_to_file(query, ctx.connections, target.path):
         return _whole(ctx, cfg)
     return LazyOutput(
-        tables={"out": pl.scan_ipc(target.path)}, extra={"source": query.name, "source_read_at": now_iso()}
+        tables={"out": arrow_parts.scan(target.path)},
+        extra={"source": query.name, "source_read_at": now_iso()},
     )
 
 
