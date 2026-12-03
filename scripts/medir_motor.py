@@ -3,10 +3,15 @@
     uv run python scripts/medir_motor.py                       # 1 mi de linhas, rótulo "0.9.7-base"
     uv run python scripts/medir_motor.py --linhas 10000000 --rotulo depois-053
     uv run python scripts/medir_motor.py --comparar docs/desempenho/0.9.7-base.json
+    uv run python scripts/medir_motor.py --linhas 10000000 --rotulo 053 --modo ambos   # CA-02 da spec 053
 
 Gera dados fixos (sementes fixas, fora do repositório, numa pasta temporária), monta fluxos típicos por código e mede
 cada um com o executor do programa: tempo total, pico de memória e CPU, e o tempo de cada caixa. Grava em
 ``docs/desempenho/<rótulo>-<milhares de linhas>k.json`` (a versão do programa vai dentro). Com ``--comparar``, aponta o que piorou mais de 10%.
+
+``--modo`` (spec 053): ``memory``, ``large`` ou ``ambos``. Em ``ambos``, cada modo roda num processo separado (a
+memória de um não contamina o outro), as tabelas gravadas são comparadas e o CA-02 é conferido: o fluxo ler → filtrar
+→ resumir → gravar Parquet usa, no grande volume, menos de 1/4 da memória do modo memória.
 """
 
 from __future__ import annotations
@@ -96,10 +101,19 @@ def fluxos(arquivos: dict[str, str]) -> list[dict[str, Any]]:
             _n("gravar", "io.output_data", 600, filename="medicao_parquet", format="parquet", if_exists="replace"),
         ], "edges": [_e("ler", "ordenar"), _e("ordenar", "unicos"), _e("unicos", "gravar", "U")],
     }  # fmt: skip
-    return [tipico, parquet]
+    ca02 = {
+        "id": "medicao_ca02", "name": "Ler, filtrar, resumir, gravar (CA-02)", "nodes": [
+            _n("ler", "io.input_data", 0, dataset=arquivos["vendas_csv"]),
+            _n("filtrar", "prep.filter", 200, column="quantidade", operator=">=", value="3"),
+            _n("resumir", "transform.summarize", 400, group_by=["loja", "canal"],
+               aggregations=[{"column": "valor", "agg": "sum", "alias": "faturamento"}, {"agg": "count_all"}]),
+            _n("gravar", "io.output_data", 600, filename="medicao_ca02", format="parquet", if_exists="replace"),
+        ], "edges": [_e("ler", "filtrar"), _e("filtrar", "resumir", "T"), _e("resumir", "gravar")],
+    }  # fmt: skip
+    return [tipico, parquet, ca02]
 
 
-def medir(linhas: int, rotulo: str) -> dict[str, Any]:
+def medir(linhas: int, rotulo: str, modo: str = "auto", saidas: Path | None = None) -> dict[str, Any]:
     os.environ.setdefault("PRODATA_SECRETS_BACKEND", "memory")
     from prodata import __version__
     from prodata.config import Settings
@@ -116,14 +130,14 @@ def medir(linhas: int, rotulo: str) -> dict[str, Any]:
         shutil.copy2(caminho, services.settings.datasets_dir / caminho.name)
         nomes[chave] = caminho.name
     resultado: dict[str, Any] = {
-        "versao": __version__, "rotulo": rotulo, "linhas": linhas, "quando": time.strftime("%Y-%m-%d %H:%M"),
+        "versao": __version__, "rotulo": rotulo, "linhas": linhas, "modo": modo, "quando": time.strftime("%Y-%m-%d %H:%M"),
         "computador": {"sistema": platform.platform(), "processador": platform.processor(), "nucleos": os.cpu_count(),
                        "python": sys.version.split()[0], "polars": pl.__version__},
         "fluxos": [],
     }  # fmt: skip
     with MemorySampler() as sampler:
         for raw in fluxos(nomes):
-            wf = Workflow.model_validate(raw)
+            wf = Workflow.model_validate({**raw, "execution": {"mode": modo}})
             services.cache.prune(wf.id, set())  # sempre a frio: nada guardado de antes
             sampler.start()
             report = services.runner.run(wf)
@@ -134,6 +148,10 @@ def medir(linhas: int, rotulo: str) -> dict[str, Any]:
                 "id": wf.id, "nome": wf.name, "total_ms": report.total_elapsed_ms, "pico_mb": round(leitura.peak_bytes / 2**20, 1),
                 "subiu_mb": round(leitura.peak_delta / 2**20, 1), "cpu_s": round(leitura.cpu_s, 2), "caixas": caixas, "erros": erros,
             })  # fmt: skip
+            if saidas is not None:  # a tabela gravada, para comparar os modos
+                saidas.mkdir(parents=True, exist_ok=True)
+                for gravado in services.settings.exports_dir.glob(f"{wf.id}*.parquet"):
+                    shutil.copy2(gravado, saidas / gravado.name)
     resultado["memoria_final_mb"] = round(process_memory() / 2**20, 1)
     shutil.rmtree(storage, ignore_errors=True)
     return resultado
@@ -154,6 +172,50 @@ def comparar(atual: dict[str, Any], antes_path: Path) -> list[str]:
     return piorou
 
 
+def _same(a: pl.DataFrame, b: pl.DataFrame) -> bool:
+    """A mesma tabela, a menos da ordem das linhas e do último dígito das somas de decimais (a soma em paralelo
+    muda a ordem das parcelas: diferença relativa perto de 1e-15)."""
+    from polars.testing import assert_frame_equal
+
+    keys = [c for c, dtype in a.schema.items() if not dtype.is_float()]
+    try:
+        assert_frame_equal(a.sort(keys), b.sort(keys), check_exact=False, rel_tol=1e-9)
+    except AssertionError:
+        return False
+    return True
+
+
+def ambos(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
+    """Os dois modos, cada um num processo separado; as tabelas gravadas comparadas e o CA-02 conferido."""
+    import subprocess
+
+    pasta = Path(tempfile.mkdtemp(prefix="prodata-modos-"))
+    por_modo: dict[str, dict[str, Any]] = {}
+    for modo in ("memory", "large"):
+        destino = pasta / f"{modo}.json"
+        subprocess.run(  # noqa: S603
+            [sys.executable, __file__, "--linhas", str(linhas), "--rotulo", rotulo, "--modo", modo,
+             "--json", str(destino), "--saidas", str(pasta / modo)],
+            check=False,
+        )  # fmt: skip
+        por_modo[modo] = json.loads(destino.read_text(encoding="utf-8"))
+    avisos = []
+    for gravado in sorted((pasta / "memory").glob("*.parquet")):
+        outro = pasta / "large" / gravado.name
+        if not outro.is_file() or not _same(pl.read_parquet(gravado), pl.read_parquet(outro)):
+            avisos.append(f"{gravado.name}: a tabela do grande volume é diferente da do modo memória")
+    memoria = {f["id"]: f for f in por_modo["memory"]["fluxos"]}
+    grande = {f["id"]: f for f in por_modo["large"]["fluxos"]}
+    ca02 = (grande["medicao_ca02"]["subiu_mb"], memoria["medicao_ca02"]["subiu_mb"])
+    if not ca02[0] < ca02[1] / 4:
+        avisos.append(
+            f"CA-02: o grande volume subiu {ca02[0]} MB, não menos de 1/4 dos {ca02[1]} MB do modo memória"
+        )
+    shutil.rmtree(pasta, ignore_errors=True)
+    return {"rotulo": rotulo, "linhas": linhas, "modos": por_modo, "ca02_mb": {"grande": ca02[0], "memoria": ca02[1]},
+            "avisos": avisos}, avisos  # fmt: skip
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
@@ -163,8 +225,29 @@ def main() -> int:
     parser.add_argument("--linhas", type=int, default=1_000_000)
     parser.add_argument("--rotulo", default="0.9.7-base")
     parser.add_argument("--comparar", type=Path, default=None, help="medição anterior para comparar")
+    parser.add_argument("--modo", choices=["auto", "memory", "large", "ambos"], default="auto")
+    parser.add_argument("--json", type=Path, default=None, help=argparse.SUPPRESS)  # usado pelo --modo ambos
+    parser.add_argument("--saidas", type=Path, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    resultado = medir(args.linhas, args.rotulo)
+    if args.modo == "ambos":
+        junto, avisos = ambos(args.linhas, args.rotulo)
+        OUT.mkdir(parents=True, exist_ok=True)
+        destino = OUT / f"{args.rotulo}-{args.linhas // 1000}k-modos.json"
+        destino.write_text(json.dumps(junto, ensure_ascii=False, indent=2), encoding="utf-8")
+        for modo, dados in junto["modos"].items():
+            for f in dados["fluxos"]:
+                print(f"[{modo}] {f['nome']}: {f['total_ms'] / 1000:.2f} s · subiu {f['subiu_mb']} MB · CPU {f['cpu_s']} s"
+                      + (f" · ERROS {f['erros']}" if f["erros"] else ""))  # fmt: skip
+        print(
+            f"CA-02: grande volume {junto['ca02_mb']['grande']} MB contra {junto['ca02_mb']['memoria']} MB no modo memória"
+        )
+        print("\n".join(avisos) if avisos else "Mesmas tabelas nos dois modos; CA-02 cumprido.")
+        print(f"Gravado: {destino}")
+        return 1 if avisos else 0
+    resultado = medir(args.linhas, args.rotulo, args.modo, args.saidas)
+    if args.json is not None:
+        args.json.write_text(json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")
+        return 0
     OUT.mkdir(parents=True, exist_ok=True)
     destino = OUT / f"{args.rotulo}-{args.linhas // 1000}k.json"  # a versão do programa vai dentro
     destino.write_text(json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")

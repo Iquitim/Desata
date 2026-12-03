@@ -8,7 +8,6 @@ fonte (com "~"); sem total, a contagem aparece sem porcentagem (RF-5333).
 
 from __future__ import annotations
 
-import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -18,9 +17,6 @@ import polars as pl
 
 ETA_AFTER_FRACTION = 0.10  # RF-5331: a estimativa do que falta aparece depois de 10%...
 ETA_AFTER_SECONDS = 5.0  # ...e de 5 s
-# Só para a conferência de tela (scripts/conferir_tela_097.py): uma pausa por lote, para a barra ficar visível num
-# computador rápido, onde milhões de linhas leem em décimos de segundo. Sem a variável, nada muda.
-PAUSE_S = float(os.environ.get("PRODATA_CONFERIR_LOTE_MS") or 0) / 1000
 
 
 @dataclass
@@ -44,8 +40,6 @@ def tap(lf: pl.LazyFrame, meter: Meter, *, filter_below: bool = False) -> pl.Laz
 
     def count(frame: pl.DataFrame) -> pl.DataFrame:
         meter.add(frame.height)
-        if PAUSE_S:
-            time.sleep(PAUSE_S)
         return frame
 
     if filter_below:

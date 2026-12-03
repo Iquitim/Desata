@@ -15,6 +15,8 @@ import polars as pl
 import pyarrow as pa
 from polars.io.plugins import register_io_source
 
+from prodata.ingestion import csv_parts
+
 
 def scan(path: Path) -> pl.LazyFrame:
     """O Arrow como plano lido lote a lote. O esquema é lido já (um arquivo que não abre dá erro aqui)."""
@@ -41,6 +43,7 @@ def scan(path: Path) -> pl.LazyFrame:
                 if left is not None:
                     frame = frame.head(left)
                     left -= frame.height
+                csv_parts.pace()
                 yield frame
 
     return register_io_source(source, schema=schema.schema)

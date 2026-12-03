@@ -430,13 +430,14 @@ def _from_disk(
 def _sink(
     runner: Any, workflow: Workflow, node: Node, tables: dict[str, pl.LazyFrame]
 ) -> tuple[dict[str, AnchorSummary], dict[str, int]]:
-    """Grava as saídas no disco em partes, juntas (uma leitura só), e troca os arquivos só no fim (RF-5243)."""
+    """Grava as saídas no disco em partes, juntas (uma leitura só), e troca os arquivos só no fim (RF-5243). Com lz4:
+    o zstd custava ~400 MB a mais de memória ao gravar 10 mi de linhas (medido), e estes arquivos são o cache."""
     finals = {p: runner.cache.table_path(workflow.id, node.id, p) for p in tables}
     temps = {p: path.with_name(f".{path.name}.parcial.arrow") for p, path in finals.items()}
     next(iter(finals.values())).parent.mkdir(parents=True, exist_ok=True)
     try:
         pl.collect_all(
-            [lf.sink_ipc(temps[p], compression="zstd", lazy=True) for p, lf in tables.items()],
+            [lf.sink_ipc(temps[p], compression="lz4", lazy=True) for p, lf in tables.items()],
             engine="streaming",
         )
         for p, tmp in temps.items():

@@ -1,0 +1,241 @@
+{
+  "rotulo": "053",
+  "linhas": 10000000,
+  "modos": {
+    "memory": {
+      "versao": "0.9.6",
+      "rotulo": "053",
+      "linhas": 10000000,
+      "modo": "memory",
+      "quando": "2026-12-03 07:39",
+      "computador": {
+        "sistema": "Windows-11-10.0.26300-SP0",
+        "processador": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+        "nucleos": 16,
+        "python": "3.14.2",
+        "polars": "2.1.0"
+      },
+      "fluxos": [
+        {
+          "id": "medicao_tipico",
+          "nome": "Típico (CSV)",
+          "total_ms": 4202.2,
+          "pico_mb": 4437.7,
+          "subiu_mb": 4271.3,
+          "cpu_s": 21.81,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 2257.0
+            },
+            "produtos": {
+              "status": "executed",
+              "ms": 100.2
+            },
+            "filtrar": {
+              "status": "executed",
+              "ms": 158.2
+            },
+            "calcular": {
+              "status": "executed",
+              "ms": 73.0
+            },
+            "juntar": {
+              "status": "executed",
+              "ms": 122.3
+            },
+            "resumir": {
+              "status": "executed",
+              "ms": 307.9
+            },
+            "ordenar": {
+              "status": "executed",
+              "ms": 0.7
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 4.2
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_parquet",
+          "nome": "Parquet e ordenação",
+          "total_ms": 1357.6,
+          "pico_mb": 4923.6,
+          "subiu_mb": 487.0,
+          "cpu_s": 13.2,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 57.6
+            },
+            "ordenar": {
+              "status": "executed",
+              "ms": 279.4
+            },
+            "unicos": {
+              "status": "executed",
+              "ms": 293.2
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 16.4
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_ca02",
+          "nome": "Ler, filtrar, resumir, gravar (CA-02)",
+          "total_ms": 3318.1,
+          "pico_mb": 6623.0,
+          "subiu_mb": 1699.4,
+          "cpu_s": 14.03,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 2315.6
+            },
+            "filtrar": {
+              "status": "executed",
+              "ms": 95.9
+            },
+            "resumir": {
+              "status": "executed",
+              "ms": 358.8
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 1.8
+            }
+          },
+          "erros": {}
+        }
+      ],
+      "memoria_final_mb": 6623.0
+    },
+    "large": {
+      "versao": "0.9.6",
+      "rotulo": "053",
+      "linhas": 10000000,
+      "modo": "large",
+      "quando": "2026-12-03 07:39",
+      "computador": {
+        "sistema": "Windows-11-10.0.26300-SP0",
+        "processador": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+        "nucleos": 16,
+        "python": "3.14.2",
+        "polars": "2.1.0"
+      },
+      "fluxos": [
+        {
+          "id": "medicao_tipico",
+          "nome": "Típico (CSV)",
+          "total_ms": 5307.6,
+          "pico_mb": 1519.6,
+          "subiu_mb": 1353.8,
+          "cpu_s": 29.83,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 2461.4
+            },
+            "produtos": {
+              "status": "executed",
+              "ms": 168.8
+            },
+            "filtrar": {
+              "status": "executed",
+              "ms": 1529.8
+            },
+            "calcular": {
+              "status": "executed",
+              "ms": 7.0
+            },
+            "juntar": {
+              "status": "executed",
+              "ms": 914.7
+            },
+            "resumir": {
+              "status": "executed",
+              "ms": 4.4
+            },
+            "ordenar": {
+              "status": "executed",
+              "ms": 0.3
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 197.4
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_parquet",
+          "nome": "Parquet e ordenação",
+          "total_ms": 1852.4,
+          "pico_mb": 2634.1,
+          "subiu_mb": 1163.9,
+          "cpu_s": 5.52,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 13.7
+            },
+            "ordenar": {
+              "status": "executed",
+              "ms": 0.5
+            },
+            "unicos": {
+              "status": "executed",
+              "ms": 1785.9
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 38.7
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_ca02",
+          "nome": "Ler, filtrar, resumir, gravar (CA-02)",
+          "total_ms": 4400.4,
+          "pico_mb": 2275.3,
+          "subiu_mb": 664.0,
+          "cpu_s": 21.88,
+          "caixas": {
+            "ler": {
+              "status": "executed",
+              "ms": 2741.1
+            },
+            "filtrar": {
+              "status": "executed",
+              "ms": 1491.3
+            },
+            "resumir": {
+              "status": "executed",
+              "ms": 4.5
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 150.2
+            }
+          },
+          "erros": {}
+        }
+      ],
+      "memoria_final_mb": 1794.7
+    }
+  },
+  "ca02_mb": {
+    "grande": 664.0,
+    "memoria": 1699.4
+  },
+  "avisos": [
+    "CA-02: o grande volume subiu 664.0 MB, não menos de 1/4 dos 1699.4 MB do modo memória"
+  ]
+}

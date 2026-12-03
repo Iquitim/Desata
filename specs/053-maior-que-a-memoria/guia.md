@@ -185,3 +185,19 @@ maiores que a memória) ou deixar o programa decidir.
 ### Dica
 - Sem trocar de modo, um Select logo depois da fonte, tirando as colunas que não importam, já economiza a memória.
   O aviso aparece no painel de desempenho (telas da 051).
+
+## Medição de referência (T09 — CA-02)
+
+- `scripts/medir_motor.py --linhas 10000000 --rotulo 053 --modo ambos`: cada modo num processo separado, com as
+  tabelas gravadas comparadas. Resultados em `docs/desempenho/053-10000k-modos.json` e `053-30000k-modos.json`.
+- **30 mi de linhas:** ler → filtrar → resumir → gravar sobe 757 MB no grande volume contra 3,8 GB no modo memória
+  (20%); o fluxo típico (ler, filtrar, calcular, juntar, resumir, ordenar, gravar), 1,7 GB contra 10,1 GB.
+- **10 mi de linhas:** 664 MB contra 1,7 GB (39%). Nesse tamanho, o custo fixo do grande volume (ler e gravar em
+  blocos, em paralelo) ainda pesa perto do modo memória; a vantagem cresce com a tabela.
+- **Ordenar** guarda todas as linhas também no grande volume: um Sort numa tabela enorme continua pesado.
+- O grande volume costuma levar um pouco mais de tempo (lê e grava em partes): para tabelas que cabem, o modo
+  memória (ou o Automático) é o mais rápido.
+
+### Para o guia (capítulo Tabelas grandes)
+- Uma tabela com os números acima, em linguagem simples: "com 30 milhões de linhas, o mesmo resultado com um quinto
+  da memória".

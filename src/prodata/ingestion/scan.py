@@ -18,11 +18,12 @@ import codecs
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 
 from prodata.errors import InvalidInputError
-from prodata.ingestion import arrow_parts
+from prodata.ingestion import arrow_parts, csv_parts
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import IDENTIFIER_DIGITS, _csv_kwargs, resolve_options
 
@@ -94,9 +95,10 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
     probe = pl.scan_csv(source, **kwargs)
     integers = [c for c, t in probe.collect_schema().items() if t.is_integer()]
     if not integers:
-        return _skip_columns(probe, opts), []
-    lf = pl.scan_csv(source, **kwargs, schema_overrides=dict.fromkeys(integers, pl.String))
-    stats = lf.select(_identifier_stats(integers)).collect(engine="streaming").row(0, named=True)
+        return _skip_columns(csv_parts.scan(source, kwargs), opts), []
+    overrides = dict.fromkeys(integers, pl.String)
+    lf = csv_parts.scan(source, kwargs, schema_overrides=overrides)
+    stats = _identifier_pass(source, kwargs, overrides, integers)
     protected: list[str] = []
     casts = []
     for i, name in enumerate(integers):
@@ -113,6 +115,24 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
             f"Lida(s) como texto para manter os zeros à esquerda e os códigos longos: {', '.join(protected)}."
         )
     return _skip_columns(lf, opts), notes
+
+
+def _identifier_pass(
+    source: Path, kwargs: dict[str, Any], overrides: dict[str, Any], integers: list[str]
+) -> dict[str, Any]:
+    """A regra dos zeros à esquerda no arquivo inteiro, bloco a bloco (o motor em partes do Polars, agregando texto,
+    crescia com o arquivo): as contagens somadas e o primeiro exemplo na ordem do arquivo."""
+    total: dict[str, Any] = {}
+    for block in csv_parts.blocks(source, kwargs, overrides, integers):
+        row = block.select(_identifier_stats(integers)).row(0, named=True)
+        for key, value in row.items():
+            if key.endswith("_ex"):
+                total.setdefault(key, None)
+                if total[key] is None:
+                    total[key] = value
+            else:
+                total[key] = total.get(key, 0) + int(value or 0)
+    return total
 
 
 def _identifier_stats(columns: list[str]) -> list[pl.Expr]:

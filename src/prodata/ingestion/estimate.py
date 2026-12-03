@@ -12,6 +12,8 @@ sempre seguiu. Estimar nunca impede de ler.
 from __future__ import annotations
 
 import logging
+import os
+import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,7 +131,15 @@ def _text_sample(path: Path, opts: ReadOptions, size: int) -> Estimate:
     lines = raw.count(b"\n") + (0 if raw.endswith(b"\n") else 1)
     header = 1 if opts.format == "csv" and opts.has_header else 0
     rows = max(1, lines - header - (opts.skip_rows if opts.format == "csv" else 0))
-    df = read_table(path, opts, n_rows=rows)
+    # Lê a amostra de um temporário com os mesmos bytes: o leitor de CSV do Polars carrega o arquivo inteiro na
+    # memória mesmo com limite de linhas (medido: +640 MB para um CSV de 600 MB).
+    handle, name = tempfile.mkstemp(prefix="prodata-amostra-", suffix=path.suffix)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(raw)
+        df = read_table(Path(name), opts, n_rows=rows)
+    finally:
+        Path(name).unlink(missing_ok=True)
     if not raw or not df.height:
         return Estimate(0, 0, "amostra do início do arquivo")
     factor = df.estimated_size() / len(raw)
