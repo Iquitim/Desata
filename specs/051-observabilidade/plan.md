@@ -57,6 +57,34 @@
 - O clique no verso seleciona a caixa como na frente; na T06, também abre o painel nela.
 - `css/perf.css` (novo): o verso, o botão e a barra, com os tokens do tema; nada de cor fixa.
 
+## T06 em detalhe (2026-12-03)
+
+- `perf_panel.js`: a janela flutuante no `body` (fica aberta ao trocar de vista e de aba): título que arrasta,
+  canto que redimensiona, **Minimizar** numa pílula no canto de baixo à direita (clicar volta), **Fechar**; posição,
+  tamanho e aba lembrados no `localStorage`, sempre dentro da janela do programa. Exibir → **Painel de desempenho**
+  (`Ctrl+Shift+P`, tratado no próprio módulo: o `main.js` está no limite de linhas) e a busca de comandos. Abas:
+  **Agora** (Programa e Fluxo), **Linha do tempo**, **Avisos** e **Histórico**.
+- **Programa** (RF-5122): `GET /api/performance` a cada segundo, só com a janela aberta e não minimizada; a barra da
+  memória do computador com o programa na RAM, a barra dos resultados (RAM até o limite e o que está só no disco) e
+  o minigráfico de 2 minutos (120 pontos) da RAM do programa e do disco dos resultados.
+- **Fluxo** (RF-5123), do relatório da última execução (`store.execution`): tempo total, pico (o maior das caixas,
+  "~" salvo se todos exatos), resultados na RAM e no disco, quantas vieram do cache e quantas foram para o disco, e
+  as 5 mais lentas e as 5 que mais ocupam; clicar leva à caixa (seleciona e mostra no canvas). Durante a execução: as
+  caixas da vez (`store.progress`) e a memória ao vivo. O clique no verso de uma caixa (T05) abre o painel em
+  **Agora** com o cartão **Esta caixa**: tempo, CPU e núcleos em média, pico, cada saída (linhas, colunas, tamanho,
+  RAM ou disco), origem e avisos.
+- `perf_panel_parts.js`:
+  - **Linha do tempo** (RF-5124): uma barra por caixa executada, na ordem do relatório, começando em `started_ms`
+    (sem ele, em cascata) com o comprimento do tempo; as que se sobrepõem vão para faixas (a primeira faixa livre);
+    cor da família (`--cat-*`); a dica com o tempo, o pico e o tamanho; régua em ms/s; clicar leva à caixa.
+  - **Avisos** (RF-5125): o texto, o número e a sugestão de cada aviso; clicar leva à caixa.
+  - **Histórico** (RF-5126, RF-5154, RF-5155): `GET /api/workflows/{id}/historico`; o minigráfico das durações,
+    "esta levou o dobro da anterior" e a comparação com a mediana; a lista (quando, origem, duração, situação, pico,
+    perfil); clicar abre a tabela das caixas daquela execução; **Exportar CSV**, **Exportar JSON** (`saveDownload`)
+    e **Apagar o histórico** (com confirmação). Fluxo nunca salvo: "o histórico começa quando o fluxo tem nome".
+- `api.js`: `programMemory`, `history`, `historyExport`, `clearHistory`.
+- `css/perf.css`: a janela, as barras, o minigráfico, as faixas e a pílula, com os tokens do tema.
+
 ## Medição
 
 - `scripts/medir_motor.py`: gera os dados em `<scratch>/medicao/` (CSV e Parquet), monta os fluxos por código,
