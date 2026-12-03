@@ -4,6 +4,7 @@
     uv run python scripts/medir_motor.py --linhas 10000000 --rotulo depois-053
     uv run python scripts/medir_motor.py --comparar docs/desempenho/0.9.7-base.json
     uv run python scripts/medir_motor.py --linhas 10000000 --rotulo 053 --modo ambos   # CA-02 da spec 053
+    uv run python scripts/medir_motor.py --linhas 5000000 --rotulo 054 --modo perfis   # os três perfis (spec 054)
 
 Gera dados fixos (sementes fixas, fora do repositório, numa pasta temporária), monta fluxos típicos por código e mede
 cada um com o executor do programa: tempo total, pico de memória e CPU, e o tempo de cada caixa. Grava em
@@ -42,6 +43,13 @@ def gerar(pasta: Path, linhas: int) -> dict[str, Path]:
         pasta / f"vendas_{linhas}.parquet",
         pasta / "produtos.csv",
     )
+    lados = pasta / f"lados_{linhas}.parquet"
+    if not lados.is_file():  # o Join de N × N da spec 054 (CA-05): cada chave uma vez de cada lado
+        k = pl.int_range(0, linhas, eager=True)
+        pl.DataFrame({"chave": k, "valor_l": (k * 3 % 1000).cast(pl.Float64)}).write_parquet(
+            pasta / f"esquerda_{linhas}.parquet"
+        )
+        pl.DataFrame({"chave": (k * 7919) % linhas, "valor_r": (k % 97).cast(pl.Int32)}).write_parquet(lados)
     if not vendas_pq.is_file():
         i = pl.int_range(0, linhas, eager=True)
         df = pl.DataFrame({"id": i}).with_columns(
@@ -58,7 +66,8 @@ def gerar(pasta: Path, linhas: int) -> dict[str, Path]:
             categoria=pl.format("cat_{}", pl.col("produto") % 40),
             custo=(pl.col("produto") % 500 / 10).cast(pl.Float64),
         ).write_csv(produtos)
-    return {"vendas_csv": vendas_csv, "vendas_pq": vendas_pq, "produtos": produtos}
+    return {"vendas_csv": vendas_csv, "vendas_pq": vendas_pq, "produtos": produtos,
+            "esquerda": pasta / f"esquerda_{linhas}.parquet", "direita": lados}  # fmt: skip
 
 
 def _n(node_id: str, type_: str, x: int, **config: Any) -> dict[str, Any]:
@@ -110,10 +119,20 @@ def fluxos(arquivos: dict[str, str]) -> list[dict[str, Any]]:
             _n("gravar", "io.output_data", 600, filename="medicao_ca02", format="parquet", if_exists="replace"),
         ], "edges": [_e("ler", "filtrar"), _e("filtrar", "resumir", "T"), _e("resumir", "gravar")],
     }  # fmt: skip
-    return [tipico, parquet, ca02]
+    juntar = {
+        "id": "medicao_join", "name": "Join N × N (054, CA-05)", "nodes": [
+            _n("esq", "io.input_data", 0, dataset=arquivos["esquerda"]),
+            _n("dir", "io.input_data", 0, dataset=arquivos["direita"]),
+            _n("juntar", "transform.join", 200, keys=[{"left": "chave", "right": "chave"}]),
+            _n("gravar", "io.output_data", 400, filename="medicao_join", format="parquet", if_exists="replace"),
+        ], "edges": [_e("esq", "juntar", "out", "L"), _e("dir", "juntar", "out", "R"), _e("juntar", "gravar", "J")],
+    }  # fmt: skip
+    return [tipico, parquet, ca02, juntar]
 
 
-def medir(linhas: int, rotulo: str, modo: str = "auto", saidas: Path | None = None) -> dict[str, Any]:
+def medir(
+    linhas: int, rotulo: str, modo: str = "auto", saidas: Path | None = None, perfil: str = "balanced"
+) -> dict[str, Any]:
     os.environ.setdefault("PRODATA_SECRETS_BACKEND", "memory")
     from prodata import __version__
     from prodata.config import Settings
@@ -125,24 +144,32 @@ def medir(linhas: int, rotulo: str, modo: str = "auto", saidas: Path | None = No
     arquivos = gerar(dados / "fontes", linhas)
     storage = Path(tempfile.mkdtemp(prefix="prodata-medicao-"))
     services = build_services(Settings(storage_dir=storage))
+    from prodata.engine import profiles
+    from prodata.engine.cache import total_memory
+
+    services.cache.set_limit(
+        profiles.results_memory(perfil, total_memory())
+    )  # a memória do perfil (spec 054)
     nomes: dict[str, str] = {}
     for chave, caminho in arquivos.items():
         shutil.copy2(caminho, services.settings.datasets_dir / caminho.name)
         nomes[chave] = caminho.name
     resultado: dict[str, Any] = {
-        "versao": __version__, "rotulo": rotulo, "linhas": linhas, "modo": modo, "quando": time.strftime("%Y-%m-%d %H:%M"),
+        "versao": __version__, "rotulo": rotulo, "linhas": linhas, "modo": modo, "perfil": perfil,
+        "quando": time.strftime("%Y-%m-%d %H:%M"),
         "computador": {"sistema": platform.platform(), "processador": platform.processor(), "nucleos": os.cpu_count(),
                        "python": sys.version.split()[0], "polars": pl.__version__},
         "fluxos": [],
     }  # fmt: skip
     with MemorySampler() as sampler:
         for raw in fluxos(nomes):
-            wf = Workflow.model_validate({**raw, "execution": {"mode": modo}})
+            wf = Workflow.model_validate({**raw, "execution": {"mode": modo, "profile": perfil}})
             services.cache.prune(wf.id, set())  # sempre a frio: nada guardado de antes
             sampler.start()
             report = services.runner.run(wf)
             leitura = sampler.stop()
-            caixas = {k: {"status": r.status, "ms": r.elapsed_ms} for k, r in report.node_results.items()}
+            caixas = {k: {"status": r.status, "ms": r.elapsed_ms, "motor": r.extra.get("motor")}
+                      for k, r in report.node_results.items()}  # fmt: skip
             erros = {k: r.error for k, r in report.node_results.items() if r.status == "error"}
             resultado["fluxos"].append({
                 "id": wf.id, "nome": wf.name, "total_ms": report.total_elapsed_ms, "pico_mb": round(leitura.peak_bytes / 2**20, 1),
@@ -216,6 +243,44 @@ def ambos(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
             "avisos": avisos}, avisos  # fmt: skip
 
 
+def perfis(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
+    """Os três perfis, cada um num processo; as tabelas gravadas comparadas; o CA-05 (o Join no DuckDB na Alta
+    performance) e o CA-06 (o pico no Baixo consumo abaixo de 1/8 da RAM) conferidos."""
+    import subprocess
+
+    from prodata.engine.cache import total_memory
+
+    pasta = Path(tempfile.mkdtemp(prefix="prodata-perfis-"))
+    por_perfil: dict[str, dict[str, Any]] = {}
+    for perfil in ("balanced", "high", "low"):
+        destino = pasta / f"{perfil}.json"
+        subprocess.run(  # noqa: S603
+            [sys.executable, __file__, "--linhas", str(linhas), "--rotulo", rotulo, "--perfil", perfil,
+             "--json", str(destino), "--saidas", str(pasta / perfil)],
+            check=False,
+        )  # fmt: skip
+        por_perfil[perfil] = json.loads(destino.read_text(encoding="utf-8"))
+    avisos = []
+    for gravado in sorted((pasta / "balanced").glob("*.parquet")):
+        for outro in ("high", "low"):
+            other = pasta / outro / gravado.name
+            if not other.is_file() or not _same(pl.read_parquet(gravado), pl.read_parquet(other)):
+                avisos.append(f"{gravado.name}: a tabela no perfil {outro} é diferente da do Equilibrado")
+    alta = {f["id"]: f for f in por_perfil["high"]["fluxos"]}
+    motor = (alta["medicao_join"]["caixas"]["juntar"].get("motor") or {}).get("nome")
+    if motor != "DuckDB":
+        avisos.append(f"CA-05: o Join na Alta performance rodou em {motor or 'Polars'}, não no DuckDB")
+    baixo = max(f["pico_mb"] for f in por_perfil["low"]["fluxos"])
+    oitavo = round(total_memory() / 8 / 2**20, 1)
+    if not baixo < oitavo:
+        avisos.append(
+            f"CA-06: o pico no Baixo consumo foi {baixo} MB, não abaixo de 1/8 da RAM ({oitavo} MB)"
+        )
+    shutil.rmtree(pasta, ignore_errors=True)
+    return {"rotulo": rotulo, "linhas": linhas, "perfis": por_perfil, "ca06": {"pico_mb": baixo, "oitavo_mb": oitavo},
+            "avisos": avisos}, avisos  # fmt: skip
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
@@ -225,7 +290,8 @@ def main() -> int:
     parser.add_argument("--linhas", type=int, default=1_000_000)
     parser.add_argument("--rotulo", default="0.9.7-base")
     parser.add_argument("--comparar", type=Path, default=None, help="medição anterior para comparar")
-    parser.add_argument("--modo", choices=["auto", "memory", "large", "ambos"], default="auto")
+    parser.add_argument("--modo", choices=["auto", "memory", "large", "ambos", "perfis"], default="auto")
+    parser.add_argument("--perfil", choices=["balanced", "high", "low"], default="balanced")
     parser.add_argument("--json", type=Path, default=None, help=argparse.SUPPRESS)  # usado pelo --modo ambos
     parser.add_argument("--saidas", type=Path, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -244,7 +310,20 @@ def main() -> int:
         print("\n".join(avisos) if avisos else "Mesmas tabelas nos dois modos; CA-02 cumprido.")
         print(f"Gravado: {destino}")
         return 1 if avisos else 0
-    resultado = medir(args.linhas, args.rotulo, args.modo, args.saidas)
+    if args.modo == "perfis":
+        junto, avisos = perfis(args.linhas, args.rotulo)
+        OUT.mkdir(parents=True, exist_ok=True)
+        destino = OUT / f"{args.rotulo}-{args.linhas // 1000}k-perfis.json"
+        destino.write_text(json.dumps(junto, ensure_ascii=False, indent=2), encoding="utf-8")
+        for perfil, dados in junto["perfis"].items():
+            for f in dados["fluxos"]:
+                print(f"[{perfil}] {f['nome']}: {f['total_ms'] / 1000:.2f} s · pico {f['pico_mb']} MB (+{f['subiu_mb']})"
+                      + (f" · ERROS {f['erros']}" if f["erros"] else ""))  # fmt: skip
+        print("\n".join(avisos) if avisos else "Mesmas tabelas nos três perfis; CA-05 e CA-06 cumpridos.")
+        print(f"Gravado: {destino}")
+        return 1 if avisos else 0
+    modo = "auto" if args.modo == "perfis" else args.modo
+    resultado = medir(args.linhas, args.rotulo, modo, args.saidas, args.perfil)
     if args.json is not None:
         args.json.write_text(json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")
         return 0

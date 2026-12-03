@@ -103,3 +103,17 @@ fluxo termina antes.
 
 - **Prints:** `perfil-fluxo.png` (os três perfis em Execução do fluxo…) e `desempenho-programa.png` (o perfil do
   programa e a memória para os resultados, com o aviso).
+
+## Medição dos perfis (T07)
+
+- `scripts/medir_motor.py --linhas 5000000 --rotulo 054 --modo perfis`: cada perfil num processo, com as tabelas
+  gravadas comparadas. Resultado em `docs/desempenho/054-5000k-perfis.json` (16 núcleos, 61,7 GB).
+- **As mesmas tabelas nos três perfis.** O Join de 5 mi × 5 mi roda no DuckDB na Alta performance (CA-05). No Baixo
+  consumo, o pico do programa ficou em 2,5 GB, abaixo de 1/8 da memória (7,7 GB) (CA-06), contra 4,4 GB no
+  Equilibrado.
+- **Tempo, honestamente:** nestes fluxos, a Alta performance não ficou mais rápida que o Equilibrado (o Polars já usa
+  todos os núcleos dentro de cada caixa; o DuckDB e as caixas a mais ao mesmo tempo custam um pouco). Ela ajuda quando
+  o fluxo tem vários ramos pesados ou caixas que não caberiam na memória. O Baixo consumo é mais lento (uma caixa por
+  vez, mais disco) e usa bem menos memória.
+- **Fluxo de exemplo (CA-01):** 6,2 s em sequência, 5,5 s com caixas ao mesmo tempo (−11%). Quase todo o tempo está
+  no API Loop dos municípios (5,3 s, uma chamada por estado), e caixas ao mesmo tempo não aceleram uma caixa só.
