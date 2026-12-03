@@ -43,6 +43,7 @@ import { renderEdges } from './canvas_edges.js';
 import { containerMenu, dropContainer, placeContainerEl, renameContainer, renderContainers } from './canvas_containers.js';
 import { cacheActions, selectionActions } from './canvas_actions.js';
 import { renderNodes } from './canvas_nodes.js';
+import { applyFlip } from './canvas_flip.js';
 import { CARD_H, CARD_W, hiddenNodes, setContainersCollapsed, setNodesCollapsed } from './canvas_collapse.js';
 import { organizeFlow } from './canvas_layout.js';
 import { initBiHover } from './bi_hover.js';
@@ -714,6 +715,7 @@ export function initCanvas(root, opts = {}) {
   on('numbers', () => render());
   on('sources', () => render()); // fonte que falta neste computador (spec 040)
   on('timing', () => render()); // tempo nas caixas (spec 041)
+  on('flip', () => { render(); applyFlip(); }); // desempenho nas caixas (spec 051): o giro no elemento que já existe
   on('wires', () => render()); // fios organizados ou curvos (spec 041)
   on('comments', () => render()); // selo dos comentários nas caixas (spec 048)
   on('cleaning', () => render()); // ponto das recomendações de limpeza (spec 048)

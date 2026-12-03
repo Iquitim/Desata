@@ -59,6 +59,8 @@ import { ensureSecrets } from './team_definitions.js';
 import { initTeamEditing, openSpaceFlow } from './team_editing.js';
 import { dropSessionCopies } from './recovery.js';
 import { startSession } from './session_start.js';
+import { flipToolbarButton } from './canvas_flip.js';
+import { flipAll, flipOn } from './perf_state.js';
 
 const LAST_WORKFLOW = 'prodata.lastWorkflow'; // versões anteriores (antes das abas)
 
@@ -509,7 +511,7 @@ function buildCanvasToolbar() {
   $('#canvasToolbar').replaceChildren(
     h('div', { class: 'canvas-tools', role: 'group', 'aria-label': 'O que o arraste faz' },
       toolButton('pan', 'hand', 'Navegar: arrastar anda pela tela (H)'),
-      toolButton('select', 'pointer', 'Selecionar: arrastar marca várias caixas (V)')),
+      toolButton('select', 'pointer', 'Selecionar: arrastar marca várias caixas (V)'), flipToolbarButton()),
     h('div', { class: 'divider-v' }),
     undoBtn, redoBtn, h('div', { class: 'divider-v' }),
     button({ icon: 'zoom-out', title: 'Diminuir zoom (−)', variant: 'ghost', onClick: () => zoomBy(1 / 1.2) }),
@@ -668,6 +670,7 @@ function setupShortcuts() {
     else if (key === 'f' && store.view === 'designer') fitView();
     else if (key === 'h' && store.view === 'designer') setCanvasTool('pan');
     else if (key === 'v' && store.view === 'designer') setCanvasTool('select');
+    else if (key === 'p' && store.view === 'designer' && flipOn()) flipAll(); // virar todas (spec 051)
     else if (key === '+' || key === '=') zoomBy(1.2);
     else if (key === '-') zoomBy(1 / 1.2);
     else if (key === '?') shortcutsDialog();

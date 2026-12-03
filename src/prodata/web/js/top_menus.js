@@ -27,6 +27,7 @@ import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js'
 import { openSpacesDialog } from './team_spaces.js';
 import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
+import { flipAll, flipOn, setFlipOn } from './perf_state.js';
 
 export { slowestNote } from './node_timing.js';
 
@@ -88,6 +89,7 @@ const viewItems = (a) => {
     ] },
     { label: 'Minimapa sempre à vista', checked: minimapOn(), title: 'Mostra o fluxo inteiro no canto sempre que ele não cabe na tela. Desligado, o minimapa só aparece quando uma caixa fica longe do fluxo.', onSelect: () => setMinimap(!minimapOn()) },
     { label: 'Tempo nas caixas', checked: timingOn(), onSelect: () => setTiming(!timingOn()) },
+    { label: 'Desempenho nas caixas', checked: flipOn(), title: 'Um botão em cada caixa vira o cartão e mostra o tempo, a memória (RAM e disco), as linhas e o pico; Virar todas na barra do canvas (P)', onSelect: () => setFlipOn(!flipOn()) },
     { heading: 'Tabela e avisos' },
     { label: 'Resumo das colunas na tabela', checked: summaryShown(), onSelect: () => setSummary(!summaryShown()) },
     { label: 'Aviso ao terminar a execução', checked: runNoticeOn(), onSelect: () => setRunNotice(!runNoticeOn()) },
@@ -123,6 +125,8 @@ export const commandList = (a) => [
   { name: 'Ir para SQL', detail: 'o código do fluxo', icon: 'terminal', keywords: 'vista', run: () => a.setView('sql') },
   { name: 'Reunir caixas distantes', detail: gatherReason() || 'trazer para perto do fluxo', icon: 'target', keywords: 'longe perdida sumiu caixa trazer minimapa', run: () => (gatherReason() ? toast('Nenhuma caixa está longe do fluxo') : gatherDistant()) },
   { name: 'Nova etapa', detail: 'agrupar caixas', icon: 'group', end: 'G', keywords: 'grupo organizar', run: a.newStage },
+  { name: flipOn() ? 'Desligar o desempenho nas caixas' : 'Ligar o desempenho nas caixas', detail: 'o verso de cada caixa', icon: 'gauge', keywords: 'virar memoria tempo ram disco pico desempenho performance', run: () => setFlipOn(!flipOn()) },
+  ...(flipOn() ? [{ name: 'Virar todas as caixas', detail: 'ou desvirar', icon: 'gauge', end: 'P', keywords: 'desempenho verso', run: flipAll }] : []),
   { name: 'Modo foco', detail: 'só o fluxo na tela', icon: 'maximize', end: 'F11', keywords: 'tela cheia esconder paineis', run: a.focusFromAnywhere },
   { name: 'Trocar o tema', detail: 'claro ou escuro', icon: 'moon', keywords: 'dark escuro claro aparencia', run: a.toggleTheme },
   { name: 'Atalhos do teclado', icon: 'keyboard', end: '?', keywords: 'ajuda', run: a.shortcuts },

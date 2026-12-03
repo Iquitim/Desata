@@ -8,7 +8,7 @@ junto com as demais specs no fechamento da 0.9.7.
 - [x] T02 Métricas de cada caixa: amostrador, CPU, linhas, tamanho e lugar do resultado, origem, custo < 3% (RF-5101..5105)
 - [x] T03 Avisos de desempenho com os critérios (RF-5141..5146)
 - [x] T04 Histórico local: gravar, rotação, exportar, apagar, rotas (RF-5151..5155)
-- [ ] T05 Desempenho nas caixas: opção em Exibir, botão de virar, verso, Virar todas (RF-5111..5116)
+- [x] T05 Desempenho nas caixas: opção em Exibir, botão de virar, verso, Virar todas (RF-5111..5116)
 - [ ] T06 Painel de desempenho: programa, fluxo, linha do tempo, avisos, histórico (RF-5121..5127)
 - [ ] T07 Mapa de calor com legenda (RF-5131..5134)
 - [ ] T08 Conferências de tela nos dois temas

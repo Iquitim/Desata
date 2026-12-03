@@ -1803,6 +1803,81 @@ def cnpj_alfa(pg: Page) -> None:
     check("a grade mostra o CNPJ novo formatado", "12.ABC.345/01DE-35" in grid, grid)
 
 
+def desempenho_caixa(pg: Page) -> None:
+    """Spec 051, RF-5111..5116, CA-01 e CA-02: desligado, nada muda; ligado, cada caixa vira e mostra tempo, barra
+    RAM/disco, linhas (com o ×3 em vermelho quando multiplicou) e a origem; Virar todas e o P; nada muda no fluxo;
+    a caixa virada arrasta como a da frente."""
+    base.new_flow(pg)
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+    ids = pg.evaluate(
+        """() => { const A = window.__A;
+          const a = A.addNode('io.text_input', 80, 80, { table: { columns: ['k', 'a'], rows: [['1', 'x'], ['1', 'y'], ['1', 'z']] }, __label: 'Pedidos' }).id;
+          const b = A.addNode('io.text_input', 80, 260, { table: { columns: ['k', 'b'], rows: [['1', 'p'], ['1', 'q'], ['1', 'r']] }, __label: 'Itens' }).id;
+          const j = A.addNode('transform.join', 380, 160, { keys: [{ left: 'k', right: 'k' }], __label: 'Juntar' }).id;
+          A.connect(a, 'out', j, 'L'); A.connect(b, 'out', j, 'R');
+          const s = A.addNode('prep.select', 680, 60, { __label: 'Ainda sem fio' }).id;
+          return { a, b, j, s }; }"""
+    )
+    base.run(pg)
+    check(
+        "desligado (o padrão): nenhuma caixa tem botão de virar nem verso, e a barra não tem Virar todas",
+        pg.locator(".node-flip").count() == 0 and pg.locator(".node-back").count() == 0
+        and not pg.locator("#canvasToolbar .flip-all").is_visible(),
+    )  # fmt: skip
+    pg.locator("#topActions .top-menu", has_text="Exibir").click()
+    pg.locator(".menu-item", has_text="Desempenho nas caixas").click()
+    before = pg.evaluate("() => JSON.stringify(window.__S.store.workflow)")
+    join = pg.locator(f'.node[data-id="{ids["j"]}"]')
+    check("ligado: cada caixa ganha o botão de virar, e a barra, Virar todas",
+          pg.locator(".node-flip").count() == 4 and pg.locator("#canvasToolbar .flip-all").is_visible())  # fmt: skip
+    join.locator(".node-flip").click()
+    pg.wait_for_timeout(450)
+    back = join.locator(".node-back").inner_text()
+    check(
+        "o verso do Join: tempo, origem, a barra de memória e 3 → 9 linhas com o ×3 em vermelho",
+        "flipped" in (join.get_attribute("class") or "") and "executada" in back and "3 → 9" in back
+        and join.locator(".nb-rows.up").count() == 1 and join.locator(".nb-bar .nb-ram").count() == 1,
+        back,
+    )  # fmt: skip
+    angle = pg.evaluate(
+        "(id) => getComputedStyle(document.querySelector(`.node[data-id='${id}'] > .node-back`)).transform",
+        ids["j"],
+    )
+    check(
+        "o verso está de frente para quem olha (o giro terminou)",
+        angle in ("none", "matrix(1, 0, 0, 1, 0, 0)"),
+        angle,
+    )
+    _shots(pg, "desempenho-caixa")
+    lone = pg.locator(f'.node[data-id="{ids["s"]}"]')
+    lone.locator(".node-flip").click()
+    pg.wait_for_timeout(400)
+    check(
+        "caixa ainda não executada diz isso no verso",
+        "Ainda não executada" in lone.locator(".node-back").inner_text(),
+    )
+    pg.locator("#canvasToolbar .flip-all").click()
+    pg.wait_for_timeout(450)
+    check("Virar todas vira as quatro", pg.locator(".node.flipped").count() == 4)
+    _shots(pg, "desempenho-todas")
+    pg.keyboard.press("p")
+    pg.wait_for_timeout(450)
+    check("o P desvira todas", pg.locator(".node.flipped").count() == 0)
+    after = pg.evaluate("() => JSON.stringify(window.__S.store.workflow)")
+    check("virar não muda o fluxo (o lado de cada caixa é só da tela)", after == before)
+    join.locator(".node-flip").click()
+    pg.wait_for_timeout(450)
+    box = join.bounding_box()
+    assert box
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(box["x"] + box["width"] / 2 + 60, box["y"] + box["height"] / 2 + 30, steps=6)
+    pg.mouse.up()
+    moved = pg.evaluate("(id) => window.__S.store.workflow.nodes.find((n) => n.id === id).x", ids["j"])
+    check("a caixa virada arrasta como a da frente", moved > 400, moved)
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1821,6 +1896,7 @@ CHECKS_097 = {
     "paralelo": paralelo,
     "perfis": perfis,
     "cnpj_alfa": cnpj_alfa,
+    "desempenho_caixa": desempenho_caixa,
 }
 
 

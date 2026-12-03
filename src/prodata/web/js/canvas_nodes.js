@@ -15,6 +15,8 @@ import { MAX_ANIMATED_NEW, setFlowTarget } from './canvas_edges.js';
 import { commentCount, openComments } from './team_comments.js';
 import { cleaningCount } from './cleaning_ui.js';
 import { newsOf } from './public_news.js';
+import { flipButton, flipKey, nodeBack } from './canvas_flip.js';
+import { isFlipped } from './perf_state.js';
 
 const ANNOT_CHARS = 19; // o que cabe na caixa, em letras: não depende de a fonte já ter carregado
 const ANNOT_TAIL = 8;
@@ -88,6 +90,7 @@ function buildNode(n, hidden) {
       : res?.annotation || spec?.name || '';
   return h('div', {
     class: ['node', `status-${status}`, cp && store.selection.nodeId === cp.id && 'held-focus', n.collapsed && 'compact', hidden && 'node-hidden',
+      isFlipped(n.id) && 'flipped', // desempenho nas caixas (spec 051)
       isSelected(n.id) && 'selected',
       n.cache_point && 'cache-point',
       sourceProblem(n.id) && (sourceProblem(n.id).state === 'sample' ? 'source-sample' : 'source-missing'),
@@ -107,6 +110,8 @@ function buildNode(n, hidden) {
     h('span', { class: 'node-label' }, n.label || spec?.name || n.type),
     h('span', { class: 'node-annot' }, fitAnnotation(annotation))),
   h('span', { class: 'node-status', title: STATUS_TITLES[status] })),
+  nodeBack(n),
+  flipButton(n),
   res?.extra?.dq_failed ? h('span', { class: 'node-alert', title: 'Linhas que falharam nas regras: saem por [F]' },
     `${res.extra.dq_failed} falharam`) : null,
   missingBadge(n),
@@ -140,7 +145,8 @@ function nodeKey(n, hidden) {
     loopProblems().get(n.id) || null, // erro de desenho do laço (spec 041)
     Boolean(schemaChange(n.id)), driftHit(n.id)?.join(',') || null, // formato da fonte mudou (spec 046)
     commentCount(n.id), cleaningCount(n.id), newsOf(n.id)?.novo ? newsOf(n.id).texto : null, // comentários abertos e recomendações de limpeza (spec 048)
-    Boolean(res?.extra?.plano)]); // parte do mesmo plano (spec 053)
+    Boolean(res?.extra?.plano), // parte do mesmo plano (spec 053)
+    flipKey(n.id)]); // o verso da caixa (spec 051): a opção e os números, não o lado virado
 }
 
 /**

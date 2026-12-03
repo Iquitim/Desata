@@ -1,0 +1,89 @@
+/* Desempenho (spec 051): o verso das caixas, o botão de virar e Virar todas. Só tokens do tema: claro e escuro, nas
+   duas marcas. */
+
+/* ------------------------------------------------------------------ verso da caixa (RF-5113..5116) */
+.node { perspective: 700px; }
+.node:has(> .node-back) > .node-card {
+  backface-visibility: hidden;
+  transition: transform .35s cubic-bezier(.4, .1, .2, 1), box-shadow .12s, border-color .12s;
+}
+.node-back {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 6px 10px 6px 14px; border-radius: var(--radius-lg); overflow: hidden;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--cat) 7%, var(--surface)), var(--surface) 70%);
+  border: 1px solid color-mix(in srgb, var(--cat) 45%, var(--border-strong));
+  box-shadow: var(--shadow-sm); color: var(--text-2); font: 500 var(--fs-2xs) var(--font); cursor: grab;
+  backface-visibility: hidden; transform: rotateY(180deg);
+  transition: transform .35s cubic-bezier(.4, .1, .2, 1), box-shadow .12s, border-color .12s;
+}
+.node-back::before {
+  content: ""; position: absolute; top: -1px; bottom: -1px; left: -1px; width: 5px;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg); background: var(--cat);
+}
+.node.flipped > .node-card { transform: rotateY(-180deg); }
+.node.flipped > .node-back { transform: rotateY(0deg); }
+.node:hover > .node-back { border-color: var(--cat); box-shadow: var(--shadow-md); }
+.node.selected > .node-back { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak), var(--shadow-md); }
+.node.status-error > .node-back { border-color: var(--err); }
+.node.status-error > .node-back::before { background: var(--err); }
+/* Virada, a caixa mostra só o verso: os selos da frente (tempo, falhas, plano) não brigam com os números */
+.node.flipped > .node-time, .node.flipped > .node-alert, .node.flipped > .node-plan { visibility: hidden; }
+
+.nb-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nb-time {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--text);
+  font: 700 var(--fs-xs) var(--font); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.nb-time .icon { color: var(--text-3); }
+.nb-origin {
+  margin-left: auto; padding: 0 6px; border-radius: 999px; white-space: nowrap; line-height: 15px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+}
+.nb-origin.cache, .nb-origin.frozen, .nb-origin.held { color: var(--marca-org, var(--warn)); }
+.nb-origin.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); }
+.nb-warn {
+  display: inline-flex; align-items: center; gap: 2px; padding: 0 5px; border-radius: 999px; line-height: 15px;
+  font-weight: 700; color: var(--warn); background: var(--warn-weak); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.nb-mem { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nb-bar { flex: 1; display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+.nb-ram { background: var(--accent); }
+.nb-disk {
+  background: repeating-linear-gradient(135deg, var(--warn) 0 3px, color-mix(in srgb, var(--warn) 45%, var(--surface)) 3px 6px);
+}
+.nb-total { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.nb-small { justify-content: space-between; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nb-rows { overflow: hidden; text-overflow: ellipsis; }
+.nb-rows.up { color: var(--err); font-weight: 600; }
+.nb-peak { color: var(--text-3); }
+.nb-reason {
+  color: var(--err); line-height: 1.25; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.nb-empty { color: var(--text-3); font-style: italic; text-align: center; }
+.node-back.compact { padding: 4px 6px; align-items: center; gap: 4px; }
+.node-back.compact::before { display: none; }
+.node-back.compact .nb-time { font-size: var(--fs-2xs); gap: 2px; }
+.node-back.compact .nb-time .icon { display: none; }
+.node-back.compact .nb-mem { width: 100%; }
+.node-back.compact .nb-total { display: none; }
+
+/* ------------------------------------------------------------------ botão de virar (RF-5112) */
+.node-flip {
+  position: absolute; z-index: 3; left: -9px; top: -9px; width: 20px; height: 20px;
+  display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer;
+  background: var(--surface); color: var(--text-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
+  transition: color .12s, border-color .12s, background .12s;
+}
+.node-flip:hover { color: var(--accent); border-color: var(--accent); }
+.node-flip[aria-pressed="true"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+.node-flip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* o canto de cima à esquerda é do selo "fonte ausente" quando ele aparece: o botão desce para o de baixo */
+.node:has(> .node-missing) > .node-flip { top: auto; bottom: -9px; left: 8px; }
+.node.cache-point:has(> .node-missing) > .node-flip { left: 70px; } /* ao lado do selo do ponto de cache */
+.node.compact > .node-flip { left: 50%; transform: translateX(-50%); }
+.canvas-toolbar .flip-all[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .node:has(> .node-back) > .node-card, .node-back { transition: none; }
+}
