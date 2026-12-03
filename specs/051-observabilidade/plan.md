@@ -40,8 +40,8 @@
 - `perf_state.js`: `flipOn()`/`setFlipOn()` (`localStorage`, desligado por padrão), o conjunto das caixas viradas
   (só em memória), `toggleFlip(id)`, `flipAll()` (vira todas; se todas já estão viradas, desvira) e o evento `flip`.
 - `canvas_flip.js`:
-  - `flipButton(n)`: o botão com o medidor no canto de baixo à esquerda do cartão (os selos de tempo, cache e
-    comentários ficam à direita e em cima), só com a opção ligada; não seleciona nem arrasta a caixa.
+  - `flipButton(n)`: o botão com o medidor no canto de cima à esquerda, sobre a borda, como o de excluir no outro canto (os selos de tempo, cache e
+    comentários ficam à direita e embaixo; com "fonte ausente", desce), só com a opção ligada; não seleciona nem arrasta.
   - `nodeBack(n)`: o verso, do tamanho da frente, em três linhas: tempo, origem e selo de aviso; a barra de memória
     (RAM e só no disco, com o total, e a divisão na legenda e na dica); linhas que entram → que saem (seta e "×3" em
     vermelho quando a saída passa de 2× a entrada) e o pico ("~ 3,5 GB", a dica com o motivo; sem "~" na caixa
