@@ -20,7 +20,7 @@ const fmtCnpj = (v) => (v.length === 14 ? `${v.slice(0, 2)}.${v.slice(2, 5)}.${v
 /** CNPJ: cola a lista, o programa converte e mostra como entendeu cada linha (o inválido não entra em silêncio). */
 function cnpjField(value, changed) {
   const current = () => value.layout_filter.cnpj || [];
-  const box = h('textarea', { class: 'input mono', rows: 3, placeholder: '00.000.000/0001-91\n12.345.678\n191 (zeros perdidos no Excel)', 'aria-label': 'CNPJs' });
+  const box = h('textarea', { class: 'input mono', rows: 3, placeholder: '00.000.000/0001-91\n12.ABC.345/01DE-35\n12.345.678\n191 (zeros perdidos no Excel)', 'aria-label': 'CNPJs' });
   const result = h('div', { class: 'cf-result' });
   const chips = h('div', { class: 'cf-chips' });
   const drawChips = () => chips.replaceChildren(...current().map((v) => h('span', { class: 'cf-chip' },

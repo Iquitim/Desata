@@ -131,7 +131,8 @@ Se você escrever a fórmula da Multi-Row à mão, use `"recipe": "custom"`. Com
 - `CountWords(texto)`: Quantidade de palavras. Ex.: `CountWords([nome])`
 - `Reverse(texto)`: Texto de trás para frente. Ex.: `Reverse([codigo])`
 - `RemoveAccents(texto)`: Tira acentos e cedilha (São Paulo → Sao Paulo). Ex.: `RemoveAccents([cidade])`
-- `DigitsOnly(texto)`: Só os dígitos (útil para CPF, CNPJ, CEP e telefone). Ex.: `DigitsOnly([documento])`
+- `DigitsOnly(texto)`: Só os dígitos (útil para CPF, CEP e telefone; para CNPJ, use AlnumOnly). Ex.: `DigitsOnly([documento])`
+- `AlnumOnly(texto)`: Só letras e números, em maiúsculas (útil para o CNPJ, que pode ter letras: 12.abc.345/01de-35 → 12ABC34501DE35). Ex.: `AlnumOnly([documento])`
 - `RegexMatch(texto, padrão)`: Verdadeiro se o texto contém o padrão (expressão regular). Ex.: `RegexMatch([email], '^[^@]+@[^@]+$')`
 - `RegexReplace(texto, padrão, trocar_por)`: Troca tudo o que casa com o padrão. Ex.: `RegexReplace([telefone], '[^0-9]', '')`
 - `RegexExtract(texto, padrão, grupo)`: Trecho que casa com o grupo do padrão (0 = tudo). Ex.: `RegexExtract([codigo], '([A-Z]+)', 1)`

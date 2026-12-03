@@ -14,6 +14,7 @@ from typing import Any, Literal
 import polars as pl
 from pydantic import BaseModel, Field
 
+from prodata.domain.documents import valid_cnpj
 from prodata.engine import formula
 from prodata.engine.dates import date_or_error
 from prodata.forms import ui
@@ -129,7 +130,7 @@ class QualityConfig(ToolConfig):
     )
 
 
-# ------------------------------------------------------------------ CPF e CNPJ
+# ------------------------------------------------------------------ CPF e CNPJ (o CNPJ em domain/documents.py)
 
 
 def _digits(text: str) -> str:
@@ -144,22 +145,6 @@ def valid_cpf(text: str) -> bool:
     for size in (9, 10):
         total = sum(int(d[i]) * (size + 1 - i) for i in range(size))
         if (total * 10 % 11) % 10 != int(d[size]):
-            return False
-    return True
-
-
-def valid_cnpj(text: str) -> bool:
-    """Numérico ou alfanumérico (Receita Federal, a partir de julho de 2026): a letra vale o código ASCII menos 48."""
-    raw = re.sub(r"[.\-/\s]", "", text.strip().upper())
-    if not re.fullmatch(r"[A-Z0-9]{12}\d{2}", raw) or len(set(raw)) == 1:
-        return False
-    values = [ord(c) - 48 for c in raw]
-    for size in (12, 13):
-        weights = (
-            [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] if size == 12 else [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-        )
-        rest = sum(v * w for v, w in zip(values[:size], weights, strict=True)) % 11
-        if (0 if rest < 2 else 11 - rest) != values[size]:
             return False
     return True
 

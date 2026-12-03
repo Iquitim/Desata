@@ -58,6 +58,12 @@ function documentText(spec, value) {
   let digits = fromNumber ? String(Math.abs(value)) : String(value).replace(/\D/g, '');
   const key = spec.mask || DEFAULTS.mask;
   const name = MASK_NAMES[key] || 'a máscara';
+  if (key === 'cnpj' && !fromNumber) { // o CNPJ alfanumérico (spec 058): letras nas 12 primeiras, em maiúsculas
+    const chars = String(value).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (chars.length !== 14) return { text: String(value), bad: `tem ${chars.length} caracteres; CNPJ tem 14` };
+    if (!/^[A-Z0-9]{12}\d{2}$/.test(chars)) return { text: String(value), bad: 'os dois últimos caracteres do CNPJ são números' };
+    return { text: fill(MASKS.cnpj, chars), bad: null };
+  }
   if (key === 'phone') {
     if (digits.length === 10) return { text: fill('(##) ####-####', digits), bad: null };
     if (digits.length === 11) return { text: fill('(##) #####-####', digits), bad: null };

@@ -280,7 +280,7 @@ def test_cnpj_guardado_sem_converter_e_recusado() -> None:
 
     from prodata.ingestion.folders import FolderSource
 
-    with pytest.raises(ValidationError, match="14 dígitos ou raízes de 8"):
+    with pytest.raises(ValidationError, match="14 caracteres ou raízes de 8"):
         FolderSource(name="x", folder="C:/x", layout="receita.cnpj/empresas", layout_filter={"cnpj": ["191"]})
 
 

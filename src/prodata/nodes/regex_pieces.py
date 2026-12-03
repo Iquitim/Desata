@@ -81,10 +81,11 @@ PIECES: dict[str, dict[str, Any]] = {
     },
     "cnpj": {
         "label": "CNPJ",
-        "base": r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}",
+        # numérico ou alfanumérico (spec 058): letras e números nas 12 primeiras posições, os 2 últimos números
+        "base": r"[A-Za-z0-9]{2}\.?[A-Za-z0-9]{3}\.?[A-Za-z0-9]{3}/?[A-Za-z0-9]{4}-?\d{2}",
         "ready": True,
         "icon": "building",
-        "example": "12.345.678/0001-90",
+        "example": "12.ABC.345/01DE-35",
         "say": "um CNPJ",
     },
     "cep": {

@@ -51,6 +51,8 @@ function save(nodeId, column, spec, inherited) {
 
 const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
+const CNPJ_PATTERN = '^([A-Z0-9]{2})([A-Z0-9]{3})([A-Z0-9]{3})([A-Z0-9]{4})([0-9]{2})$';
+
 /** Regex e substituição de uma máscara com #: "###.###" → ^(\d{3})(\d{3})$ e \1.\2 */
 function maskRegex(mask) {
   const groups = [];
@@ -82,6 +84,10 @@ export function textFormula(spec, column, type) {
       return `DateFormat(${c}, '${f}')`;
     }
     case 'document': {
+      if (spec.mask === 'cnpj' && type === 'String') { // com letras (spec 058): AlnumOnly e letras nas 12 primeiras
+        const v = `AlnumOnly(${c})`;
+        return `IF RegexMatch(${v}, '${CNPJ_PATTERN}') THEN RegexReplace(${v}, '${CNPJ_PATTERN}', '${maskRegex(MASKS.cnpj).replace}') ELSE ToString(${c}) ENDIF`;
+      }
       const digits = type === 'String' ? `DigitsOnly(${c})` : `ToString(ToInteger(${c}))`;
       const branch = (mask, last) => {
         const { pattern, replace, size } = maskRegex(mask);
@@ -183,7 +189,7 @@ export function openFormatDialog({ nodeId, port = 'out', column, rows = [], onDo
       document: () => {
         const free = !(spec.mask in MASKS) && spec.mask !== 'phone';
         return [field('Documento', h('select', { class: 'input', 'aria-label': 'Documento', onchange: (e) => set({ mask: e.target.value === '*' ? '###-###' : e.target.value }) },
-          h('option', { value: 'cpf', selected: spec.mask === 'cpf' }, 'CPF · 000.000.000-00'), h('option', { value: 'cnpj', selected: spec.mask === 'cnpj' }, 'CNPJ · 00.000.000/0000-00'),
+          h('option', { value: 'cpf', selected: spec.mask === 'cpf' }, 'CPF · 000.000.000-00'), h('option', { value: 'cnpj', selected: spec.mask === 'cnpj' }, 'CNPJ · 00.000.000/0000-00, com ou sem letras'),
           h('option', { value: 'cep', selected: spec.mask === 'cep' }, 'CEP · 00000-000'), h('option', { value: 'phone', selected: spec.mask === 'phone' }, 'Telefone · (00) 00000-0000'),
           h('option', { value: '*', selected: free }, 'Máscara livre…'))),
         free ? field('Máscara', h('input', { class: 'input mono', value: spec.mask, maxlength: 40, 'aria-label': 'Máscara', oninput: (e) => { spec.mask = e.target.value; drawPreview(); } }),

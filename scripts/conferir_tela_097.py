@@ -1722,6 +1722,87 @@ def perfis(pg: Page) -> None:
         base.stop_server(server)
 
 
+def cnpj_alfa(pg: Page) -> None:
+    """Spec 058: o CNPJ alfanumérico na tela — a regra da tela com os mesmos casos do motor, a Formatação de dados
+    (prévia, grade e a fórmula de transformar em coluna), a peça CNPJ do Regex e os exemplos do Data Quality."""
+    import importlib.util
+    import json
+
+    cases = json.loads((base.ROOT / "tests" / "cnpj_casos.json").read_text(encoding="utf-8"))
+    spec = importlib.util.spec_from_file_location(
+        "cnpj_alfa_testes", base.ROOT / "tests" / "test_cnpj_alfa.py"
+    )
+    assert spec and spec.loader
+    tests = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tests)
+    got = pg.evaluate(
+        """async (c) => { const Q = await import('/static/js/quality_rules.js');
+          return { ok: c.validos.map((v) => Q.validCnpj(v)), bad: c.invalidos.map((v) => Q.validCnpj(v)) }; }""",
+        cases,
+    )
+    check("a regra do CNPJ na tela dá o mesmo que o motor (mesmos casos)",
+          all(got["ok"]) and not any(got["bad"]), got)  # fmt: skip
+    shown = pg.evaluate(
+        """async () => { const F = await import('/static/js/col_format.js');
+          const t = (v) => { const r = F.formatValue({ kind: 'document', mask: 'cnpj' }, v); return r.bad ? `!${r.bad}` : r.text; };
+          return [t('12abc34501de35'), t('11222333000181'), t(11222333000181), t('12ABC34501DE3'), t('12ABC34501DEAB')]; }"""
+    )
+    check(
+        "Formatação: o alfanumérico em maiúsculas, o numérico como antes, e o que não cabe explicado",
+        shown == ["12.ABC.345/01DE-35", "11.222.333/0001-81", "11.222.333/0001-81",
+                  "!tem 13 caracteres; CNPJ tem 14", "!os dois últimos caracteres do CNPJ são números"],
+        shown,
+    )  # fmt: skip
+    expression = pg.evaluate(
+        """async () => { const U = await import('/static/js/col_format_ui.js');
+          return U.textFormula({ kind: 'document', mask: 'cnpj' }, 'c', 'String'); }"""
+    )
+    check("transformar em coluna gera a fórmula que mantém as letras (a mesma que o teste executa no motor)",
+          expression == tests.CNPJ_TEXT_FORMULA, expression)  # fmt: skip
+    piece = pg.evaluate(
+        """async () => { const R = await import('/static/js/regex_builder.js');
+          const cat = Object.values(window.__S.store.tools).flatMap((t) => t.config_fields || []).find((f) => f.catalog)?.catalog;
+          return ['12.ABC.345/01DE-35', '12abc34501de35', '11.222.333/0001-81'].map((v) => R.infer(v, cat)[0]?.kind); }"""
+    )
+    check("Regex: o trecho marcado com o CNPJ alfanumérico vira a peça CNPJ", piece == ["cnpj"] * 3, piece)
+    rule = pg.evaluate(
+        """async () => { const Q = await import('/static/js/quality_rules.js');
+          const r = Q.RULES.find((x) => x.kind === 'cnpj'); return [r.pass, r.fail, Q.validCnpj(r.pass), Q.validCnpj(r.fail)]; }"""
+    )
+    check("Data Quality: o cartão mostra um alfanumérico que passa e um que falha",
+          rule == ["12.ABC.345/01DE-35", "12.ABC.345/01DE-36", True, False], rule)  # fmt: skip
+
+    base.new_flow(pg)
+    node = pg.evaluate(
+        """() => window.__A.addNode('io.text_input', 120, 120, { table: { columns: ['cnpj', 'empresa'],
+          rows: [['12abc34501de35', 'Nova'], ['11222333000181', 'Antiga'], ['12.ABC.345/01DE-3', 'Digitado errado']] } }).id"""
+    )
+    base.run(pg)
+    results = pg.locator("#results")
+    pg.evaluate("id => { window.__S.select(id); window.__S.inspect(id); }", node)
+    results.locator(".tabs .tab[data-tab=data]").click()
+    results.locator(".data-table tbody tr").first.wait_for(timeout=15000)
+    results.locator(".data-table th", has=pg.locator(".th-name", has_text="cnpj")).click(button="right")
+    pg.locator(".menu .menu-item", has_text="Formato de exibição").click()
+    dlg = pg.locator("dialog[open]", has=pg.locator(".cf-dialog"))
+    dlg.wait_for(timeout=5000)
+    check("o nome da coluna já sugere Documento CNPJ",
+          dlg.locator(".cf-kind.on").get_attribute("data-kind") == "document"
+          and dlg.locator("select[aria-label='Documento']").input_value() == "cnpj")  # fmt: skip
+    preview = dlg.locator(".cf-table tbody").inner_text()
+    check(
+        "a prévia do diálogo mostra o CNPJ novo formatado e marca o incompleto",
+        "12.ABC.345/01DE-35" in preview and "11.222.333/0001-81" in preview
+        and dlg.locator(".cf-table .fmt-bad").count() == 1,
+        preview,
+    )  # fmt: skip
+    _shots(pg, "cnpj-formato")
+    dlg.locator(".dialog-footer button", has_text="Aplicar").click()
+    pg.wait_for_timeout(300)
+    grid = results.locator(".data-table tbody").inner_text()
+    check("a grade mostra o CNPJ novo formatado", "12.ABC.345/01DE-35" in grid, grid)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1739,6 +1820,7 @@ CHECKS_097 = {
     "progresso_real": progresso_real,
     "paralelo": paralelo,
     "perfis": perfis,
+    "cnpj_alfa": cnpj_alfa,
 }
 
 

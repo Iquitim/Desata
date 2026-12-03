@@ -19,6 +19,8 @@ from typing import Any
 import polars as pl
 from polars.io.plugins import register_io_source
 
+from prodata.ingestion import mixed as mixed_types
+
 # Blocos de 4 MB (medido em 2026-12-03, ler → filtrar → resumir pelo executor, memória privada): com 16 MB, o fluxo
 # subia ~580 MB com 10 mi de linhas e ~900 MB com 30 mi (o Polars retém memória a cada bloco lido, e blocos grandes
 # retêm mais); com 4 MB, ~110 MB e ~170 MB, lendo ~20% mais devagar. Com 8 MB, ainda crescia ~40% de 10 para 30 mi.
@@ -57,18 +59,17 @@ def scan(path: Path, kwargs: dict[str, Any], schema_overrides: dict[str, Any] | 
     return register_io_source(source, schema=schema)
 
 
-def blocks(
-    path: Path, kwargs: dict[str, Any], schema_overrides: dict[str, Any] | None, columns: list[str] | None
-) -> Iterator[pl.DataFrame]:
-    """Os blocos do arquivo como tabelas, só com ``columns`` (todas, sem dizer)."""
-    schema = pl.scan_csv(path, **kwargs, schema_overrides=schema_overrides).collect_schema()
-    return _blocks(path, kwargs, schema, columns)
-
-
 def _blocks(
-    path: Path, kwargs: dict[str, Any], schema: pl.Schema, columns: list[str] | None
+    path: Path,
+    kwargs: dict[str, Any],
+    schema: pl.Schema | dict[str, Any],
+    columns: list[str] | None,
+    mixed: dict[str, str] | None = None,
 ) -> Iterator[pl.DataFrame]:
-    names = schema.names()
+    """``mixed``: na passada que confere os tipos (spec 058), uma coluna com valor de outro tipo num bloco passa a
+    texto dali em diante, e o exemplo fica em ``mixed``; sem ele, o erro sobe."""
+    schema = dict(schema)
+    names = list(schema)
     # pela posição: os blocos depois do primeiro não têm cabeçalho
     wanted = None if columns is None else [names.index(c) for c in columns]
     first = True
@@ -79,7 +80,13 @@ def _blocks(
         if not first:  # o cabeçalho e as linhas puladas estão só no primeiro bloco
             options["has_header"] = False
             options["skip_rows"] = 0
-        frame = pl.read_csv(io.BytesIO(block), **options, schema=schema, columns=wanted)
+        while True:
+            try:
+                frame = pl.read_csv(io.BytesIO(block), **options, schema=pl.Schema(schema), columns=wanted)
+                break
+            except pl.exceptions.ComputeError as exc:
+                if mixed is None or not mixed_types.retry_as_text(exc, schema, mixed):
+                    raise
         first = False
         pace()
         yield frame

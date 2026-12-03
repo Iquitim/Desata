@@ -28,6 +28,7 @@ from typing import Any
 import polars as pl
 
 from prodata.catalog.readers.receita import GROUP_NAMES
+from prodata.domain.documents import valid_cnpj
 from prodata.errors import MemoryAskError
 from prodata.ingestion import estimate as memory_estimate
 
@@ -52,7 +53,11 @@ class Col:
 _AUX = (Col("codigo", "texto", "Código."), Col("descricao", "texto", "Descrição do código."))
 LAYOUTS: dict[str, tuple[Col, ...]] = {
     "empresas": (
-        Col("cnpj_basico", "texto", "Os 8 primeiros dígitos do CNPJ: identificam a empresa."),
+        Col(
+            "cnpj_basico",
+            "texto",
+            "Os 8 primeiros caracteres do CNPJ (números ou, nos CNPJs novos, letras e números): identificam a empresa.",
+        ),
         Col("razao_social", "texto", "Nome empresarial."),
         Col("natureza_juridica", "texto", "Código da natureza jurídica (tabela Naturezas jurídicas)."),
         Col(
@@ -67,8 +72,16 @@ LAYOUTS: dict[str, tuple[Col, ...]] = {
         Col("ente_federativo_responsavel", "texto", "Para órgãos públicos: o ente federativo responsável."),
     ),
     "estabelecimentos": (
-        Col("cnpj_basico", "texto", "Os 8 primeiros dígitos do CNPJ: identificam a empresa."),
-        Col("cnpj_ordem", "texto", "Os 4 dígitos do estabelecimento (0001 costuma ser a matriz)."),
+        Col(
+            "cnpj_basico",
+            "texto",
+            "Os 8 primeiros caracteres do CNPJ (números ou, nos CNPJs novos, letras e números): identificam a empresa.",
+        ),
+        Col(
+            "cnpj_ordem",
+            "texto",
+            "Os 4 caracteres do estabelecimento (0001 costuma ser a matriz; nos CNPJs novos, podem ter letras).",
+        ),
         Col("cnpj_dv", "texto", "Os 2 dígitos verificadores do CNPJ."),
         Col("identificador_matriz_filial", "texto", "1 matriz, 2 filial."),
         Col("nome_fantasia", "texto", "Nome fantasia do estabelecimento."),
@@ -103,7 +116,11 @@ LAYOUTS: dict[str, tuple[Col, ...]] = {
         Col("data_situacao_especial", "data", "Data em que entrou na situação especial."),
     ),
     "socios": (
-        Col("cnpj_basico", "texto", "Os 8 primeiros dígitos do CNPJ da empresa."),
+        Col(
+            "cnpj_basico",
+            "texto",
+            "Os 8 primeiros caracteres do CNPJ (números ou, nos CNPJs novos, letras e números) da empresa.",
+        ),
         Col("identificador_socio", "texto", "1 pessoa jurídica, 2 pessoa física, 3 estrangeiro."),
         Col(
             "nome_socio_razao_social",
@@ -124,7 +141,11 @@ LAYOUTS: dict[str, tuple[Col, ...]] = {
         Col("faixa_etaria", "texto", "Faixa etária do sócio, de 0 (não se aplica) a 9 (mais de 80 anos)."),
     ),
     "simples": (
-        Col("cnpj_basico", "texto", "Os 8 primeiros dígitos do CNPJ da empresa."),
+        Col(
+            "cnpj_basico",
+            "texto",
+            "Os 8 primeiros caracteres do CNPJ (números ou, nos CNPJs novos, letras e números) da empresa.",
+        ),
         Col("opcao_pelo_simples", "texto", "S optante, N não optante, vazio sem informação."),
         Col("data_opcao_simples", "data", "Data da opção pelo Simples Nacional."),
         Col("data_exclusao_simples", "data", "Data da exclusão do Simples Nacional."),
@@ -288,20 +309,6 @@ SAMPLE_ROWS = 200_000
 # ------------------------------------------------------------------ CNPJ em qualquer formato
 
 
-def _dv_ok(cnpj14: str) -> bool:
-    """Confere os dois dígitos verificadores do CNPJ (módulo 11)."""
-    if len(cnpj14) != 14 or not cnpj14.isdigit() or len(set(cnpj14)) == 1:
-        return False
-    digits = [int(c) for c in cnpj14]
-    for size in (12, 13):
-        weights = list(range(size - 7, 1, -1)) + list(range(9, 1, -1))
-        total = sum(d * w for d, w in zip(digits[:size], weights, strict=True))
-        check = 0 if total % 11 < 2 else 11 - total % 11
-        if digits[size] != check:
-            return False
-    return True
-
-
 def format_cnpj(value: str) -> str:
     if len(value) == 14:
         return f"{value[:2]}.{value[2:5]}.{value[5:8]}/{value[8:12]}-{value[12:]}"
@@ -309,17 +316,23 @@ def format_cnpj(value: str) -> str:
 
 
 def read_cnpj(text: str) -> dict[str, str] | None:
-    """Uma linha colada pela pessoa, no formato da Receita: 14 dígitos (um estabelecimento, com os dígitos
-    verificadores conferidos) ou 8 (a empresa inteira). Zeros à esquerda perdidos no Excel são completados."""
-    raw = text.strip()
-    digits = re.sub(r"\D", "", raw)
-    if not digits or len(digits) > 14 or re.search(r"[A-Za-z]", raw):
+    """Uma linha colada pela pessoa, no formato da Receita: 14 caracteres (um estabelecimento, com os dígitos
+    verificadores conferidos) ou 8 (a empresa inteira). O CNPJ novo tem letras nas 12 primeiras posições, e minúsculas
+    valem como maiúsculas (spec 058). Zeros à esquerda perdidos no Excel são completados só no CNPJ só com números."""
+    chars = re.sub(r"[^0-9A-Za-z]", "", text.strip()).upper()
+    if not chars or len(chars) > 14 or re.search(r"[^\x00-\x7f]", text):
         return None
-    if len(digits) == 8 or (len(digits) < 8 and not _dv_ok(digits.zfill(14))):
-        root = digits.zfill(8)
+    if not chars.isdigit():  # com letras: nada a completar
+        if len(chars) == 8:
+            return {"valor": chars, "tipo": "empresa", "mostrado": format_cnpj(chars)}
+        if len(chars) == 14 and valid_cnpj(chars):
+            return {"valor": chars, "tipo": "estabelecimento", "mostrado": format_cnpj(chars)}
+        return None
+    if len(chars) == 8 or (len(chars) < 8 and not valid_cnpj(chars.zfill(14))):
+        root = chars.zfill(8)
         return {"valor": root, "tipo": "empresa", "mostrado": format_cnpj(root)}
-    full = digits.zfill(14)
-    if not _dv_ok(full):
+    full = chars.zfill(14)
+    if not valid_cnpj(full):
         return None
     return {"valor": full, "tipo": "estabelecimento", "mostrado": format_cnpj(full)}
 
@@ -357,9 +370,9 @@ def check_filter(layout: str, filters: dict[str, list[str]], companies_of: str) 
             not v or len(v) > 20 or not v.replace(" ", "").isalnum() for v in values
         ):
             raise ValueError(f"Valores inválidos no filtro de {allowed[key]}.")
-        if key == "cnpj" and any(not v.isdigit() or len(v) not in (8, 14) for v in values):
+        if key == "cnpj" and any(not re.fullmatch(r"[A-Z0-9]{8}|[A-Z0-9]{14}", v) for v in values):
             raise ValueError(
-                "O filtro de CNPJ guarda só CNPJs de 14 dígitos ou raízes de 8 (a tela converte)."
+                "O filtro de CNPJ guarda só CNPJs de 14 caracteres ou raízes de 8, em maiúsculas (a tela converte)."
             )
     if companies_of and group not in COMPANIES_OF:
         raise ValueError("Só as empresas destes estabelecimentos vale para Empresas, Sócios e Simples.")

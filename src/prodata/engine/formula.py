@@ -79,6 +79,10 @@ ALTERYX_FUNCTIONS: dict[str, tuple[str, str]] = {
         "ax_digitsonly",
         "ax_digitsonly(s) AS regexp_replace(CAST(s AS VARCHAR), '[^0-9]', '', 'g')",
     ),
+    "alnumonly": (  # o CNPJ alfanumérico (spec 058): letras e números, em maiúsculas
+        "ax_alnumonly",
+        "ax_alnumonly(s) AS upper(regexp_replace(CAST(s AS VARCHAR), '[^A-Za-z0-9]', '', 'g'))",
+    ),
     "regexmatch": ("ax_regexmatch", "ax_regexmatch(s, p) AS regexp_matches(CAST(s AS VARCHAR), p)"),
     "regexreplace": (
         "ax_regexreplace",
@@ -252,7 +256,10 @@ FUNCTION_DOCS: list[FunctionDoc] = [
     FunctionDoc("RemoveAccents", "RemoveAccents(texto)", "Texto",
                 "Tira acentos e cedilha (São Paulo → Sao Paulo).", "RemoveAccents([cidade])"),
     FunctionDoc("DigitsOnly", "DigitsOnly(texto)", "Texto",
-                "Só os dígitos (útil para CPF, CNPJ, CEP e telefone).", "DigitsOnly([documento])"),
+                "Só os dígitos (útil para CPF, CEP e telefone; para CNPJ, use AlnumOnly).", "DigitsOnly([documento])"),
+    FunctionDoc("AlnumOnly", "AlnumOnly(texto)", "Texto",
+                "Só letras e números, em maiúsculas (útil para o CNPJ, que pode ter letras: 12.abc.345/01de-35 → "
+                "12ABC34501DE35).", "AlnumOnly([documento])"),
     FunctionDoc("RegexMatch", "RegexMatch(texto, padrão)", "Texto",
                 "Verdadeiro se o texto contém o padrão (expressão regular).", "RegexMatch([email], '^[^@]+@[^@]+$')"),
     FunctionDoc("RegexReplace", "RegexReplace(texto, padrão, trocar_por)", "Texto",

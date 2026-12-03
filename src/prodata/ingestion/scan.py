@@ -23,7 +23,7 @@ from typing import Any
 import polars as pl
 
 from prodata.errors import InvalidInputError
-from prodata.ingestion import arrow_parts, csv_parts
+from prodata.ingestion import arrow_parts, csv_parts, mixed
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import IDENTIFIER_DIGITS, _csv_kwargs, resolve_options
 
@@ -92,21 +92,29 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
         keep_alive.append(temporary)
         source = temporary.path
     kwargs = _csv_kwargs(opts)
-    probe = pl.scan_csv(source, **kwargs)
-    integers = [c for c, t in probe.collect_schema().items() if t.is_integer()]
-    if not integers:
+    schema = dict(pl.scan_csv(source, **kwargs).collect_schema())
+    integers = [c for c, t in schema.items() if t.is_integer()]
+    typed = [
+        c for c, t in schema.items() if t != pl.String
+    ]  # inteiros, decimais, datas: os que podem não caber
+    if not typed:
         return _skip_columns(csv_parts.scan(source, kwargs), opts), []
-    overrides = dict.fromkeys(integers, pl.String)
-    lf = csv_parts.scan(source, kwargs, schema_overrides=overrides)
-    stats = _identifier_pass(source, kwargs, overrides, integers)
+    found: dict[str, str] = {}  # coluna -> exemplo de valor de outro tipo (spec 058)
+    stats = _type_pass(
+        source, kwargs, {**schema, **dict.fromkeys(integers, pl.String)}, integers, typed, found
+    )
     protected: list[str] = []
     casts = []
     for i, name in enumerate(integers):
         filled, digits, example = stats[f"__pd{i}_n"], stats[f"__pd{i}_d"], stats[f"__pd{i}_ex"]
-        if filled and digits == filled and example is not None:
+        if digits != filled:  # um CNPJ com letras, um "N/A": a coluna é texto, e nada vira vazio
+            found.setdefault(name, str(stats[f"__pd{i}_bad"])[:60])
+        elif filled and example is not None:
             protected.append(f"{name} (ex.: {example})")
         else:
-            casts.append(pl.col(name).str.strip_chars().cast(pl.Int64, strict=False))
+            casts.append(pl.col(name).str.strip_chars().cast(pl.Int64))
+    overrides = {**dict.fromkeys(integers, pl.String), **dict.fromkeys(found, pl.String)}
+    lf = csv_parts.scan(source, kwargs, schema_overrides=overrides)
     if casts:
         lf = lf.with_columns(casts)
     notes = []
@@ -114,19 +122,28 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
         notes.append(
             f"Lida(s) como texto para manter os zeros à esquerda e os códigos longos: {', '.join(protected)}."
         )
+    if found:
+        notes.append(mixed.note({c: found[c] for c in schema if c in found}))
     return _skip_columns(lf, opts), notes
 
 
-def _identifier_pass(
-    source: Path, kwargs: dict[str, Any], overrides: dict[str, Any], integers: list[str]
+def _type_pass(
+    source: Path,
+    kwargs: dict[str, Any],
+    schema: dict[str, Any],
+    integers: list[str],
+    typed: list[str],
+    found: dict[str, str],
 ) -> dict[str, Any]:
-    """A regra dos zeros à esquerda no arquivo inteiro, bloco a bloco (o motor em partes do Polars, agregando texto,
-    crescia com o arquivo): as contagens somadas e o primeiro exemplo na ordem do arquivo."""
+    """Uma passada pelo arquivo, bloco a bloco (o motor em partes do Polars, agregando texto, crescia com o arquivo),
+    só com as colunas que têm tipo: a regra dos zeros à esquerda nos inteiros (lidos como texto), com as contagens
+    somadas e o primeiro exemplo na ordem do arquivo; e o decimal ou a data com valor de outro tipo, que passa a texto
+    com o exemplo em ``found``, como no modo memória (spec 058, RF-5803)."""
     total: dict[str, Any] = {}
-    for block in csv_parts.blocks(source, kwargs, overrides, integers):
-        row = block.select(_identifier_stats(integers)).row(0, named=True)
+    for block in csv_parts._blocks(source, kwargs, schema, typed, found):
+        row = block.select(_identifier_stats(integers)).row(0, named=True) if integers else {}
         for key, value in row.items():
-            if key.endswith("_ex"):
+            if key.endswith(("_ex", "_bad")):
                 total.setdefault(key, None)
                 if total[key] is None:
                     total[key] = value
@@ -137,7 +154,8 @@ def _identifier_pass(
 
 def _identifier_stats(columns: list[str]) -> list[pl.Expr]:
     """A regra de ``readers.identifier_example`` como agregação, numa passada só para todas as colunas: quantos
-    valores preenchidos, quantos só com dígitos e o primeiro com zero à esquerda ou dígitos demais."""
+    valores preenchidos, quantos só com dígitos, o primeiro com zero à esquerda ou dígitos demais e o primeiro que
+    não é número inteiro."""
     exprs: list[pl.Expr] = []
     for i, name in enumerate(columns):
         text = pl.col(name).str.strip_chars()
@@ -148,6 +166,7 @@ def _identifier_stats(columns: list[str]) -> list[pl.Expr]:
             filled.sum().alias(f"__pd{i}_n"),
             digits.sum().alias(f"__pd{i}_d"),
             text.filter(hit).first().alias(f"__pd{i}_ex"),
+            text.filter(filled & ~digits).first().alias(f"__pd{i}_bad"),  # não é inteiro (spec 058)
         ]
     return exprs
 

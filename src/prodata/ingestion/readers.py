@@ -13,7 +13,7 @@ import polars as pl
 from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError
-from prodata.ingestion import detect
+from prodata.ingestion import detect, mixed
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.sheets import sheet_names
 
@@ -57,6 +57,8 @@ def read_table_noted(
             df = _read_csv(path, opts, n_rows, notes)
         elif opts.format == "excel" and opts.sheets:
             return _read_stacked(path, opts, n_rows, notes), notes
+        elif opts.format == "excel":
+            df = _read_excel(path, opts, n_rows, notes)
         else:
             df = _READERS[opts.format](path, opts, n_rows)
     except (pl.exceptions.PolarsError, fastexcel.FastExcelError, OSError, ValueError) as exc:
@@ -121,7 +123,7 @@ def _read_stacked(path: Path, opts: ReadOptions, n_rows: int | None, notes: list
     frames: list[tuple[str, pl.DataFrame]] = []
     for name in opts.sheets:
         one = opts.model_copy(update={"sheet": name, "sheets": []})
-        frames.append((name, _skip_columns(_read_excel(path, one, n_rows), one)))
+        frames.append((name, _skip_columns(_read_excel(path, one, n_rows, notes), one)))
     all_cols = list(dict.fromkeys(c for _, df in frames for c in df.columns))
     if column in all_cols:
         raise InvalidInputError(
@@ -209,7 +211,10 @@ def _read_csv(
 
     O leitor decide os tipos pelas primeiras linhas e transformaria "0012" em 12. Toda coluna que a amostra diz ser
     inteira é lida como texto e conferida **no arquivo inteiro**: com um valor de zero à esquerda ou com 12 dígitos
-    ou mais, fica texto (e a nota diz qual); senão, vira inteiro como sempre foi.
+    ou mais, fica texto (e a nota diz qual); com algum valor que não é número inteiro (um CNPJ com letras), fica
+    texto também (spec 058); senão, vira inteiro como sempre foi. Os tipos vêm só da amostra (``scan_csv``): o
+    ``read_csv`` com ``n_rows`` analisava o resto do arquivo e quebrava num valor de depois. Um decimal ou uma data
+    com valor de outro tipo depois da amostra vira texto e a leitura tenta de novo (spec 058, RF-5803).
     """
     if opts.decimal == "," and opts.delimiter == ",":
         raise InvalidInputError("Decimal com vírgula exige um delimitador diferente de vírgula.")
@@ -227,40 +232,82 @@ def _read_csv(
         data = io.BytesIO(source) if isinstance(source, bytes) else source
         return pl.read_csv(data, **kwargs, **extra)
 
-    sample_rows = opts.infer_schema_rows or None
-    if n_rows is not None:
-        sample_rows = min(n_rows, sample_rows) if sample_rows else n_rows
-    integers = [c for c, t in read(n_rows=sample_rows).schema.items() if t.is_integer()]
-    if not integers:
-        return read(n_rows=n_rows)
-    df = read(n_rows=n_rows, schema_overrides=dict.fromkeys(integers, pl.String))
+    schema = dict(
+        pl.scan_csv(io.BytesIO(source) if isinstance(source, bytes) else source, **kwargs).collect_schema()
+    )
+    integers = [c for c, t in schema.items() if t.is_integer()]
+    overrides = {c: pl.String for c in integers}
+    found: dict[str, str] = {}  # coluna -> exemplo de valor de outro tipo
+    for _ in range(len(schema) + 1):
+        try:
+            df = read(n_rows=n_rows, schema_overrides={**overrides, **{c: pl.String for c in found}})
+            break
+        except pl.exceptions.ComputeError as exc:
+            if not mixed.retry_as_text(exc, schema, found):
+                raise
     protected: list[str] = []
     casts = []
     for name in integers:
-        example = identifier_example(df[name])
-        if example is not None:
+        text = df[name].str.strip_chars()
+        other = text.filter(text.is_not_null() & (text != "") & ~text.str.contains(mixed.INTEGER))
+        if other.len():  # um CNPJ com letras, um "N/A": a coluna é texto, e nada vira vazio
+            found.setdefault(name, str(other[0])[:60])
+        elif (example := identifier_example(df[name])) is not None:
             protected.append(f"{name} (ex.: {example})")
         else:
-            casts.append(pl.col(name).str.strip_chars().cast(pl.Int64, strict=False))
+            casts.append(text.cast(pl.Int64))
     if casts:
         df = df.with_columns(casts)
-    if protected and notes is not None:
-        notes.append(
-            f"Lida(s) como texto para manter os zeros à esquerda e os códigos longos: {', '.join(protected)}."
-        )
+    if notes is not None:
+        if protected:
+            notes.append(
+                f"Lida(s) como texto para manter os zeros à esquerda e os códigos longos: {', '.join(protected)}."
+            )
+        if found:
+            notes.append(mixed.note({c: found[c] for c in schema if c in found}))
     return df
 
 
-def _load_sheet(path: Path, opts: ReadOptions, n_rows: int | None) -> fastexcel.ExcelSheet:
+EXCEL_TYPE_ROWS = 1000  # as linhas que o fastexcel olha, por padrão, para decidir o tipo de cada coluna
+
+
+def _load_sheet(
+    path: Path, opts: ReadOptions, n_rows: int | None, type_rows: int | None = EXCEL_TYPE_ROWS
+) -> fastexcel.ExcelSheet:
+    """``type_rows``: quantas linhas decidem o tipo de cada coluna (``None``: a planilha inteira)."""
     reader = fastexcel.read_excel(path)
     sheet: int | str = opts.sheet or 0
     if opts.has_header:
-        return reader.load_sheet(sheet, header_row=opts.skip_rows, n_rows=n_rows)
-    return reader.load_sheet(sheet, header_row=None, skip_rows=opts.skip_rows or None, n_rows=n_rows)
+        return reader.load_sheet(
+            sheet, header_row=opts.skip_rows, n_rows=n_rows, schema_sample_rows=type_rows
+        )
+    return reader.load_sheet(
+        sheet, header_row=None, skip_rows=opts.skip_rows or None, n_rows=n_rows, schema_sample_rows=type_rows
+    )
 
 
-def _read_excel(path: Path, opts: ReadOptions, n_rows: int | None) -> pl.DataFrame:
-    return _load_sheet(path, opts, n_rows).to_polars()
+def _read_excel(
+    path: Path, opts: ReadOptions, n_rows: int | None, notes: list[str] | None = None
+) -> pl.DataFrame:
+    """O tipo de cada coluna vem da planilha inteira (spec 058, RF-5804): pelas primeiras 1.000 linhas, uma coluna
+    de números com um texto mais abaixo (um CNPJ com letras) virava número, e o texto, vazio, sem aviso. Agora fica
+    texto, com os números como foram digitados, e a nota diz qual coluna e dá um exemplo."""
+    df = _load_sheet(path, opts, n_rows, type_rows=None).to_polars()
+    if notes is None or df.height <= EXCEL_TYPE_ROWS:
+        return df
+    texts = [c for c, t in df.schema.items() if t == pl.String]
+    if not texts:
+        return df
+    first = _load_sheet(path, opts, EXCEL_TYPE_ROWS).to_polars()
+    found: dict[str, str] = {}
+    for name in texts:
+        if name in first.columns and first.schema[name] not in (pl.String, pl.Null):
+            later = df[name].slice(EXCEL_TYPE_ROWS).drop_nulls()
+            other = later.filter(~later.str.contains(r"^\s*-?[\d.,]+\s*$"))
+            found[name] = str(other[0] if other.len() else later[0] if later.len() else "")[:60]
+    if found:
+        notes.append(mixed.note(found))
+    return df
 
 
 def _read_parquet(path: Path, opts: ReadOptions, n_rows: int | None) -> pl.DataFrame:

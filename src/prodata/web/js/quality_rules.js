@@ -5,7 +5,7 @@ export const RULES = [
   { kind: 'not_empty', name: 'Não vazio', icon: 'edit', pass: '"Ana"', fail: 'vazio ou só espaços' },
   { kind: 'unique', name: 'Sem duplicados', icon: 'copy', pass: 'cada id uma vez', fail: 'o mesmo id duas vezes' },
   { kind: 'cpf', name: 'CPF válido', icon: 'fingerprint', pass: '529.982.247-25', fail: '111.111.111-11' },
-  { kind: 'cnpj', name: 'CNPJ válido', icon: 'server', pass: '11.222.333/0001-81', fail: '11.222.333/0001-80' },
+  { kind: 'cnpj', name: 'CNPJ válido', icon: 'server', pass: '12.ABC.345/01DE-35', fail: '12.ABC.345/01DE-36' },
   { kind: 'email', name: 'E-mail válido', icon: 'globe', pass: 'ana@empresa.com', fail: 'ana@empresa' },
   { kind: 'number_range', name: 'Número na faixa', icon: 'hash', pass: '35 (de 0 a 120)', fail: '-4' },
   { kind: 'date', name: 'Data válida', icon: 'clock', pass: '12/03/2025', fail: '31/02/2025' },
@@ -37,6 +37,7 @@ export function validCpf(text) {
   return true;
 }
 
+// Cópia fiel de domain/documents.py (valid_cnpj), conferida com os mesmos casos (tests/cnpj_casos.json; spec 058).
 export function validCnpj(text) {
   const raw = String(text).trim().toUpperCase().replace(/[.\-/\s]/g, '');
   if (!/^[A-Z0-9]{12}\d{2}$/.test(raw) || new Set(raw).size === 1) return false;

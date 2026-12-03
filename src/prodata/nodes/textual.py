@@ -328,7 +328,7 @@ def mask_cpf(value: str) -> str:
 
 
 def mask_cnpj(value: str) -> str:
-    d = _alnum(value)  # o CNPJ novo aceita letras
+    d = _alnum(value).upper()  # o CNPJ novo aceita letras; minúsculas saem em maiúsculas (spec 058)
     return f"**.{d[2:5]}.{d[5:8]}/****-**" if len(d) == 14 else HIDDEN
 
 
