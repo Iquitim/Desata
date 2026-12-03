@@ -106,7 +106,8 @@ def test_the_program_profile_applies_on_screen_and_the_flow_profile_wins(client:
         "id": "perfil_api", "name": "Perfil",
         "nodes": [{"id": "a", "type": "io.text_input", "config": {"columns": ["x"], "rows": [["1"]]}}], "edges": [],
     }  # fmt: skip
-    assert client.post("/api/execute", json={"workflow": flow}).json()["run_mode"]["profile"] == "low"
+    mode = client.post("/api/execute", json={"workflow": flow}).json()["run_mode"]
+    assert (mode["profile"], mode["profile_setting"]) == ("low", "program")
     own = {**flow, "execution": {"profile": "high"}}
     assert client.post("/api/execute", json={"workflow": own}).json()["run_mode"]["profile"] == "high"
     rows = client.get("/api/workflows/perfil_api/historico").json()
@@ -122,7 +123,39 @@ def test_put_changes_the_cache_limit_at_once(client: TestClient) -> None:
     assert back["memoria_personalizada_mb"] is None
 
 
-def test_unattended_runs_use_the_flow_profile(tmp_path: Path) -> None:
-    """RF-5432: agendado e linha de comando usam o perfil do fluxo (o do programa é só da tela)."""
-    report = _runner(tmp_path).run(_flow("balanced"), unattended=True)
-    assert report.run_mode["profile"] == "balanced"
+def test_the_flow_follows_the_program_unless_it_chose_a_profile(tmp_path: Path) -> None:
+    """RF-5432, CA-09: O do programa (o padrão) segue o perfil do programa, também sem ninguém olhando; um perfil
+    escolhido no fluxo, Equilibrado inclusive, vale mais."""
+    runner = _runner(tmp_path)
+    runner.program_profile = lambda: "low"
+    assert Workflow.model_validate({"id": "x", "name": "x"}).execution.profile == "program"
+    for unattended in (False, True):
+        followed = runner.run(_flow("program"), unattended=unattended).run_mode
+        assert (followed["profile"], followed["profile_setting"]) == ("low", "program")
+        own = runner.run(_flow("balanced"), unattended=unattended).run_mode
+        assert (own["profile"], own["profile_setting"]) == ("balanced", "balanced")
+
+
+def test_the_command_line_reads_the_program_profile(tmp_path: Path) -> None:
+    """CA-09: a linha de comando e o agendador montam o programa por ``build_services``, que lê desempenho.json."""
+    from prodata.config import Settings
+    from prodata.main import build_services
+
+    (tmp_path / "desempenho.json").write_text('{"perfil": "low"}', encoding="utf-8")
+    services = build_services(Settings(storage_dir=tmp_path))
+    flow = {
+        "id": "cli",
+        "name": "x",
+        "nodes": [{"id": "a", "type": "io.text_input", "config": {}}],
+        "edges": [],
+    }
+    report = services.runner.run(Workflow.model_validate(flow), unattended=True)
+    assert report.run_mode["profile"] == "low" and report.run_mode["profile_setting"] == "program"
+
+
+def test_a_flow_on_the_program_profile_is_saved_without_execution() -> None:
+    """O padrão não muda o arquivo do fluxo (nem a assinatura): O do programa fica fora do JSON."""
+    flow = Workflow.model_validate({"id": "x", "name": "x", "execution": {"profile": "program"}})
+    assert "execution" not in flow.model_dump()
+    chosen = Workflow.model_validate({"id": "x", "name": "x", "execution": {"profile": "balanced"}})
+    assert chosen.model_dump()["execution"]["profile"] == "balanced"

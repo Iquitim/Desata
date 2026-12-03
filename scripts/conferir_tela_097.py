@@ -905,7 +905,7 @@ def limites(pg: Page) -> None:
         "15 min" in summary
         and "2 GB" in summary
         and "modo automático" in summary.lower()
-        and "perfil equilibrado" in summary.lower(),
+        and "perfil do programa" in summary.lower(),
         summary,
     )
     _shots(pg, "execucao-fluxo")
@@ -914,7 +914,7 @@ def limites(pg: Page) -> None:
     saved = pg.evaluate("() => window.__S.store.workflow.execution")
     check(
         "Aplicar guarda execution no fluxo e acende o indicador no botão Executar",
-        saved == {"limit_seconds": 900, "limit_memory_mb": 2048, "mode": "auto", "profile": "balanced"}
+        saved == {"limit_seconds": 900, "limit_memory_mb": 2048, "mode": "auto", "profile": "program"}
         and pg.locator("#topActions .run-split.has-custom").count() == 1,
         saved,
     )
@@ -1637,9 +1637,13 @@ def perfis(pg: Page) -> None:
         cards = dlg.locator(".rm-mode[data-profile]")
         cards.first.locator(".pf-effect").wait_for(timeout=10000)
         check(
-            "Execução do fluxo… mostra os três perfis, cada um com o desenho e o efeito neste computador",
-            cards.count() == 3 and dlg.locator(".rm-mode[data-profile] svg").count() == 3
-            and "caixas ao mesmo tempo" in cards.nth(1).inner_text() and "uma caixa por vez" in cards.nth(2).inner_text(),
+            "Execução do fluxo… mostra O do programa (padrão, marcado, com o de hoje) e os três perfis, cada um com o"
+            " desenho e o efeito neste computador",
+            cards.count() == 4 and dlg.locator(".rm-mode[data-profile] svg").count() == 4
+            and cards.nth(0).get_attribute("data-profile") == "program"
+            and cards.nth(0).get_attribute("aria-checked") == "true"
+            and "Hoje: Equilibrado" in cards.nth(0).inner_text() and "padrão" in cards.nth(0).inner_text()
+            and "caixas ao mesmo tempo" in cards.nth(2).inner_text() and "uma caixa por vez" in cards.nth(3).inner_text(),
             dlg.inner_text(),
         )  # fmt: skip
         dlg.locator('.rm-mode[data-profile="high"]').click()
@@ -1688,6 +1692,30 @@ def perfis(pg: Page) -> None:
             "Voltar ao do perfil desfaz",
             page.evaluate("() => fetch('/api/desempenho').then((r) => r.json())")["memoria_personalizada_mb"]
             is None,
+        )
+        page.keyboard.press("Escape")
+        prog.wait_for(state="hidden", timeout=5000)
+        # O fluxo volta a seguir o programa, que agora está em Baixo consumo (RF-5432).
+        dlg = _open_run_settings(page)
+        program_card = dlg.locator('.rm-mode[data-profile="program"]')
+        program_card.locator(".pf-effect").wait_for(timeout=10000)
+        check(
+            "O do programa mostra o perfil de hoje",
+            "Hoje: Baixo consumo" in program_card.inner_text(),
+            program_card.inner_text(),
+        )
+        program_card.click()
+        summary = dlg.locator(".run-cfg-summary").inner_text().lower()
+        check(
+            "o resumo diz que segue o programa e qual é",
+            "perfil do programa (baixo consumo)" in summary,
+            summary,
+        )
+        _shots(page, "perfil-do-programa")
+        dlg.locator("button", has_text="Aplicar").click()
+        check(
+            "O do programa não fica gravado no fluxo",
+            page.evaluate("() => window.__S.store.workflow.execution?.profile ?? null") is None,
         )
     finally:
         page.close()

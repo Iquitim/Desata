@@ -101,7 +101,9 @@ def max_parallel(workflow: Workflow, progress: dict[str, Any]) -> int:
     if progress.get("mode") == "large" or workflow.execution.limit_memory_mb > 0:
         return 1
     profile = workflow.execution.profile  # spec 054, RF-5431
-    return scheduler.default_parallel() if profile == "balanced" else profiles.max_parallel(profile)
+    return (
+        scheduler.default_parallel() if profile in ("balanced", "program") else profiles.max_parallel(profile)
+    )
 
 
 def sampler_for(runner: Any, node_id: str, progress: dict[str, Any] | None) -> MemorySampler:

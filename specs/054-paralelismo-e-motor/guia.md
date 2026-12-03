@@ -92,16 +92,18 @@ fluxo termina antes.
   - **Alta performance:** quase todos os núcleos, metade da memória e o DuckDB nas caixas grandes.
   - **Baixo consumo:** uma caixa por vez, um oitavo da memória e, no modo Automático, o grande volume para fontes acima
     de 100 MB.
-- **Onde:** em Execução do fluxo… (só aquele fluxo) e em Exibir → Desempenho do programa (o padrão do programa). O
-  perfil do fluxo vale mais; "Equilibrado" no fluxo usa o do programa. Execuções agendadas e a linha de comando usam o
-  perfil do fluxo.
+- **Onde:** em Exibir → Desempenho do programa (o perfil do programa) e em Execução do fluxo… Ali, o padrão é **O do
+  programa**: o fluxo segue o perfil do programa, na tela, nos agendamentos e na linha de comando, e o cartão mostra o
+  de hoje ("Hoje: Baixo consumo"). Escolher Equilibrado, Alta performance ou Baixo consumo no fluxo faz ele rodar
+  sempre daquele jeito, qualquer que seja o perfil do programa.
 - **Memória para os resultados** (Desempenho do programa → Avançado): quanto o programa guarda dos resultados na
   memória antes de mandá-los para o disco, de 512 MB a 75% da memória do computador, com a marca do valor do perfil.
   Acima de metade, um aviso: o Windows pode passar a usar o disco como memória. Vale na hora, sem reiniciar, e também
   para a linha de comando e os agendamentos. **Voltar ao do perfil** desfaz. É do programa todo, não de um fluxo.
 - O histórico de cada execução guarda o perfil, para comparar tempo e memória entre perfis.
 
-- **Prints:** `perfil-fluxo.png` (os três perfis em Execução do fluxo…) e `desempenho-programa.png` (o perfil do
+- **Prints:** `perfil-fluxo.png` (O do programa e os três perfis em Execução do fluxo…), `perfil-do-programa.png`
+  (o cartão O do programa com o perfil de hoje) e `desempenho-programa.png` (o perfil do
   programa e a memória para os resultados, com o aviso).
 
 ## Medição dos perfis (T07)

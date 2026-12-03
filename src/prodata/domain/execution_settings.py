@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ExecutionMode = Literal["auto", "memory", "large"]
-ExecutionProfile = Literal["balanced", "high", "low"]
+ExecutionProfile = Literal["program", "balanced", "high", "low"]
 
 # RF-5233: na tela, sem limite de tempo; execução agendada, 2 horas por fluxo.
 SCHEDULED_DEFAULT_SECONDS = 7200
@@ -39,8 +39,11 @@ class ExecutionSettings(BaseModel):
         description="Modo de execução: auto (Automático), memory (Memória), large (Grande volume, spec 053).",
     )
     profile: ExecutionProfile = Field(
-        "balanced",
-        description="Perfil: balanced (Equilibrado), high (Alta performance), low (Baixo consumo, spec 054).",
+        "program",
+        description=(
+            "Perfil: program (o do programa, padrão), balanced (Equilibrado), high (Alta performance), "
+            "low (Baixo consumo, spec 054)."
+        ),
     )
 
     def is_default(self) -> bool:
@@ -48,5 +51,5 @@ class ExecutionSettings(BaseModel):
             self.limit_seconds == 0
             and self.limit_memory_mb == 0
             and self.mode == "auto"
-            and self.profile == "balanced"
+            and self.profile == "program"
         )

@@ -50,6 +50,7 @@ def start(progress: dict[str, Any], workflow: Workflow, loop_members: set[str]) 
     o fluxo começa no modo memória até ``decide`` olhar as fontes."""
     progress["setting"] = workflow.execution.mode
     progress["profile"] = workflow.execution.profile  # spec 054
+    progress["profile_setting"] = progress["profile"]  # o executor troca por "program" (RF-5432)
     progress["mode"] = "large" if workflow.execution.mode == "large" else "memory"
     progress["mode_reason"] = ""
     progress[PLAN] = {}
@@ -112,6 +113,7 @@ def summary(progress: dict[str, Any]) -> dict[str, str]:
         "setting": progress.get("setting", "auto"),
         "reason": progress.get("mode_reason", ""),
         "profile": progress.get("profile", "balanced"),  # spec 054, RF-5433
+        "profile_setting": progress.get("profile_setting", progress.get("profile", "balanced")),  # RF-5432
     }
 
 

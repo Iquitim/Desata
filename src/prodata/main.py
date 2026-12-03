@@ -152,6 +152,7 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
             guard=trust.check_runnable,
             catalog_root=settings.storage_dir / "catalogo",
             storage_dir=settings.storage_dir,
+            program_profile=lambda: perf.profile,  # spec 054, RF-5432
         ),
         workflows=workflows,
         connections=connections,

@@ -11,7 +11,7 @@ import { isStopping, stopRun } from './run_stop.js';
 import { emit, mutate, on, store } from './store.js';
 import { openDialog, showMenu, toast, toastError } from './ui.js';
 
-const DEFAULTS = { limit_seconds: 0, limit_memory_mb: 0, mode: 'auto', profile: 'balanced' };
+const DEFAULTS = { limit_seconds: 0, limit_memory_mb: 0, mode: 'auto', profile: 'program' };
 
 const TIME_PRESETS = [
   { label: 'Sem limite', seconds: 0 },
@@ -35,7 +35,7 @@ export function currentExecution(wf = store.workflow) {
 
 export function isCustomExecution(wf = store.workflow) {
   const e = currentExecution(wf);
-  return e.limit_seconds > 0 || e.limit_memory_mb > 0 || e.mode !== 'auto' || e.profile !== 'balanced';
+  return e.limit_seconds > 0 || e.limit_memory_mb > 0 || e.mode !== 'auto' || e.profile !== 'program';
 }
 
 function fmtTime(seconds) {
@@ -121,7 +121,7 @@ export function openRunSettings() {
     h('div', { class: 'run-cfg-summary' }, icon('gauge', 15), h('div', {}, h('strong', {}, 'Neste fluxo: '), summary)));
 
   const save = (next) => {
-    const custom = next.limit_seconds > 0 || next.limit_memory_mb > 0 || next.mode !== 'auto' || next.profile !== 'balanced';
+    const custom = next.limit_seconds > 0 || next.limit_memory_mb > 0 || next.mode !== 'auto' || next.profile !== 'program';
     mutate((wf) => {
       if (custom) wf.execution = { ...next };
       else delete wf.execution;

@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -146,8 +147,12 @@ class WorkflowRunner:
         guard: Any = None,
         catalog_root: Path | None = None,
         storage_dir: Path | None = None,
+        program_profile: Callable[[], str] | None = None,
     ) -> None:
         self.jira = jira
+        # O perfil do programa (Desempenho do programa), para o fluxo em "O do programa": na tela, no agendado e
+        # na linha de comando, que é o mesmo computador (spec 054, RF-5432).
+        self.program_profile = program_profile or (lambda: "balanced")
         # Catálogo de dados públicos (spec 049): pasta do catálogo; feriados da equipe num fluxo do espaço.
         self.catalog_root = catalog_root
         self.storage_dir = storage_dir
@@ -207,6 +212,10 @@ class WorkflowRunner:
         ``unattended``: ninguém olhando (agendada, linha de comando): as fontes leem primeiro e, se o formato de
         uma delas mudou de um jeito perigoso, nada mais executa nem grava (spec 046, RF-4607)."""
         started = time.perf_counter()
+        from_program = workflow.execution.profile == "program"
+        if from_program:  # O do programa (spec 054, RF-5432)
+            execution = workflow.execution.model_copy(update={"profile": self.program_profile()})
+            workflow = workflow.model_copy(update={"execution": execution})
         order = graph.topological_order(workflow)
         found = loops.find(workflow, order)  # laços (spec 041)
         resolution = self.resolve(workflow, found.members)
@@ -236,6 +245,8 @@ class WorkflowRunner:
         self._progress[workflow.id] = progress
         # Grande volume (spec 053): o plano único em partes; as caixas dos laços ficam fora dele.
         large_mode.start(progress, workflow, found.members)
+        if from_program:
+            progress["profile_setting"] = "program"
         try:
             return self._run_locked(
                 workflow, order, progress, started, hold_exports, resolution, found, unattended=unattended
