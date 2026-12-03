@@ -95,7 +95,7 @@
     nível). Caixa sem valor (não executada; do cache, no tempo) fica neutra.
   - Na caixa: `data-heat` com o nível (o halo em volta do cartão e a faixa embaixo, na cor `--heat-N`) e o valor na
     dica do cartão. O nível entra na chave de redesenho da caixa.
-  - A legenda no canto de cima à esquerda do canvas (a barra fica embaixo à esquerda e o minimapa embaixo à direita):
+  - A legenda no canto de baixo à esquerda do canvas, acima da barra (o minimapa fica embaixo à direita; em cima, cobria a primeira caixa do fluxo):
     a métrica (Tempo, Memória, Linhas, para trocar ali mesmo), os cinco tons do menor ao maior valor, com as unidades,
     e o × para desligar. Sem caixas com valor: "Execute o fluxo para pintar as caixas".
   - O verso (T05) usa o mesmo tom no número da métrica escolhida: o tempo, a barra de memória ou as linhas.
