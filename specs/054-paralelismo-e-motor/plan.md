@@ -103,6 +103,22 @@
 - `ExecutionSettings.profile` (052) e a preferência do programa (`localStorage` na tela; o servidor recebe o perfil
   em cada pedido de execução, e a linha de comando tem `--perfil`).
 - `engine/profile.py`: traduz o perfil em `max_parallel`, limite de memória, regra do grande volume e uso do DuckDB.
+- **T06 e T06b em detalhe (2026-12-03):**
+  - `engine/profiles.py`: Equilibrado (metade dos núcleos, de 2 a 4; 1/4 da RAM para os resultados), Alta performance
+    (todos os núcleos menos um; 1/2 da RAM; DuckDB nas caixas grandes, T05) e Baixo consumo (uma caixa por vez; 1/8 da
+    RAM; no modo Automático, grande volume quando uma fonte passa de 100 MB).
+  - Perfil efetivo: o do fluxo, quando não é o padrão; senão, na tela, o do programa (a rota de execução troca o perfil
+    do fluxo pelo do programa, como faz com o modo da 053). Agendado e linha de comando usam o do fluxo (RF-5432).
+    Como hoje o padrão do fluxo é Equilibrado, "Equilibrado" no fluxo quer dizer "o do programa".
+  - A memória para os resultados é uma só, do programa (o cache é compartilhado): a variável
+    `PRODATA_CACHE_MEMORY_MB` > o valor personalizado > o do perfil do programa. `services/perf_settings.py` guarda o
+    perfil do programa e o valor personalizado em `<dados>/desempenho.json` (de 512 MB a 75% da RAM);
+    `GET/PUT /api/desempenho` devolve também a RAM, os núcleos e o efeito de cada perfil neste computador.
+    `ResultCache.set_limit` muda na hora e solta o que passar (a linha de comando lê o mesmo arquivo ao começar).
+  - O perfil efetivo vai no relatório (`run_mode.profile`) e no histórico de cada execução (RF-5433).
+  - Tela: a seção Perfil em Execução do fluxo… (três cartões com desenho, frase e o efeito neste computador) e o
+    diálogo Exibir → Desempenho do programa (o perfil do programa e, em Avançado, a memória para os resultados num
+    controle deslizante, com a RAM e o valor do perfil marcados, o aviso acima de 50% e Voltar ao do perfil).
 
 ## Conferências
 
