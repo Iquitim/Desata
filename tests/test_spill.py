@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 
 from prodata.domain.workflow import Workflow
-from prodata.engine import spill
+from prodata.engine import scheduler, spill
 from prodata.engine.cache import NodeEntry, ResultCache, StoredTables
 from prodata.engine.runner import WorkflowRunner
 from prodata.ingestion import DatasetStore
@@ -134,6 +134,7 @@ def test_pressure_between_boxes_releases_down_to_60_percent(
     de executar fica)."""
     runner = _runner(tmp_path, 8 * MB, right_rows=200_000)
     monkeypatch.setattr(spill, "process_memory", lambda: int(0.9 * runner.cache.memory_limit))
+    monkeypatch.setattr(scheduler, "default_parallel", lambda: 1)  # uma por vez: quem solta quem fica certo
     flow = _flow(
         [
             {"id": "esq", "type": "io.input_data", "config": {"dataset": "esq.csv", "limit": 0}},

@@ -37,6 +37,9 @@ def stopping_detail(name: str, elapsed_s: float) -> str:
 def begin_node(progress: dict[str, Any], node_id: str, name: str, *, interruptible: bool = False) -> None:
     """Registra a caixa que começa agora, o nome amigável dela e o instante de início."""
     progress["running"] = node_id
+    running = progress.setdefault("running_all", [])  # spec 054: várias ao mesmo tempo
+    if node_id not in running:
+        running.append(node_id)
     progress["running_name"] = name
     progress["node_started"] = time.perf_counter()
     progress["interruptible"] = interruptible
@@ -44,6 +47,13 @@ def begin_node(progress: dict[str, Any], node_id: str, name: str, *, interruptib
     progress["andamento_caixa"] = None  # o progresso de verdade da caixa da vez (spec 053)
     progress["medidores"] = []
     progress["plan_nodes"] = []
+
+
+def end_node(progress: dict[str, Any], node_id: str) -> None:
+    """A caixa terminou: sai das que estão em curso (spec 054)."""
+    running = progress.get("running_all") or []
+    if node_id in running:
+        running.remove(node_id)
 
 
 def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) -> dict[str, Any]:
@@ -74,6 +84,7 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
             detail = detail or "Parando…"
     return {
         "running": current["running"],
+        "running_all": list(current.get("running_all") or []),  # spec 054
         "done": dict(current["done"]),
         "detail": detail,
         "order": list(current["order"]),

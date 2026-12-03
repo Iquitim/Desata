@@ -151,13 +151,15 @@ export function showProgress(progress) {
   const order = new Set(progress?.order || []);
   const plan = new Set(progress?.plan_nodes || []); // spec 053: as caixas do plano que vai ao disco agora
   const fraction = progress?.andamento?.fraction ?? null;
+  // spec 054: várias caixas ao mesmo tempo (sem a lista, a resposta antiga com uma só)
+  const runningNow = new Set(progress?.running_all || (progress?.running ? [progress.running] : []));
   for (const [id, { el }] of nodeEls) {
     const done = progress?.done?.[id];
-    const now = !!progress && progress.running === id && !done;
+    const now = !!progress && runningNow.has(id) && !done;
     const inPlan = !!progress && plan.has(id);
     el.classList.toggle('run-now', now);
     el.classList.toggle('run-done', !!done && !inPlan);
-    el.classList.toggle('run-wait', !!progress && order.has(id) && !done && progress.running !== id);
+    el.classList.toggle('run-wait', !!progress && order.has(id) && !done && !runningNow.has(id));
     el.classList.toggle('run-plan', inPlan);
     planChip(el, inPlan);
     progressBar(el, now || inPlan ? fraction : null);

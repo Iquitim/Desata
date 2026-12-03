@@ -39,8 +39,11 @@ from prodata.engine import (
     loops,
     node_context,
     node_metrics,
+    parallel,
     perf_warnings,
     run_progress,
+    run_step,
+    scheduler,
     spill,
     unused_columns,
 )
@@ -57,7 +60,7 @@ from prodata.engine.run_log import log_entry
 from prodata.engine.run_queue import RunQueue
 from prodata.errors import MemoryAskError, NotFoundError, ProdataError
 from prodata.ingestion.datasets import DatasetStore
-from prodata.nodes import REGISTRY, NodeContext, ToolSpec
+from prodata.nodes import NodeContext, ToolSpec
 from prodata.nodes.io import OutputDataConfig, export_path
 from prodata.scheduling.queue import hold_flow_mark
 from prodata.services.constants import ConstantStore
@@ -303,12 +306,8 @@ class WorkflowRunner:
     ) -> ExecutionReport:
         found = found or loops.Found()
         looper = LoopRun(self, workflow, found, hold_exports, progress, resolution)
-        stop_reason: str | None = None  # spec 046: formato perigoso numa execução sem ninguém olhando
         # O corpo dos laços roda dentro do Fim de fora; aqui fica de fora.
         inside = found.members - {e for e, loop in found.loops.items() if loop.depth == 1}
-        results: dict[str, NodeResult] = {}
-        fingerprints: dict[str, str] = {}
-        widgets: list[dict[str, Any]] = []
         logs: list[LogEntry] = []
 
         with (
@@ -337,77 +336,15 @@ class WorkflowRunner:
                     self.cache, self.datasets, workflow, order
                 )
                 needed = graph.needed_nodes(workflow, order, set(frozen)) if frozen else set(order)
-                for node_id in order:
-                    if node_id in inside:
-                        continue
-                    node = workflow.node(node_id)
-                    spec = REGISTRY.get(node.type)
-                    name = node.label or (spec.name if spec else node.type)
-                    waiting = self._waiting_export(node) if hold_exports else None
-                    run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
-                    if (
-                        progress.get("cancel") or stop_reason
-                    ):  # Parar (spec 041) ou formato perigoso (spec 046)
-                        result = self._halted(stop_reason)
-                    elif (expired := limits.check_before_node(workflow, node, progress)) is not None:
-                        stop_reason = expired.message
-                        result = limits.as_node_result(expired)
-                    elif node_id not in needed:
-                        result = cache_points.held_result(
-                            self.cache, _summarize, self._annotation(node, spec), workflow, node, spec
-                        )
-                    elif waiting:
-                        result = NodeResult(
-                            status="skipped",
-                            annotation="Arquivo já existe: clique em Executar",
-                            error=f"{waiting} já existe. Clique em Executar para escolher entre substituir ou criar outro.",
-                            extra={"export_waiting": waiting},
-                        )
-                    elif node_id in frozen:
-                        result = cache_points.frozen_result(
-                            self.cache,
-                            _summarize,
-                            self._annotation(node, spec),
-                            workflow,
-                            node,
-                            frozen[node_id],
-                            fingerprints,
-                        )
-                    elif node_id in found.loops:
-                        result, body = looper.run(workflow, found.loops[node_id], results, fingerprints)
-                        self._record_body(workflow, found, body, results, progress, logs)
-                    elif node_id in found.problems:
-                        result = NodeResult(status="error", error=found.problems[node_id])
-                    else:
-                        # "Parar se o formato da saída mudar" (spec 046, RF-4608): o Output nem executa
-                        result = self._output_check(workflow, node, results) or self._run_node(
-                            workflow, node, spec, results, fingerprints, hold_exports, progress, resolution
-                        )
-                        if node.type in drift.SOURCE_TYPES | drift.OUTPUT_TYPES:
-                            stop_reason = self._schema_result(
-                                workflow, node, spec, result, results, unattended
-                            )
-                        cache_points.maybe_freeze(self.cache, workflow.id, node_id, result, signatures)
-                    node_metrics.ensure(
-                        result, self.cache, workflow, node, results
-                    )  # ponto de cache e ramo pulado
-                    stop_reason = stop_reason or limits.workflow_time_stop(result)
-                    results[node_id] = spill.after(
-                        self, workflow, node_id, large_mode.fit_hint(result, progress), progress
-                    )
-                    progress["done"][node_id] = result.status
-                    if result.status in ("executed", "cached"):
-                        self._ran.setdefault(workflow.id, {})[node_id] = self._freshness(workflow, node_id)
-                    else:
-                        self._ran.get(workflow.id, {}).pop(node_id, None)
-                    if node_id in found.warnings:
-                        result.extra = {
-                            **result.extra,
-                            "warnings": [*result.extra.get("warnings", []), *found.warnings[node_id]],
-                        }
-                    logs.append(log_entry(workflow, node_id, result))
-                    if widget := result.extra.get("bi_widget"):
-                        widgets.append({**widget, "node_id": node_id, "node_label": name})
+                st = run_step.RunState(
+                    workflow, progress, hold_exports, resolution, found, looper, unattended, needed, frozen,
+                    signatures, _summarize,
+                )  # fmt: skip
+                plan = parallel.plan_for(self, workflow, order, inside, found, progress, unattended)
+                scheduler.run(plan, lambda node_id: run_step.step(self, st, node_id))  # spec 054
+                results = st.ordered_results(order)  # relatório, Log e widgets na ordem do fluxo (RF-5406)
+                logs.extend(st.ordered_logs(order))
+                widgets = st.ordered_widgets(order)
             finally:
                 if disk_note := self.cache.end_run(workflow.id):
                     logs.extend(resume_engine.cache_warning_logs(workflow.id, [disk_note]))
@@ -582,9 +519,12 @@ class WorkflowRunner:
     ) -> NodeResult:
         if resolution is not None and node.id in resolution.problems and not node.disabled:
             return NodeResult(status="error", error=resolution.problems[node.id])
-        self.sampler.start()  # memória e CPU da caixa (spec 051)
+        sampler = parallel.sampler_for(self, node.id, progress)  # memória e CPU da caixa (spec 051)
+        sampler.start()
         result = self._run_node_inner(workflow, node, spec, results, fingerprints, hold, progress, resolution)
-        reading = self.sampler.stop()
+        reading = sampler.stop()
+        if sampler is not self.sampler:
+            sampler.close()
         if progress is not None and (
             hit := limits.check_main_process(
                 workflow,
