@@ -28,6 +28,15 @@
     Baixo consumo, 1. Até a T06, o Equilibrado.
   - Relatório, Log e widgets montados na ordem do fluxo no fim (RF-5406). `progress()` ganha `running_all`; o
     `running` continua sendo a última que começou (a barra de status e o Parar).
+- **T02 em detalhe (2026-12-03):**
+  - Admissão: o `scheduler` pergunta o custo de cada caixa na hora de começar (`cost_of`: o tamanho das entradas, que
+    já estão no cache; numa fonte, a estimativa da 053 guardada na execução) e o que cabe (`budget`: o limite da
+    memória dos resultados menos o que ela usa, como na 053). Com outras em curso, a caixa só começa se a soma cabe;
+    sozinha, começa sempre. As que esperam vão para `progress["waiting_memory"]`: a barra de status diz "esperando
+    memória" e o cartão fica marcado.
+  - Recursos (`parallel.resource_keys`): o arquivo de saída do Output Data (o caminho, sem diferença de maiúsculas),
+    `api:<id>` (Input Data de API e API Loop), `db:<conexão>` (consulta e Database Input) e `jira`. Com a mesma chave,
+    uma de cada vez, na ordem do fluxo: a de depois espera a de antes começar e terminar.
 
 ## Cache compartilhado (RF-5411..5414)
 
