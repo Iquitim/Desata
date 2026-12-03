@@ -9,7 +9,15 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from prodata.engine import formula, multirow
-from prodata.engine.convert import NumberFormat, convert
+from prodata.engine.convert import (
+    NumberFormat,
+    convert,
+    convert_expr,
+    lost_expr,
+    needs_number_format,
+    number_votes,
+    text_expr,
+)
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
@@ -97,19 +105,92 @@ def apply_select(
             # e avisa o que não converteu em vez de perder em silêncio.
             result = convert(series, _POLARS_TYPES[rule.cast], number_format)
             series = result.series
-            if (
-                number_format == "auto" and result.number_format == "us"
-            ):  # o automático reconheceu dado de fora
-                warnings.append(
-                    f"[{col}] lido no formato americano (1,234.56), como a maioria dos valores da coluna."
-                )
-            if result.failed:
-                warnings.append(
-                    f"[{col}] → {_TYPE_LABELS[rule.cast]}: {result.failed} valor(es) não converteram e ficaram vazios "
-                    f"(ex.: {', '.join(repr(v) for v in result.examples)})."
-                )
+            warnings += cast_warnings(
+                col, rule.cast, number_format, result.number_format, result.failed, result.examples
+            )
         out.append(series.alias((rule.rename.strip() if rule else "") or col))
     return (pl.DataFrame(out) if out else df.clear().select([])), warnings
+
+
+def cast_warnings(
+    col: str, cast: str, number_format: str, decided: str, failed: int, examples: list[str]
+) -> list[str]:
+    """Os avisos da conversão, os mesmos nos dois modos."""
+    warnings = []
+    if number_format == "auto" and decided == "us":  # o automático reconheceu dado de fora
+        warnings.append(
+            f"[{col}] lido no formato americano (1,234.56), como a maioria dos valores da coluna."
+        )
+    if failed:
+        warnings.append(
+            f"[{col}] → {_TYPE_LABELS[cast]}: {failed} valor(es) não converteram e ficaram vazios "
+            f"(ex.: {', '.join(repr(v) for v in examples)})."
+        )
+    return warnings
+
+
+def apply_select_lazy(
+    lf: pl.LazyFrame, fields: list[SelectField], order: list[str], number_format: NumberFormat = "auto"
+) -> tuple[pl.LazyFrame, list[str]]:
+    """``apply_select`` em partes (spec 053, RF-5313). As conversões olham a coluna inteira numa passada só, em
+    partes: os votos do formato do número e o que se perderia em cada formato. Os exemplos do que não converteu só
+    são buscados quando algo se perdeu."""
+    if not fields and not order:
+        return lf, []
+    schema = lf.collect_schema()
+    names = list(schema)
+    by_name = {f.name: f for f in fields}
+    rank = {name: i for i, name in enumerate(order)}
+    columns = sorted(names, key=lambda c: (rank.get(c, len(rank)), names.index(c)))
+    kept = [c for c in columns if not (c in by_name and not by_name[c].keep)]
+    casts = {c: by_name[c].cast for c in kept if c in by_name and by_name[c].cast}
+    key = {c: i for i, c in enumerate(casts)}  # nomes das contagens: a coluna pode ter qualquer nome
+    aggs: list[pl.Expr] = []
+    for c, cast in casts.items():
+        target, source = _POLARS_TYPES[cast], schema[c]
+        if needs_number_format(source, target) and number_format == "auto":
+            us, br = number_votes(text_expr(pl.col(c)))
+            aggs += [us.alias(f"__pd{key[c]}_us"), br.alias(f"__pd{key[c]}_br")]
+            for fmt in ("br", "us"):
+                lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt), source)
+                aggs.append(lost.sum().alias(f"__pd{key[c]}_lost_{fmt}"))
+        else:
+            fmt = number_format if number_format != "auto" else "br"
+            lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt), source)
+            aggs.append(lost.sum().alias(f"__pd{key[c]}_lost_{fmt}"))
+    stats = lf.select(aggs).collect(engine="streaming").row(0, named=True) if aggs else {}
+    exprs: list[pl.Expr] = []
+    warnings: list[str] = []
+    for c in kept:
+        rule = by_name.get(c)
+        name = (rule.rename.strip() if rule else "") or c
+        if c not in casts:
+            exprs.append(pl.col(c).alias(name))
+            continue
+        target, source = _POLARS_TYPES[casts[c]], schema[c]
+        decided = ""
+        fmt = number_format if number_format != "auto" else "br"
+        if needs_number_format(source, target):
+            if number_format == "auto":
+                fmt = (
+                    "us"
+                    if int(stats[f"__pd{key[c]}_us"] or 0) > int(stats[f"__pd{key[c]}_br"] or 0)
+                    else "br"
+                )
+            decided = fmt
+        converted = convert_expr(pl.col(c), source, target, fmt)  # type: ignore[arg-type]
+        failed = int(stats.get(f"__pd{key[c]}_lost_{fmt}") or 0)
+        examples: list[str] = []
+        if failed:
+            rows = lf.filter(lost_expr(pl.col(c), converted, source)).select(pl.col(c))
+            examples = [
+                str(v) for v in rows.unique(maintain_order=True).head(3).collect(engine="streaming")[c]
+            ]
+        warnings += cast_warnings(c, casts[c], number_format, decided, failed, examples)
+        exprs.append(converted.alias(name))
+    if not exprs:
+        return lf.select([]).head(0), warnings
+    return lf.select(exprs), warnings
 
 
 # ------------------------------------------------------------------ Filter

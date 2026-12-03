@@ -23,7 +23,8 @@ from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
 )
 
 # As versões em partes (spec 053) vêm por último: completam ferramentas já registradas, sem mudar a ordem do catálogo.
-import prodata.nodes.lazy_rows  # noqa: F401  # isort: skip
+import prodata.nodes.lazy_rows  # isort: skip
+import prodata.nodes.lazy_tables  # noqa: F401  # isort: skip
 from prodata.nodes.base import (
     CATEGORIES,
     REGISTRY,

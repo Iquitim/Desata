@@ -22,7 +22,7 @@
    "regiao.nome",
    "municipios"
   ],
-  "digest": "7f8f2143ae4d324668cf6aa7dbc79b6d79723b2b1806e9095f3867302f005a10",
+  "digest": "11d11d54f0843df2db47f999ff9c90e4e88df1f58cda4d324450aa2f138fcc95",
   "rows": 368
  },
  "n_api_contagem/out": {
@@ -69,7 +69,7 @@
    "regiao.nome",
    "municipios"
   ],
-  "digest": "7f8f2143ae4d324668cf6aa7dbc79b6d79723b2b1806e9095f3867302f005a10",
+  "digest": "11d11d54f0843df2db47f999ff9c90e4e88df1f58cda4d324450aa2f138fcc95",
   "rows": 368
  },
  "n_api_join/L": {
@@ -117,7 +117,7 @@
    "gerente",
    "atingimento_pct"
   ],
-  "digest": "95cea9ccc714ebe6f665f5f5e9a81ed5eac5a17493e0006dc512b00ef33cdc14",
+  "digest": "168111b6f429cb9c49480ea3a351a9b0cba427c79a91de1cf6405c16f8b80889",
   "rows": 10
  },
  "n_chart_seg/out": {
@@ -139,7 +139,7 @@
    "total_licencas",
    "qtd_pedidos"
   ],
-  "digest": "f6521a2456af1c9366d1655308e75ab39d8ebaae9a821a023982bb9161607462",
+  "digest": "033652d8611b5f5600edd22b5a5d8f402d2aa8e008a37f36682475927bef0335",
   "rows": 368
  },
  "n_chart_uf/out": {
@@ -154,7 +154,7 @@
    "gerente",
    "atingimento_pct"
   ],
-  "digest": "95cea9ccc714ebe6f665f5f5e9a81ed5eac5a17493e0006dc512b00ef33cdc14",
+  "digest": "168111b6f429cb9c49480ea3a351a9b0cba427c79a91de1cf6405c16f8b80889",
   "rows": 10
  },
  "n_cleanse/out": {
@@ -262,7 +262,7 @@
    "total_licencas",
    "qtd_pedidos"
   ],
-  "digest": "f6521a2456af1c9366d1655308e75ab39d8ebaae9a821a023982bb9161607462",
+  "digest": "033652d8611b5f5600edd22b5a5d8f402d2aa8e008a37f36682475927bef0335",
   "rows": 368
  },
  "n_join/L": {
@@ -304,7 +304,7 @@
    "margem_alvo",
    "gerente"
   ],
-  "digest": "7cc37f7662751289707fa50a24ea4963c72cdc2a520e2d6fb66d833e88291f8a",
+  "digest": "7cf379257f5dea25ac366f21b1ceb1a0295b04b0c4bfeb92a4920e1f8ca0b8ad",
   "rows": 10
  },
  "n_join_metas/L": {
@@ -336,7 +336,7 @@
    "total_licencas",
    "qtd_pedidos"
   ],
-  "digest": "f6521a2456af1c9366d1655308e75ab39d8ebaae9a821a023982bb9161607462",
+  "digest": "033652d8611b5f5600edd22b5a5d8f402d2aa8e008a37f36682475927bef0335",
   "rows": 368
  },
  "n_kpi_mes/out": {
@@ -385,7 +385,7 @@
    "risco_inadimplencia",
    "confianca_pct"
   ],
-  "digest": "d48b9679aa5c204500510b6536c90a68b232b54c115bfb8b5ec057bf0ebd95c7",
+  "digest": "4daea109b61c7ee14d9d7c78005964b02be9eb270d7de50813b193a1ddef9f3d",
   "rows": 368
  },
  "n_pareto/out": {
@@ -407,7 +407,7 @@
    "total_licencas",
    "qtd_pedidos"
   ],
-  "digest": "f6521a2456af1c9366d1655308e75ab39d8ebaae9a821a023982bb9161607462",
+  "digest": "033652d8611b5f5600edd22b5a5d8f402d2aa8e008a37f36682475927bef0335",
   "rows": 368
  },
  "n_predictor/out": {
@@ -431,7 +431,7 @@
    "risco_inadimplencia",
    "confianca_pct"
   ],
-  "digest": "d48b9679aa5c204500510b6536c90a68b232b54c115bfb8b5ec057bf0ebd95c7",
+  "digest": "4daea109b61c7ee14d9d7c78005964b02be9eb270d7de50813b193a1ddef9f3d",
   "rows": 368
  },
  "n_stacked/out": {
@@ -454,7 +454,7 @@
    "total_mrr",
    "clientes"
   ],
-  "digest": "d9e3d69a71b3579a4d96a8540ee0c878b188de39006002d80a86d45b2de3eb3c",
+  "digest": "c0843fea0bd655b63b12d7a0945bdfb5785605a518c1abf4cee673c0875e7cec",
   "rows": 10
  },
  "n_sum_vendas/out": {

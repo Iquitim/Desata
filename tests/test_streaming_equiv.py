@@ -239,3 +239,190 @@ def test_computed_columns_stay_on_their_rows_in_big_tables(store: DatasetStore, 
             {"in": path},
         )
     )
+
+
+# ------------------------------------------------------------------ Select, Summarize e Join (com os avisos)
+
+
+def _both_full(
+    store: DatasetStore, tmp_path: Path, tool: str, config: dict[str, Any], inputs: dict[str, Path]
+) -> tuple[Any, Any, dict[str, pl.DataFrame]]:
+    spec = REGISTRY[tool]
+    assert spec.lazy is not None
+    cfg = spec.config.model_validate(config)
+    eager = spec.run(
+        NodeContext({p: pl.read_parquet(f) for p, f in inputs.items()}, {}, store, tmp_path), cfg
+    )
+    ctx = NodeContext({}, {}, store, tmp_path, lazy_inputs={p: pl.scan_parquet(f) for p, f in inputs.items()})
+    planned = spec.lazy(ctx, cfg)
+    return eager, planned, {p: lf.collect(engine="streaming") for p, lf in planned.tables.items()}
+
+
+@pytest.fixture
+def texts(tmp_path: Path) -> Path:
+    """Textos para converter: brasileiro, americano, R$, datas em vários formatos, booleanos e lixo."""
+    n = 2400
+    br = ["1.234,56", "R$ 12,5", " 0,5 ", "1.200", "abc", "", None, "7"]
+    us = ["1,234.56", "12.5", "0.5", "1,200", "x", None, "3.75", "1,234,567"]
+    datas = ["2026-03-01", "01/03/2026", "1.3.2026", "2026-10", "lixo", None, "31/12/2025 10:00", "45000"]
+    bools = ["sim", "NÃO", "x", "talvez", None, "true", "0", "V"]
+    path = tmp_path / "textos.parquet"
+    pl.DataFrame(
+        {
+            "br": [br[i % 8] for i in range(n)],
+            "us": [us[i % 8] for i in range(n)],
+            "data_txt": [datas[i % 8] for i in range(n)],
+            "flag": [bools[i % 8] for i in range(n)],
+            "serial": [None if i % 9 == 0 else 45_000 + i for i in range(n)],
+            "momento": [datetime(2026, 1, 1 + i % 28, i % 24) for i in range(n)],
+            "resto": [f"r{i}" for i in range(n)],
+        }
+    ).write_parquet(path, row_group_size=300)
+    return path
+
+
+def _field(name: str, **kw: Any) -> dict[str, Any]:
+    return {"name": name, **kw}
+
+
+SELECT_CASES: list[dict[str, Any]] = [
+    {
+        "fields": [_field("br", cast="Float64"), _field("us", cast="Float64")]
+    },  # automático: cada coluna decide
+    {"fields": [_field("br", cast="Int64"), _field("us", cast="Int64")], "number_format": "br"},
+    {"fields": [_field("us", cast="Float64")], "number_format": "us"},
+    {
+        "fields": [
+            _field("data_txt", cast="Date"),
+            _field("serial", cast="Date"),
+            _field("momento", cast="Date"),
+        ]
+    },
+    {"fields": [_field("flag", cast="Boolean"), _field("serial", cast="String")]},
+    {"fields": [_field("resto", keep=False), _field("br", rename="valor_br")], "order": ["us", "flag"]},
+    {
+        "fields": [
+            _field(c, keep=False) for c in ("br", "us", "data_txt", "flag", "serial", "momento", "resto")
+        ]
+    },
+]
+
+
+@pytest.mark.parametrize("config", SELECT_CASES, ids=[f"select-{i}" for i in range(len(SELECT_CASES))])
+def test_select_same_table_and_warnings(
+    store: DatasetStore, tmp_path: Path, texts: Path, config: dict[str, Any]
+) -> None:
+    eager, planned, lazy = _both_full(store, tmp_path, "prep.select", config, {"in": texts})
+    assert set(lazy) == set(eager.tables)
+    for port, df in eager.tables.items():
+        assert_frame_equal(lazy[port], df, check_exact=True)
+    assert planned.extra == eager.extra  # os mesmos avisos: formato americano e o que não converteu
+
+
+AGGS = ["sum", "mean", "median", "mode", "std", "min", "max", "count", "n_unique", "first", "last"]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"group_by": ["nome"], "aggregations": [{"column": "valor", "agg": a} for a in AGGS]},
+        {
+            "group_by": ["nome", "ativo"],
+            "aggregations": [
+                {"column": "qtd", "agg": "sum", "alias": "total"},
+                {"agg": "count_all"},
+                {"column": "codigo", "agg": "concat"},
+            ],
+        },
+        {
+            "group_by": [],
+            "aggregations": [{"column": "valor", "agg": "sum"}, {"column": "data", "agg": "max"}],
+        },
+        {"group_by": ["uf_inexistente_nao"], "aggregations": []},
+    ],
+    ids=["todas-as-operacoes", "duas-chaves", "total-geral", "erro"],
+)
+def test_summarize_same_in_both_modes(
+    store: DatasetStore, tmp_path: Path, parquet: Path, config: dict[str, Any]
+) -> None:
+    if config["group_by"] == ["uf_inexistente_nao"]:
+        spec = REGISTRY["transform.summarize"]
+        cfg = spec.config.model_validate(config)
+        with pytest.raises(ValueError) as eager:
+            spec.run(NodeContext({"in": pl.read_parquet(parquet)}, {}, store, tmp_path), cfg)
+        with pytest.raises(ValueError) as lazy:
+            spec.lazy(NodeContext({}, {}, store, tmp_path, lazy_inputs={"in": pl.scan_parquet(parquet)}), cfg)  # type: ignore[misc]
+        assert str(lazy.value) == str(eager.value)
+        return
+    eager, lazy = _both(store, tmp_path, "transform.summarize", config, {"in": parquet})
+    # Somar decimais em outra ordem (o motor em partes soma em paralelo) pode mudar o último bit: os decimais são
+    # comparados com tolerância de 1 parte em 10^12; inteiros, textos e datas, exatos.
+    assert_frame_equal(lazy["out"], eager["out"], check_exact=False, rel_tol=1e-12, abs_tol=0)
+
+
+@pytest.fixture
+def sides(tmp_path: Path) -> tuple[Path, Path]:
+    left = tmp_path / "esquerda.parquet"
+    right = tmp_path / "direita.parquet"
+    n = 2000
+    pl.DataFrame(
+        {
+            "chave": [None if i % 50 == 0 else i % 300 for i in range(n)],
+            "uf": [("SP", "RJ")[i % 2] for i in range(n)],
+            "valor": [i * 1.5 for i in range(n)],
+        }
+    ).write_parquet(left, row_group_size=250)
+    pl.DataFrame(
+        {
+            "chave": [i % 250 for i in range(400)],
+            "uf": [("SP", "MG")[i % 2] for i in range(400)],
+            "nome": [f"cliente {i}" for i in range(400)],
+            "texto_num": [f"{i},5" for i in range(400)],
+        }
+    ).write_parquet(right, row_group_size=100)
+    return left, right
+
+
+JOIN_CASES: list[dict[str, Any]] = [
+    {"keys": [{"left": "chave", "right": "chave"}]},  # a chave repete em [R]: aviso de multiplicação
+    {"keys": [{"left": "chave", "right": "chave"}, {"left": "uf", "right": "uf"}], "keys_mode": "left"},
+    {"keys": [{"left": "chave", "right": "chave"}], "keys_mode": "right", "allow_multiply": True},
+    {"keys": [{"left": "chave", "right": "chave"}], "stack": "LJR", "stack_column": "saida"},
+    {"keys": [{"left": "chave", "right": "chave"}], "stack": "LR", "stack_column": ""},
+    {
+        "keys": [{"left": "chave", "right": "chave"}],
+        "fields": [
+            {"name": "r_uf", "keep": False},
+            {"name": "texto_num", "cast": "Float64", "rename": "num"},
+        ],
+        "order": ["nome"],
+    },
+]
+
+
+@pytest.mark.parametrize("config", JOIN_CASES, ids=[f"join-{i}" for i in range(len(JOIN_CASES))])
+def test_join_same_tables_and_warnings(
+    store: DatasetStore, tmp_path: Path, sides: tuple[Path, Path], config: dict[str, Any]
+) -> None:
+    left, right = sides
+    eager, planned, lazy = _both_full(store, tmp_path, "transform.join", config, {"L": left, "R": right})
+    assert set(lazy) == set(eager.tables)
+    for port, df in eager.tables.items():
+        assert_frame_equal(lazy[port], df, check_exact=True)
+    assert planned.extra == eager.extra
+    if config.get("allow_multiply") is None and len(config["keys"]) == 1 and not config.get("fields"):
+        assert "join_multiplied" in eager.extra  # o caso de teste exercita a conta da multiplicação
+
+
+def test_join_by_previous_date_says_it_needs_the_whole_tables(
+    store: DatasetStore, tmp_path: Path, sides: tuple[Path, Path]
+) -> None:
+    left, right = sides
+    with pytest.raises(NotStreamableError, match="tabelas inteiras"):
+        _both_full(
+            store,
+            tmp_path,
+            "transform.join",
+            {"keys": [{"left": "chave", "right": "chave"}], "match": "previous"},
+            {"L": left, "R": right},
+        )

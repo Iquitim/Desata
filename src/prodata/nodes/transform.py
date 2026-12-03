@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Literal
 
 import duckdb
@@ -105,29 +106,36 @@ def _count(n: int) -> str:
 
 
 def multiplication(
-    left: pl.DataFrame, right: pl.DataFrame, left_on: list[str], right_on: list[str], joined_rows: int
+    left: pl.LazyFrame,
+    right: pl.LazyFrame,
+    left_on: list[str],
+    right_on: list[str],
+    joined_rows: Callable[[], int],
 ) -> dict[str, int] | None:
-    """Quantas linhas de [L] viraram quantas no J, quando a chave repete em [R] (spec 033)."""
+    """Quantas linhas de [L] viraram quantas no J, quando a chave repete em [R] (spec 033). Sobre planos: o modo
+    memória e o grande volume (spec 053) usam a mesma conta, e o tamanho do J só é contado quando a chave repete."""
+    count = lambda lf: int(lf.select(pl.len()).collect(engine="streaming").item())  # noqa: E731
     right_keys = right.select(right_on).drop_nulls()
-    repeated = right_keys.filter(right_keys.is_duplicated())
-    if not repeated.height:
+    repeated = right_keys.filter(pl.struct(right_on).is_duplicated()).unique(maintain_order=True)
+    repeated_keys = count(repeated)
+    if not repeated_keys:
         return None
-    matched = left.join(right_keys.unique(), left_on=left_on, right_on=right_on, how="semi")
-    if joined_rows <= matched.height:
+    matched = count(left.join(right_keys.unique(), left_on=left_on, right_on=right_on, how="semi"))
+    rows = joined_rows()
+    if rows <= matched:
         return None
-    hit = left.join(repeated.unique(), left_on=left_on, right_on=right_on, how="semi")
+    hit = count(left.join(repeated, left_on=left_on, right_on=right_on, how="semi"))
     left_keys = left.select(left_on).drop_nulls()
-    both = (
-        left_keys.filter(left_keys.is_duplicated())
+    both = count(
+        left_keys.filter(pl.struct(left_on).is_duplicated())
         .unique()
-        .join(repeated.unique(), left_on=left_on, right_on=right_on, how="semi")
-        .height
+        .join(repeated, left_on=left_on, right_on=right_on, how="semi")
     )
     return {
-        "left_rows": matched.height,
-        "joined_rows": joined_rows,
-        "left_hit": hit.height,
-        "repeated_keys": repeated.unique().height,
+        "left_rows": matched,
+        "joined_rows": rows,
+        "left_hit": hit,
+        "repeated_keys": repeated_keys,
         "both_sides": both,
     }
 
@@ -197,9 +205,10 @@ def join(ctx: NodeContext, cfg: JoinConfig) -> NodeOutput:
         how="inner",
         nulls_equal=False,
         coalesce=False,
+        maintain_order="left_right",  # a mesma ordem nos dois modos (spec 053)
     )
-    stats = multiplication(left, right, left_on, right_on, joined.height)
-    joined = _keep_key_side(joined, cfg.keys_mode, left_on, right_on, renamed_right_keys)
+    stats = multiplication(left.lazy(), right.lazy(), left_on, right_on, lambda: joined.height)
+    joined = _keep_key_side(joined, joined.columns, cfg.keys_mode, left_on, right_on, renamed_right_keys)
     joined, warnings = apply_select(joined, cfg.fields, cfg.order)
     extra: dict[str, object] = {}
     if stats:
@@ -209,9 +218,9 @@ def join(ctx: NodeContext, cfg: JoinConfig) -> NodeOutput:
     if warnings:
         extra["warnings"] = warnings
     tables = {
-        "L": left.join(right, left_on=left_on, right_on=right_on, how="anti"),
+        "L": left.join(right, left_on=left_on, right_on=right_on, how="anti", maintain_order="left"),
         "J": joined,
-        "R": right.join(left, left_on=right_on, right_on=left_on, how="anti"),
+        "R": right.join(left, left_on=right_on, right_on=left_on, how="anti", maintain_order="left"),
     }
     if cfg.stack != "none":
         tables["U"] = stack_outputs(tables, cfg.stack, cfg.stack_column.strip())
@@ -258,7 +267,8 @@ def _join_previous(
     matched = joined.filter(pl.col(used).is_not_null())
     earlier = matched.filter(pl.col(lk) != pl.col(renamed[-1])).height
     picked = matched[used].unique().to_list()
-    joined_out = _keep_key_side(matched.drop(row, used), cfg.keys_mode, left_on, right_on, renamed)
+    kept = matched.drop(row, used)
+    joined_out = _keep_key_side(kept, kept.columns, cfg.keys_mode, left_on, right_on, renamed)
     joined_out, warnings = apply_select(joined_out, cfg.fields, cfg.order)
     if earlier:
         warnings = [f"{_count(earlier)} linha(s) sem valor na própria data usaram a data anterior mais próxima de {rk}.",
@@ -280,16 +290,17 @@ def stack_outputs(tables: dict[str, pl.DataFrame], parts: str, column: str) -> p
     return pl.concat(frames, how="diagonal_relaxed")
 
 
-def _keep_key_side(
-    joined: pl.DataFrame, mode: str, left_on: list[str], right_on: list[str], renamed: list[str]
-) -> pl.DataFrame:
+def _keep_key_side[FrameT: (pl.DataFrame, pl.LazyFrame)](
+    joined: FrameT, names: list[str], mode: str, left_on: list[str], right_on: list[str], renamed: list[str]
+) -> FrameT:
     """Chaves no J (spec 019): as duas, só a da esquerda (como até a 0.3.8) ou só a da direita.
-    Sobrando um lado só, a chave da direita volta ao nome original."""
+    Sobrando um lado só, a chave da direita volta ao nome original. Vale para tabela e para plano (spec 053)."""
     if mode == "left":
         return joined.drop(list(dict.fromkeys(renamed)))
     if mode == "right":
         joined = joined.drop(list(dict.fromkeys(left_on)))
-        back = {r: o for r, o in zip(renamed, right_on, strict=True) if r != o and o not in joined.columns}
+        remaining = [c for c in names if c not in left_on]
+        back = {r: o for r, o in zip(renamed, right_on, strict=True) if r != o and o not in remaining}
         return joined.rename(back)
     return joined
 
@@ -358,11 +369,11 @@ class SummarizeConfig(ToolConfig):
     aggregations: list[Aggregation] = Field(default_factory=lambda: [Aggregation()], title="Agregações")
 
 
-def _check_operation(item: Aggregation, df: pl.DataFrame) -> None:
+def _check_operation(item: Aggregation, schema: pl.Schema) -> None:
     """Só recusa o que o motor não calcula, com uma mensagem clara no lugar do erro técnico."""
     if item.agg == "count_all":
         return
-    kind = simple_type(df.schema[item.column])
+    kind = simple_type(schema[item.column])
     impossible = {
         "String": ("sum", "mean", "median", "std"),
         "Date": ("sum", "std"),
@@ -428,7 +439,7 @@ def summarize(ctx: NodeContext, cfg: SummarizeConfig) -> NodeOutput:
     if missing := [a.column for a in items if a.agg != "count_all" and a.column not in df.columns]:
         raise ValueError(f"Coluna(s) de agregação inexistente(s): {', '.join(missing)}")
     for a in items:
-        _check_operation(a, df)
+        _check_operation(a, df.schema)
     exprs = [_agg_expr(a) for a in items] or [pl.len().alias("linhas")]
     out = df.group_by(cfg.group_by, maintain_order=True).agg(exprs) if cfg.group_by else df.select(exprs)
     return NodeOutput(tables={"out": out})

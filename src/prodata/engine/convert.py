@@ -48,77 +48,123 @@ BR_ONLY = (
 )
 
 
-def _number_text(text: pl.Series) -> pl.Series:
+def _number_text(text: pl.Expr) -> pl.Expr:
     return text.str.replace_all(r"(?i)r\$|\s", "")
+
+
+def text_expr(column: pl.Expr) -> pl.Expr:
+    """O texto como a conversão o lê: sem espaços nas pontas."""
+    return column.cast(pl.String).str.strip_chars()
+
+
+def number_votes(text: pl.Expr) -> tuple[pl.Expr, pl.Expr]:
+    """Quantos valores só existem no padrão americano e quantos só no brasileiro (spec 048, RF-4836). Agregações:
+    no grande volume (spec 053) a decisão do formato é uma passada em partes antes da conversão."""
+    s = _number_text(text)
+    return s.str.contains(US_ONLY).sum(), s.str.contains(BR_ONLY).sum()
 
 
 def number_format_of(text: pl.Series) -> Literal["br", "us"]:
     """O formato da coluna: o que tiver mais valores que só existem nele. Empate ou ambíguo: brasileiro."""
-    s = _number_text(text.drop_nulls())
-    us = int(s.str.contains(US_ONLY).sum())
-    br = int(s.str.contains(BR_ONLY).sum())
-    return "us" if us > br else "br"
+    us, br = number_votes(pl.col("v"))
+    row = pl.DataFrame({"v": text}).select(us.alias("us"), br.alias("br")).row(0)
+    return "us" if int(row[0] or 0) > int(row[1] or 0) else "br"
 
 
-def parse_number(text: pl.Series, number_format: NumberFormat = "auto") -> pl.Series:
+def parse_number_expr(text: pl.Expr, number_format: Literal["br", "us"]) -> pl.Expr:
     """Número a partir de texto, com "R$" e espaços. Padrão brasileiro: ponto separa o milhar e vírgula o decimal
-    ("1.200" é mil e duzentos). Padrão americano: vírgula separa o milhar e ponto o decimal. ``auto`` decide pela
-    coluna inteira (spec 048, RF-4836): dados de fora do Brasil são reconhecidos, e o ambíguo fica brasileiro."""
+    ("1.200" é mil e duzentos). Padrão americano: vírgula separa o milhar e ponto o decimal."""
     s = _number_text(text)
-    fmt = number_format_of(text) if number_format == "auto" else number_format
-    if fmt == "us":
+    if number_format == "us":
         normalized = s.str.replace_all(",", "", literal=True)
     else:
         normalized = s.str.replace_all(r"\.", "").str.replace(",", ".", literal=True)
-    return pl.select(normalized.alias(text.name)).to_series().cast(pl.Float64, strict=False)
+    return normalized.cast(pl.Float64, strict=False)
 
 
-def parse_date(text: pl.Series) -> pl.Series:
+def parse_number(text: pl.Series, number_format: NumberFormat = "auto") -> pl.Series:
+    """Como ``parse_number_expr``; ``auto`` decide pela coluna inteira (spec 048, RF-4836): dados de fora do
+    Brasil são reconhecidos, e o ambíguo fica brasileiro."""
+    fmt = number_format_of(text) if number_format == "auto" else number_format
+    return pl.DataFrame({"v": text}).select(parse_number_expr(pl.col("v"), fmt)).to_series().alias(text.name)
+
+
+def parse_date_expr(text: pl.Expr) -> pl.Expr:
     attempts = [text.str.to_date(fmt, strict=False) for fmt in DATE_FORMATS]
     attempts += [text.str.to_datetime(fmt, strict=False).dt.date() for fmt in DATETIME_FORMATS]
     attempts.append((text + "-01").str.to_date("%Y-%m-%d", strict=False))  # 2026-10
-    return pl.select(pl.coalesce(attempts).alias(text.name)).to_series()
+    return pl.coalesce(attempts)
+
+
+def parse_date(text: pl.Series) -> pl.Series:
+    return pl.DataFrame({"v": text}).select(parse_date_expr(pl.col("v"))).to_series().alias(text.name)
+
+
+def convert_expr(
+    column: pl.Expr,
+    source: pl.DataType,
+    target: pl.DataType | type[pl.DataType],
+    number_format: Literal["br", "us"] = "br",
+) -> pl.Expr:
+    """A conversão de uma coluna como expressão, valor a valor (spec 053: a mesma nos dois modos). O formato do
+    número em texto já vem decidido (``number_votes`` sobre a coluna inteira, quando é automático)."""
+    if target == pl.String:
+        return column.cast(pl.String)
+    if source == pl.String:
+        text = text_expr(column)
+        if target in (pl.Float64, pl.Int64):
+            number = parse_number_expr(text, number_format)
+            return number if target == pl.Float64 else number.cast(pl.Int64, strict=False)
+        if target == pl.Boolean:
+            lower = text.str.to_lowercase()
+            return pl.when(lower.is_in(TRUE_WORDS)).then(True).when(lower.is_in(FALSE_WORDS)).then(False)
+        if target == pl.Date:
+            return parse_date_expr(text)
+    if target == pl.Date and source.is_numeric():
+        return EXCEL_EPOCH + pl.duration(days=column.cast(pl.Int64, strict=False))
+    if target == pl.Date and isinstance(source, pl.Datetime):
+        return column.dt.date()
+    return column.cast(target, strict=False)
+
+
+def lost_expr(column: pl.Expr, converted: pl.Expr, source: pl.DataType) -> pl.Expr:
+    """Valores preenchidos que viraram vazio na conversão."""
+    filled = column.is_not_null()
+    if source == pl.String:
+        filled = filled & (column.str.strip_chars() != "")
+    return filled & converted.is_null()
+
+
+def needs_number_format(source: pl.DataType, target: pl.DataType | type[pl.DataType]) -> bool:
+    return source == pl.String and target in (pl.Float64, pl.Int64)
 
 
 def _convert(
     series: pl.Series, target: pl.DataType | type[pl.DataType], number_format: NumberFormat = "auto"
-) -> pl.Series:
-    source = series.dtype
-    if target == pl.String:
-        return series.cast(pl.String)
-    if source == pl.String:
-        text = _text(series)
-        if target in (pl.Float64, pl.Int64):
-            number = parse_number(text, number_format)
-            return number if target == pl.Float64 else number.cast(pl.Int64, strict=False)
-        if target == pl.Boolean:
-            lower = text.str.to_lowercase()
-            out = pl.when(lower.is_in(TRUE_WORDS)).then(True).when(lower.is_in(FALSE_WORDS)).then(False)
-            return pl.select(out.alias(series.name)).to_series()
-        if target == pl.Date:
-            return parse_date(text)
-    if target == pl.Date and source.is_numeric():
-        days = series.cast(pl.Int64, strict=False)
-        return pl.select((EXCEL_EPOCH + pl.duration(days=pl.lit(days))).alias(series.name)).to_series()
-    if target == pl.Date and isinstance(source, pl.Datetime):
-        return series.dt.date()
-    return series.cast(target, strict=False)
+) -> tuple[pl.Series, str]:
+    decided: Literal["br", "us"] = "br"
+    if needs_number_format(series.dtype, target):
+        decided = (
+            number_format_of(series.cast(pl.String).str.strip_chars())
+            if number_format == "auto"
+            else number_format
+        )
+    frame = pl.DataFrame({"v": series})
+    out = (
+        frame.select(convert_expr(pl.col("v"), series.dtype, target, decided)).to_series().alias(series.name)
+    )
+    return out, decided if needs_number_format(series.dtype, target) else ""
 
 
 def convert(
     series: pl.Series, target: pl.DataType | type[pl.DataType], number_format: NumberFormat = "auto"
 ) -> Conversion:
     """Converte e conta o que se perdeu: valores preenchidos que viraram vazio."""
-    out = _convert(series, target, number_format).alias(series.name)
-    filled = series.is_not_null()
-    if series.dtype == pl.String:
-        filled = filled & (series.str.strip_chars() != "")
-    lost = filled & out.is_null()
+    out, decided = _convert(series, target, number_format)
+    frame = pl.DataFrame({"v": series, "o": out})
+    lost = frame.select(lost_expr(pl.col("v"), pl.col("o"), series.dtype)).to_series()
     failed = int(lost.sum())
     examples = (
         [str(v) for v in series.filter(lost).unique(maintain_order=True).head(3).to_list()] if failed else []
     )
-    decided = ""
-    if series.dtype == pl.String and target in (pl.Float64, pl.Int64):
-        decided = number_format_of(_text(series)) if number_format == "auto" else number_format
     return Conversion(out, failed, examples, decided)
