@@ -51,6 +51,17 @@
 - `graph.upstream_signature`: tira nome, posição, anotação e `collapsed` da impressão (hoje parte entra pela
   configuração serializada); teste garante que mudar o rótulo não invalida.
 - Origem (protegido, espaço, biblioteca) entra na chave: leituras não cruzam origens diferentes.
+- **T04 em detalhe (2026-12-03):**
+  - A impressão da caixa (`runner._fingerprint`) já não tem nome, posição nem anotação (ficam fora da configuração);
+    passa a deixar de fora também o tempo máximo, a memória máxima e o "rodar isolada" (`ToolConfig`), que mudam como
+    a caixa roda e não o dado (RF-5413).
+  - `engine/shared_reads.py`: índice `(origem, impressão) → (fluxo, caixa)` das leituras feitas (Input Data e
+    subfluxo, RF-5411, RF-5412). A impressão de uma fonte já junta a configuração (fonte e opções) e a versão do
+    arquivo; a do subfluxo, a versão dele e as entradas. Antes de executar (depois de não achar o próprio resultado),
+    a caixa procura a mesma leitura: achando, usa as mesmas tabelas (a da memória, sem copiar; a do disco, lida do
+    Arrow já pronto), grava no próprio cache e diz no relatório de onde veio (`extra["leitura_reaproveitada"]`).
+  - Origem (RF-5414): o runner do espaço da equipe (`runner_for`) marca `origin = "espaco:<id>"`; o do computador,
+    `"local"`. Um fluxo em modo protegido (spec 028) nem executa, então não tem leitura para dar.
 
 ## DuckDB (RF-5421..5423)
 
