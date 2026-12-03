@@ -70,6 +70,25 @@
   tratamento de nulos e tipos das versões em Polars.
 - Escolha do motor por caixa: perfil, linhas estimadas e a lista do que só o Polars faz igual.
 - Testes de equivalência Polars × DuckDB com dados que exercitam nulos, tipos mistos, chaves repetidas, datas.
+- **T05 em detalhe (2026-12-03):**
+  - Quando: perfil Alta performance, ou a caixa não cabe (o tamanho das entradas passa do que cabe para os
+    resultados, como na 053), e mais de 1 mi de linhas na entrada. A escolha fica antes do `spec.run` no processo
+    principal (`isolated.run_node`); a caixa isolada continua como está.
+  - Conexão por caixa com `memory_limit` (o limite da caixa ou do fluxo; sem ele, o que cabe para os resultados) e
+    `temp_directory = <dados>/duckdb_tmp`. As tabelas entram como Arrow, com o número da linha para a ordem.
+  - **Sort:** `ORDER BY` com nulos no fim e o número da linha no desempate (a ordem estável do Polars).
+  - **Unique:** `ROW_NUMBER()` por chave, pela ordem de chegada; [U] e [D] na ordem de chegada.
+  - **Summarize:** soma (`COALESCE(SUM, 0)`, como o Polars), média, mediana (só números), desvio amostral, mínimo,
+    máximo, contagem, contagem de linhas, valores diferentes (o vazio conta como um, como no Polars), primeiro e
+    último (respeitando nulos e a ordem); grupos na ordem em que aparecem. Moda, concatenação e mediana de data ou
+    texto ficam no Polars.
+  - **Join:** a junção interna e as linhas sem par de cada lado ([L], [R]) no DuckDB, na ordem do Polars (a da
+    esquerda, depois a da direita); o resto (as chaves no J, o Select, empilhar, o aviso da multiplicação) é o código
+    de sempre sobre esses resultados. Data anterior mais próxima e chaves de tipos diferentes ficam no Polars.
+  - Tipos: o resultado do DuckDB é convertido para o esquema que o Polars daria (o da mesma caixa rodando numa tabela
+    vazia). Colunas de lista, estrutura, categoria ou duração deixam a caixa no Polars.
+  - O relatório diz o motor (`extra["motor"]`: "DuckDB", o limite de memória e o quanto usou de disco, medido na
+    pasta temporária durante a caixa).
 
 ## Memória para os resultados (RF-5434, RF-5435)
 
