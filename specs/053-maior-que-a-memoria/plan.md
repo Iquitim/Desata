@@ -27,8 +27,13 @@
   da direita, e acrescentar linhas a uma tabela podia virar a ordem (e os valores das caixas que dependem dela, como
   soma acumulada, Pareto, Record ID e primeiro/último). As referências dos testes de compatibilidade mudam junto. O
   Sort também declara a ordem dos empates (a de chegada).
-- **Formula e Filter por expressão no grande volume:** o mesmo SQL no DuckDB, que lê e devolve em partes; o DuckDB vê
-  só as colunas usadas e devolve só as calculadas, juntadas lado a lado (as outras colunas não passam por ele).
+- **Formula e Filter por expressão no grande volume (revisão de 2026-12-03, pela medição):** o próprio código do modo
+  memória (`formula.evaluate_columns`, `evaluate_mask`), aplicado lote a lote pelo Polars (`map_batches`). Todas as
+  funções da linguagem trabalham valor a valor (até `Sum`, `Average` e `Median` são entre colunas da mesma linha), então
+  cada lote dá o mesmo que a tabela inteira. Medido: 120 mi de linhas (~2,7 GB) com subida de 20 MB. O caminho anterior
+  (o DuckDB lendo o plano do Polars e devolvendo um plano) não fica em partes quando devolve todas as linhas: o pico
+  crescia com a tabela (2,1 GB com 120 mi), e juntar as colunas calculadas ao lado das originais obrigava o Polars a
+  guardar o lado mais rápido.
 - Configuração que precisa da tabela inteira (amostra aleatória, Join pela data anterior) diz por quê
   (`NotStreamableError`), para a tela mostrar antes de executar (RF-5314).
 - `ToolSpec` ganha `streaming: bool` e as ferramentas compatíveis implementam `lazy(inputs: dict[str, LazyFrame],
@@ -48,8 +53,14 @@
   em lista, API, PDF, Jira, o CNPJ (que já lê com o filtro) e a fonte com limite de linhas.
 - Os temporários e as conexões do DuckDB vivem em `NodeContext.keep_alive` até o plano terminar; quem roda o plano
   (T03) os fecha.
-- Antes de executar, `plan_lazy.check(workflow)` lista as caixas que vão materializar e a estimativa de cada entrada
-  (RF-5314), para o diálogo e para parar antes.
+- `engine/large_mode.py` (o que o plano chamava de `plan_lazy`): cada caixa compatível junta o próprio passo ao plano
+  das anteriores; o plano vai para o disco (`sink_ipc`, as saídas de uma caixa juntas com `collect_all`) quando uma
+  saída alimenta mais de uma caixa, uma caixa seguinte precisa da tabela inteira, a caixa não tem caixa depois, é um
+  ponto de cache ou a última de "Executar até aqui". A caixa no meio do plano não guarda resultado ("parte do mesmo
+  plano"). O que foi para o disco entra no cache sem ser lido (`ResultCache.put_written`), com o resumo calculado em
+  partes. `large_mode.check(workflow, order)` lista as caixas que vão trabalhar com a tabela inteira, com o motivo
+  (RF-5314), para o diálogo; e, antes de carregar a entrada de uma delas, o tamanho é conferido pelo arquivo do disco
+  e a execução para antes, se não couber. As caixas dos laços ficam fora do plano.
 - Tela: `results.js`, perfil e dashboard pedem páginas ao servidor, que lê com `scan_ipc().slice()`; perfil com
   agregações em `LazyFrame`.
 
