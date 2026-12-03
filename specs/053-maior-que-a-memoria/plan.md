@@ -77,21 +77,31 @@
     `large_mode.check`), cada uma levando à caixa no desenho.
   - **Mensagem do limite de memória** (`engine/limits.py`): fora do grande volume, a sugestão volta a dizer "ou use o
     modo grande volume (Execução do fluxo…)"; a mensagem da estimativa sem ninguém olhando também.
-- **A tela lendo do disco (T05, RF-5316):** `ResultCache.frame(fluxo, caixa, saída)` devolve a saída como plano:
-  `scan_ipc` do Arrow quando a tabela não está na memória (resultado do grande volume, que foi para o disco ou que
-  voltou de outra sessão), a própria tabela quando está. Nada do que a tela pede traz a tabela para o cache.
-  - **Resultado:** a página (filtros, busca, ordem e o pedaço pedido) é um plano: com ordem, o Polars guarda só as
-    linhas da página (`sort` + `slice`); sem ordem, lê só até a página. As contagens são `len` do plano. A ordem dos
-    empates passa a ser a de chegada (`maintain_order`), nas duas origens. Os valores distintos de uma coluna também.
-  - **Perfil:** `profiling.profile` passa a ser calculado por agregações (uma leitura para contagens e estatísticas de
-    todas as colunas, uma para os histogramas, uma por coluna de texto para os valores mais comuns), a mesma conta
-    para a tabela na memória e no disco. O histograma segue a conta do `numpy.histogram` (as mesmas faixas e as mesmas
-    contagens, inclusive nos valores que caem na borda); os empates dos valores mais comuns ficam em ordem alfabética
-    (antes, sem ordem definida). A mediana e os valores distintos precisam guardar uma coluna por vez (a mediana) ou
-    os valores diferentes (distintos e mais comuns), nunca a tabela.
+- **A tela lendo do disco (T05, RF-5316; revisão de 2026-12-03, pela medição):** a saída é lida lote a lote
+  (`engine/table_parts.py`): do disco, o `pyarrow` lê um lote do Arrow por vez (os lotes que a gravação já deixa no
+  arquivo), só com as colunas pedidas; da memória, fatias da tabela. As contas da tela juntam os resultados de cada
+  lote. A mesma conta vale para as duas origens, então elas dão o mesmo resultado.
+  - **Por que não o motor em partes do Polars:** medido pela memória privada do processo, com 1 e 8 mi de linhas, o
+    `scan_ipc` num Arrow comprimido descomprime as colunas inteiras (só contar os nulos subia ~350 MB com 8 mi), e as
+    agregações do motor em partes crescem com a tabela (contagem por grupos de 267 para 575 MB com poucos valores
+    diferentes; a mediana junta a coluna). Lote a lote, contar os nulos fica em ~30 MB nos dois tamanhos.
+  - **Resultado:** filtros e busca valem em cada lote; sem ordem, a leitura para quando a página está pronta (o total
+    vem dos metadados); com ordem, cada lote entrega os melhores candidatos e fica guardado só o que cabe até o fim da
+    página, com os empates na ordem de chegada (a mesma ordem do `sort` com `maintain_order` na memória). Os valores
+    distintos de uma coluna juntam as contagens de cada lote.
+  - **Perfil:** contagens, vazios, espaços sobrando, mínimo, máximo e soma somados lote a lote; média e desvio pela
+    junção de Chan (o mesmo que uma passada só); as faixas do histograma contadas com as bordas do numpy
+    (`numpy.histogram` com as mesmas bordas dá as mesmas contagens); a mediana exata por faixas cada vez mais finas
+    até sobrar poucos valores perto do meio; valores diferentes e mais comuns por contagens juntadas de tempos em
+    tempos (guardam os valores diferentes, nunca a tabela). Os empates dos mais comuns ficam em ordem alfabética.
+  - **Grande volume:** o plano também lê o disco lote a lote (`ingestion/arrow_parts.py`, uma fonte do Polars que
+    entrega um lote por vez): o ramo que divide, o resultado reaproveitado, a consulta de banco gravada em lotes e a
+    fonte Arrow do usuário. Antes, o `scan_ipc` trazia as colunas inteiras.
   - **Dashboard:** os visuais leem do disco só as colunas que usam (`used_columns`: as do visual e as dos filtros); as
-    opções de filtro são calculadas uma coluna por vez. O visual em si já recebe a tabela que coube na memória (a
-    caixa de BI precisa da tabela inteira, RF-5314).
+    opções de filtro, uma coluna por vez. O visual em si já recebe a tabela que coube na memória (a caixa de BI
+    precisa da tabela inteira, RF-5314).
+  - **Gravação que espera a leitura:** no Windows, trocar um arquivo que está sendo lido é negado; a gravação atômica
+    tenta de novo por até ~2 s (`nodes/atomic.py`).
 
 ## Transbordo (RF-5321..5323)
 
