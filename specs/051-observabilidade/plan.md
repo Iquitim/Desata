@@ -85,6 +85,24 @@
 - `api.js`: `programMemory`, `history`, `historyExport`, `clearHistory`.
 - `css/perf.css`: a janela, as barras, o minigráfico, as faixas e a pílula, com os tokens do tema.
 
+## T07 em detalhe (2026-12-03)
+
+- `perf_state.js`: `heatMetric()` (`null` desligado, `time`, `memory`, `rows`), lembrada no `localStorage`; evento
+  `heat`.
+- `canvas_heat.js`:
+  - `heatLevels()`: o valor de cada caixa pela métrica (tempo: só as executadas; memória: o tamanho do resultado;
+    linhas: as que saem), e o nível de 1 a 5 por quantis dentro do fluxo (a de maior valor no 5; valores iguais, mesmo
+    nível). Caixa sem valor (não executada; do cache, no tempo) fica neutra.
+  - Na caixa: `data-heat` com o nível (o halo em volta do cartão e a faixa embaixo, na cor `--heat-N`) e o valor na
+    dica do cartão. O nível entra na chave de redesenho da caixa.
+  - A legenda no canto de cima à esquerda do canvas (a barra fica embaixo à esquerda e o minimapa embaixo à direita):
+    a métrica (Tempo, Memória, Linhas, para trocar ali mesmo), os cinco tons do menor ao maior valor, com as unidades,
+    e o × para desligar. Sem caixas com valor: "Execute o fluxo para pintar as caixas".
+  - O verso (T05) usa o mesmo tom no número da métrica escolhida: o tempo, a barra de memória ou as linhas.
+- `tokens.css`: `--heat-1..5` nos dois temas, um tom só (laranja), do claro ao forte no tema claro e do apagado ao
+  brilhante no escuro; a diferença entre os níveis não depende de distinguir cores (daltonismo).
+- Exibir → **Mapa de calor** (submenu: Desligado, Tempo, Memória, Linhas) e a busca de comandos.
+
 ## Medição
 
 - `scripts/medir_motor.py`: gera os dados em `<scratch>/medicao/` (CSV e Parquet), monta os fluxos por código,
