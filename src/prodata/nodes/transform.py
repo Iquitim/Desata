@@ -207,6 +207,26 @@ def join(ctx: NodeContext, cfg: JoinConfig) -> NodeOutput:
         coalesce=False,
         maintain_order="left_right",  # a mesma ordem nos dois modos (spec 053)
     )
+    only_left = left.join(right, left_on=left_on, right_on=right_on, how="anti", maintain_order="left")
+    only_right = right.join(left, left_on=right_on, right_on=left_on, how="anti", maintain_order="left")
+    return join_finish(left, right, cfg, joined, only_left, only_right)
+
+
+def join_finish(
+    left: pl.DataFrame,
+    right: pl.DataFrame,
+    cfg: JoinConfig,
+    joined: pl.DataFrame,
+    only_left: pl.DataFrame,
+    only_right: pl.DataFrame,
+) -> NodeOutput:
+    """O que vem depois da junção, o mesmo no Polars e no DuckDB (spec 054): as chaves no J, o Select, o aviso da
+    multiplicação e o empilhamento."""
+    keys = [k for k in cfg.keys if k.left and k.right]
+    left_on = [k.left for k in keys]
+    right_on = [k.right for k in keys]
+    clashes = {c: f"{cfg.right_prefix}{c}" for c in right.columns if c in left.columns}
+    renamed_right_keys = [clashes.get(k, k) for k in right_on]
     stats = multiplication(left.lazy(), right.lazy(), left_on, right_on, lambda: joined.height)
     joined = _keep_key_side(joined, joined.columns, cfg.keys_mode, left_on, right_on, renamed_right_keys)
     joined, warnings = apply_select(joined, cfg.fields, cfg.order)
@@ -217,11 +237,7 @@ def join(ctx: NodeContext, cfg: JoinConfig) -> NodeOutput:
             warnings = [multiplication_warning(stats), *warnings]
     if warnings:
         extra["warnings"] = warnings
-    tables = {
-        "L": left.join(right, left_on=left_on, right_on=right_on, how="anti", maintain_order="left"),
-        "J": joined,
-        "R": right.join(left, left_on=right_on, right_on=left_on, how="anti", maintain_order="left"),
-    }
+    tables = {"L": only_left, "J": joined, "R": only_right}
     if cfg.stack != "none":
         tables["U"] = stack_outputs(tables, cfg.stack, cfg.stack_column.strip())
     return NodeOutput(tables=tables, extra=extra)

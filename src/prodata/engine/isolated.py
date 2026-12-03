@@ -69,6 +69,19 @@ def can_isolate(spec: Any) -> bool:
     )
 
 
+def _in_duckdb(runner: Any, workflow: Any, node: Any, spec: Any, cfg: Any, ctx: Any) -> Any:
+    """Join, Summarize, Sort e Unique grandes no DuckDB, com transbordo (spec 054, RF-5421); ``None``: no Polars."""
+    from prodata.engine import duck
+    from prodata.nodes import memory_guard
+
+    budget = memory_guard.budget(runner.cache)
+    if not duck.wanted(node.type, ctx.inputs, workflow.execution.profile, budget):
+        return None
+    limit_mb, _ = limits.node_memory_limit(workflow, cfg)
+    temp = Path(runner.storage_dir or runner.cache.cache_dir.parent) / "duckdb_tmp"
+    return duck.run(node.type, ctx, cfg, spec.run, temp, limit_mb or budget // 2**20)
+
+
 def free_memory() -> int:
     """Memória ainda livre no computador (total menos o que o programa ocupa), em bytes."""
     from prodata.engine.cache import total_memory
@@ -479,7 +492,7 @@ def run_node(
     if not should_isolate(
         node.type, spec, ctx.inputs, bool(ctx.models), force, last, has_node_limit=has_node_limit
     ):
-        return spec.run(ctx, cfg)
+        return _in_duckdb(runner, workflow, node, spec, cfg, ctx) or spec.run(ctx, cfg)
     if progress is not None:
         progress["interruptible"] = True
     ready = None if ctx.injected else _cached_inputs(runner, workflow, node)

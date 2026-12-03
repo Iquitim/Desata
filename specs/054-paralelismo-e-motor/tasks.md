@@ -4,7 +4,7 @@
 - [x] T02 Admissão pela memória e recursos exclusivos em ordem (RF-5402, RF-5403)
 - [x] T03 Parar e limites com várias caixas em curso; tela com várias caixas acesas e faixas na linha do tempo (RF-5404, RF-5405)
 - [x] T04 Cache compartilhado: mesma leitura uma vez, subfluxo, impressão sem nome e posição, origens separadas (RF-5411..5414)
-- [ ] T05 DuckDB em Join, Summarize, Sort e Unique, com transbordo e equivalência (RF-5421..5423)
+- [x] T05 DuckDB em Join, Summarize, Sort e Unique, com transbordo e equivalência (RF-5421..5423)
 - [ ] T06 Perfis Equilibrado, Alta performance e Baixo consumo, no diálogo Execução do fluxo…, no programa e na linha de comando (RF-5431..5433)
 - [ ] T06b Memória para os resultados personalizável, valendo na hora e no agendado (RF-5434, RF-5435)
 - [ ] T07 Medição dos três perfis e conferências de tela

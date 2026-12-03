@@ -67,3 +67,18 @@ fluxo termina antes.
 - **Renomear, mover ou mudar os limites** de uma caixa (tempo máximo, memória máxima, rodar isolada) não faz ela nem
   as seguintes rodarem de novo: só o que muda o dado conta.
 - **Espaço da equipe:** o que foi lido num espaço não serve a um fluxo deste computador, nem o contrário.
+
+## DuckDB nas caixas grandes (T05 — RF-5421..5423)
+
+### Como funciona
+- **Join, Summarize, Sort e Unique** com mais de 1 milhão de linhas rodam no DuckDB quando o perfil é Alta
+  performance ou quando a caixa não caberia na memória para os resultados. O DuckDB usa o disco (na pasta de dados,
+  `duckdb_tmp`) quando a memória aperta.
+- **O resultado é o mesmo** do motor de sempre: a mesma ordem das linhas, os mesmos vazios, os mesmos tipos.
+- **Ficam no motor de sempre:** a moda, a concatenação e a mediana de datas ou textos no Summarize; o Join pela data
+  anterior mais próxima; chaves de tipos diferentes; colunas de lista, estrutura, categoria ou duração.
+- O relatório da caixa diz o motor: "DuckDB, com 96 MB no disco".
+- Se nem usando o disco couber no limite de memória da caixa, a mensagem é a de sempre: "Passou do limite de memória
+  de 2 GB".
+
+- **Manual:** no Join, Summarize, Sort e Unique, a lista do que roda no DuckDB e do que fica no motor de sempre.
