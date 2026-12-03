@@ -77,8 +77,21 @@
     `large_mode.check`), cada uma levando à caixa no desenho.
   - **Mensagem do limite de memória** (`engine/limits.py`): fora do grande volume, a sugestão volta a dizer "ou use o
     modo grande volume (Execução do fluxo…)"; a mensagem da estimativa sem ninguém olhando também.
-- Tela: `results.js`, perfil e dashboard pedem páginas ao servidor, que lê com `scan_ipc().slice()`; perfil com
-  agregações em `LazyFrame`.
+- **A tela lendo do disco (T05, RF-5316):** `ResultCache.frame(fluxo, caixa, saída)` devolve a saída como plano:
+  `scan_ipc` do Arrow quando a tabela não está na memória (resultado do grande volume, que foi para o disco ou que
+  voltou de outra sessão), a própria tabela quando está. Nada do que a tela pede traz a tabela para o cache.
+  - **Resultado:** a página (filtros, busca, ordem e o pedaço pedido) é um plano: com ordem, o Polars guarda só as
+    linhas da página (`sort` + `slice`); sem ordem, lê só até a página. As contagens são `len` do plano. A ordem dos
+    empates passa a ser a de chegada (`maintain_order`), nas duas origens. Os valores distintos de uma coluna também.
+  - **Perfil:** `profiling.profile` passa a ser calculado por agregações (uma leitura para contagens e estatísticas de
+    todas as colunas, uma para os histogramas, uma por coluna de texto para os valores mais comuns), a mesma conta
+    para a tabela na memória e no disco. O histograma segue a conta do `numpy.histogram` (as mesmas faixas e as mesmas
+    contagens, inclusive nos valores que caem na borda); os empates dos valores mais comuns ficam em ordem alfabética
+    (antes, sem ordem definida). A mediana e os valores distintos precisam guardar uma coluna por vez (a mediana) ou
+    os valores diferentes (distintos e mais comuns), nunca a tabela.
+  - **Dashboard:** os visuais leem do disco só as colunas que usam (`used_columns`: as do visual e as dos filtros); as
+    opções de filtro são calculadas uma coluna por vez. O visual em si já recebe a tabela que coube na memória (a
+    caixa de BI precisa da tabela inteira, RF-5314).
 
 ## Transbordo (RF-5321..5323)
 
