@@ -610,6 +610,11 @@ def abas_excel(pg: Page) -> None:
     )
     chosen = pg.evaluate("() => window.__S.store.datasets.find((d) => d.name === 'vendas.xlsx').chosen")
     check("a escolha fica guardada", chosen == ["Jan", "Fev"], chosen)
+    # Desde a spec 057 (T06), escolher as abas abre a prévia da leitura: fechada aqui, a escolha já está guardada.
+    preview = pg.locator("dialog[open]", has=pg.locator("button", has_text="Adicionar ao fluxo"))
+    preview.wait_for(timeout=10000)
+    preview.locator("button", has_text="Cancelar").click()
+    preview.wait_for(state="detached", timeout=5000)
     # Vista Dados: as abas embaixo do arquivo (RF-5611).
     pg.locator("#viewSwitch .segment[data-view=data]").click()
     pg.locator(".dv-sheet-item").first.wait_for(timeout=10000)
@@ -2100,6 +2105,46 @@ def mapa_calor(pg: Page) -> None:
     pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
 
 
+def desempenho_estados(pg: Page) -> None:
+    """Spec 051, RF-5113..5115, T08: o verso de uma caixa com erro (o tempo até o erro e o motivo curto), o da caixa
+    recolhida (só o tempo e a barra), o reduzir movimento (troca direto) e os rótulos para leitor de tela."""
+    base.new_flow(pg)
+    ids = pg.evaluate(
+        """() => { const A = window.__A;
+          const t = A.addNode('io.text_input', 80, 80, { table: { columns: ['a'], rows: [['1'], ['2']] }, __label: 'Origem' }).id;
+          const f = A.addNode('prep.formula', 340, 80, { formulas: [{ target: 'new', column: 'b', type: 'Float64', expression: '[nao_existe] * 2' }], __label: 'Conta errada' }).id;
+          const c = A.addNode('prep.select', 80, 260, { __label: 'Recolhida' }).id;
+          A.connect(t, 'out', f, 'in'); A.connect(t, 'out', c, 'in');
+          return { t, f, c }; }"""
+    )
+    base.run(pg)
+    pg.evaluate(
+        "(id) => import('/static/js/canvas_collapse.js').then((C) => C.setNodesCollapsed([id], true))",
+        ids["c"],
+    )
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => { P.setFlipOn(true); P.flipAll(); })")
+    pg.wait_for_timeout(450)
+    err = pg.locator(f'.node[data-id="{ids["f"]}"] .node-back')
+    check("caixa com erro: o tempo até o erro e o motivo curto no verso",
+          err.locator(".nb-origin.err").count() == 1 and "nao_existe" in err.locator(".nb-reason").inner_text(), err.inner_text())  # fmt: skip
+    small = pg.locator(f'.node[data-id="{ids["c"]}"] .node-back')
+    check("caixa recolhida: só o tempo e a barra",
+          "compact" in (small.get_attribute("class") or "") and small.locator(".nb-time").count() == 1
+          and small.locator(".nb-bar").count() == 1 and small.locator(".nb-rows").count() == 0, small.inner_text())  # fmt: skip
+    labels = pg.evaluate(
+        """() => [...document.querySelectorAll('.node-flip')].every((b) => b.getAttribute('aria-label')?.startsWith('Desempenho de'))
+          && [...document.querySelectorAll('.node.flipped > .node-back')].every((b) => b.getAttribute('aria-hidden') === 'false')
+          && [...document.querySelectorAll('.node:not(.flipped) > .node-back')].every((b) => b.getAttribute('aria-hidden') === 'true')"""
+    )
+    check("rótulos para leitor de tela: o botão diz a caixa; só o lado à vista é lido", labels)
+    _shots(pg, "desempenho-estados")
+    pg.emulate_media(reduced_motion="reduce")
+    moving = pg.evaluate("() => getComputedStyle(document.querySelector('.node-back')).transitionDuration")
+    check("com reduzir movimento, o giro troca direto (sem animação)", moving in ("0s", "0s, 0s, 0s"), moving)
+    pg.emulate_media(reduced_motion="no-preference")
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -2121,6 +2166,7 @@ CHECKS_097 = {
     "desempenho_caixa": desempenho_caixa,
     "painel_desempenho": painel_desempenho,
     "mapa_calor": mapa_calor,
+    "desempenho_estados": desempenho_estados,
 }
 
 
