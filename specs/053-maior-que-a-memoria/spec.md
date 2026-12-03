@@ -90,9 +90,11 @@ falta o motor usar isso.
 - CA-01: um CSV estimado em 3× o limite de memória pergunta antes de ler, com os números; **Usar o modo grande
   volume** executa sem passar do limite (pico medido pela 051).
 - CA-02: o fluxo ler → filtrar → resumir → gravar Parquet no modo grande volume dá a mesma tabela do modo memória;
-  de 10 mi para 30 mi de linhas, a memória do grande volume cresce menos de 20%; e, com 30 mi, fica abaixo de 1/4
-  da memória do modo memória. (Decisão do usuário em 2026-12-03: com 10 mi, o modo memória cabe e o Automático o
-  escolhe; o que o grande volume promete é não crescer com a tabela.)
+  com 30 mi de linhas, o grande volume usa menos de 1/10 da memória do modo memória; e, de 10 mi para 30 mi, a
+  memória do grande volume sobe menos de 300 MB. (Decisões do usuário em 2026-12-03: com 10 mi, o modo memória cabe e
+  o Automático o escolhe; o que o grande volume promete é não crescer com a tabela. Números fixos em vez de
+  porcentagem de crescimento: com blocos de 4 MB, o pico ficou em dezenas a centenas de MB, e a porcentagem variava
+  de +50% a +500% entre rodadas do mesmo código.)
 - CA-03: o fluxo com uma Multi-Row Formula depois de um Filter que reduz a 1% roda no grande volume; sem o Filter, a
   execução para antes, dizendo o nome da caixa e a sugestão.
 - CA-04: a leitura de 10 mi de linhas mostra a porcentagem subindo de verdade e a estimativa do que falta.
