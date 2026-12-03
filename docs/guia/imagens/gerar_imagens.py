@@ -746,7 +746,8 @@ def generate(theme: str) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="prodata-imagens-") as folder:
         tmp = Path(folder)
-        env = {**os.environ, "PRODATA_PORT": str(PORT), "PRODATA_STORAGE_DIR": str(tmp / "dados"), "PRODATA_SECRETS_BACKEND": "memory", "PRODATA_USUARIO": "ana", "PRODATA_JIRA_TEST_BASE": f"http://127.0.0.1:{FAKE_JIRA}"}
+        env = {**os.environ, "PRODATA_PORT": str(PORT), "PRODATA_STORAGE_DIR": str(tmp / "dados"), "PRODATA_SECRETS_BACKEND": "memory", "PRODATA_USUARIO": "ana", "PRODATA_JIRA_TEST_BASE": f"http://127.0.0.1:{FAKE_JIRA}",
+               "PRODATA_CONFERIR_LOTE_MS": "800"}  # a barra do grande volume visível no print (spec 053; só age no grande volume)
         uv = shutil.which("uv") or "uv"
         server = subprocess.Popen([uv, "run", "prodata"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         fake = subprocess.Popen([sys.executable, str(ROOT / "tests/jira_fake.py"), str(FAKE_JIRA), "40"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603

@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from prodata.domain.execution import AnchorSummary, ColumnSummary, LogEntry, NodeResult
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import limits, node_context
+from prodata.engine.meter import Meter, tap
 from prodata.engine.profiling import simple_type
 from prodata.errors import ProdataError
 from prodata.ingestion import arrow_parts
@@ -39,6 +40,8 @@ from prodata.nodes.base import NotStreamableError, whole_table_reason
 log = logging.getLogger(__name__)
 
 PLAN = "plano"  # (caixa, saída) -> LazyFrame, durante a execução
+# (caixa, saída) -> as caixas que o plano carrega e os contadores das fontes dele (o progresso, RF-5331, RF-5332)
+LINEAGE = "linhagem"
 SAMPLE_ROWS = 2000
 
 
@@ -49,6 +52,7 @@ def start(progress: dict[str, Any], workflow: Workflow, loop_members: set[str]) 
     progress["mode"] = "large" if workflow.execution.mode == "large" else "memory"
     progress["mode_reason"] = ""
     progress[PLAN] = {}
+    progress[LINEAGE] = {}
     progress["fora_do_plano"] = set(loop_members)
     progress.setdefault("keep_alive", [])
 
@@ -118,6 +122,8 @@ def finish(progress: dict[str, Any]) -> None:
         except Exception as exc:  # fechar não pode derrubar o fim da execução; fica no log
             log.warning("Não foi possível fechar %r ao fim do plano: %s", item, exc)
     progress.pop(PLAN, None)
+    progress.pop(LINEAGE, None)
+    _running(progress, set(), [])
     progress.pop("fora_do_plano", None)
 
 
@@ -247,6 +253,9 @@ def _stream(
     hold: bool,
 ) -> NodeResult | None:
     plan: dict[tuple[str, str], pl.LazyFrame] = progress[PLAN]
+    lineage: dict[tuple[str, str], tuple[frozenset[str], list[Meter]]] = progress.setdefault(LINEAGE, {})
+    carried: set[str] = set()
+    meters: list[Meter] = []
     ports = {p.id: p for p in spec.inputs}
     lazy_inputs: dict[str, pl.LazyFrame] = {}
     fps: dict[str, str] = {}
@@ -265,6 +274,11 @@ def _stream(
         lf = plan.get((edge.source, edge.source_handle))
         if lf is None:
             lf = _from_cache(runner, workflow, edge.source, edge.source_handle)
+            lf = _tapped(lf, meters, _cached_rows(runner, workflow, edge.source, edge.source_handle))
+        else:
+            ids, theirs = lineage.get((edge.source, edge.source_handle), (frozenset(), []))
+            carried |= ids
+            meters += [m for m in theirs if m not in meters]
         if lf is None:
             return NodeResult(
                 status="skipped", annotation=annotation, error=f"Entrada [{port.label}] indisponível."
@@ -283,22 +297,33 @@ def _stream(
     )
     fp = runner._fingerprint(node, spec, cfg, ctx, inputs)
     started = time.perf_counter()
-    if (reused := _reuse(runner, workflow, node, spec, fp, annotation, plan)) is not None:
+    if (reused := _reuse(runner, workflow, node, spec, fp, annotation, plan, lineage)) is not None:
         fingerprints[node.id] = fp
         return reused
+    together = sorted(carried | {node.id})  # as caixas que rodam juntas quando o plano for ao disco
     try:
+        if spec.side_effect:  # o Output Data grava em partes dentro da própria caixa
+            _running(progress, set(together), meters)
         out = spec.lazy(ctx, cfg)  # type: ignore[misc]
+        if not spec.inputs:  # uma fonte: o contador das linhas lidas
+            meter = Meter(out.rows, out.rows_estimated)
+            out.tables = {p: tap(lf, meter, filter_below=out.filter_below) for p, lf in out.tables.items()}
+            meters = [meter]
         order = set(progress.get("order") or [])
         if spec.side_effect:  # Output Data: já gravou em partes
             runner.cache.drop(workflow.id, node.id)
             plan.update({(node.id, p): lf for p, lf in out.tables.items()})
             fingerprints[node.id] = fp
             return NodeResult(
-                status="executed", elapsed_ms=_ms(started), annotation=annotation, extra=out.extra
+                status="executed",
+                elapsed_ms=_ms(started),
+                annotation=annotation,
+                extra={**out.extra, **_with(carried)},
             )
         if not any(_ends_plan(workflow, node, p, order) for p in out.tables):
             runner.cache.drop(workflow.id, node.id)  # parte do mesmo plano: nada é lido nem guardado aqui
             plan.update({(node.id, p): lf for p, lf in out.tables.items()})
+            lineage.update({(node.id, p): (frozenset(together), meters) for p in out.tables})
             fingerprints[node.id] = fp
             return NodeResult(
                 status="executed",
@@ -306,6 +331,7 @@ def _stream(
                 annotation=annotation,
                 extra={**out.extra, "plano": True},
             )
+        _running(progress, set(together), meters)
         summary, sizes = _sink(runner, workflow, node, out.tables)
     except NotStreamableError:
         return None  # a configuração pediu a tabela inteira na hora (ex.: Excel com várias tabelas)
@@ -318,13 +344,12 @@ def _stream(
         workflow.id, node.id, list(out.tables), fingerprint=fp, extra=out.extra, elapsed_ms=elapsed,
         port_bytes=sizes, summary=summary,
     )  # fmt: skip
-    plan.update(
-        {(node.id, p): arrow_parts.scan(runner.cache.table_path(workflow.id, node.id, p)) for p in out.tables}
-    )
+    _from_disk(runner, workflow, node.id, summary, plan, lineage)
     fingerprints[node.id] = fp
     return NodeResult(
-        status="executed", elapsed_ms=elapsed, anchors=summary, annotation=annotation, extra=out.extra
-    )
+        status="executed", elapsed_ms=elapsed, anchors=summary, annotation=annotation,
+        extra={**out.extra, **_with(carried)},
+    )  # fmt: skip
 
 
 def _from_cache(runner: Any, workflow: Workflow, node_id: str, port: str) -> pl.LazyFrame | None:
@@ -340,7 +365,7 @@ def _from_cache(runner: Any, workflow: Workflow, node_id: str, port: str) -> pl.
 
 def _reuse(
     runner: Any, workflow: Workflow, node: Node, spec: ToolSpec, fp: str, annotation: str,
-    plan: dict[tuple[str, str], pl.LazyFrame],
+    plan: dict[tuple[str, str], pl.LazyFrame], lineage: dict[tuple[str, str], tuple[frozenset[str], list[Meter]]],
 ) -> NodeResult | None:  # fmt: skip
     """O resultado guardado continua valendo (mesma impressão digital e no disco): o plano segue dali."""
     cached = runner.cache.get(workflow.id, node.id)
@@ -350,7 +375,7 @@ def _reuse(
     if not paths or not all(p.is_file() for p in paths.values()):
         return None
     summary = cached.summary or {p: _summary_of(path)[0] for p, path in paths.items()}
-    plan.update({(node.id, p): arrow_parts.scan(path) for p, path in paths.items()})
+    _from_disk(runner, workflow, node.id, summary, plan, lineage)
     return NodeResult(
         status="cached",
         elapsed_ms=cached.elapsed_ms,
@@ -358,6 +383,48 @@ def _reuse(
         annotation=annotation,
         extra=cached.extra,
     )
+
+
+def _running(progress: dict[str, Any], together: set[str], meters: list[Meter]) -> None:
+    """O plano que está indo para o disco agora: as caixas juntas e os contadores das fontes dele (o andamento)."""
+    progress["plan_nodes"] = sorted(together) if len(together) > 1 else []
+    progress["medidores"] = list(meters)
+    progress["medindo_desde"] = time.perf_counter()
+
+
+def _with(carried: set[str]) -> dict[str, Any]:
+    """No relatório da caixa que foi ao disco: as caixas do plano que rodaram junto com ela."""
+    return {"plano_com": sorted(carried)} if carried else {}
+
+
+def _tapped(lf: pl.LazyFrame | None, meters: list[Meter], rows: int | None) -> pl.LazyFrame | None:
+    """O resultado lido do disco também conta como fonte do plano (o total é exato)."""
+    if lf is None:
+        return None
+    meter = Meter(rows)
+    meters.append(meter)
+    return tap(lf, meter)
+
+
+def _cached_rows(runner: Any, workflow: Workflow, node_id: str, port: str) -> int | None:
+    entry = runner.cache.get(workflow.id, node_id)
+    summary = (
+        (entry.summary or {}).get(port) if entry is not None and isinstance(entry.summary, dict) else None
+    )
+    return summary.row_count if summary is not None else None
+
+
+def _from_disk(
+    runner: Any, workflow: Workflow, node_id: str, summary: dict[str, AnchorSummary],
+    plan: dict[tuple[str, str], pl.LazyFrame], lineage: dict[tuple[str, str], tuple[frozenset[str], list[Meter]]],
+) -> None:  # fmt: skip
+    """O que foi para o disco vira fonte do plano das caixas seguintes, com um contador (o total é exato)."""
+    for port, anchor in summary.items():
+        meter = Meter(anchor.row_count)
+        plan[(node_id, port)] = tap(
+            arrow_parts.scan(runner.cache.table_path(workflow.id, node_id, port)), meter
+        )
+        lineage[(node_id, port)] = (frozenset(), [meter])
 
 
 def _sink(

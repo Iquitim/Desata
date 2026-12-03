@@ -112,6 +112,7 @@ function buildNode(n, hidden) {
   missingBadge(n),
   driftBadge(n),
   loopBadge(n),
+  planBadge(n),
   timingBadge(n.id),
   commentBadge(n),
   cleaningBadge(n),
@@ -138,7 +139,8 @@ function nodeKey(n, hidden) {
     timingOf(n.id)?.text || null, timingOf(n.id)?.level || null, // tempo nas caixas (spec 041)
     loopProblems().get(n.id) || null, // erro de desenho do laço (spec 041)
     Boolean(schemaChange(n.id)), driftHit(n.id)?.join(',') || null, // formato da fonte mudou (spec 046)
-    commentCount(n.id), cleaningCount(n.id), newsOf(n.id)?.novo ? newsOf(n.id).texto : null]); // comentários abertos e recomendações de limpeza (spec 048)
+    commentCount(n.id), cleaningCount(n.id), newsOf(n.id)?.novo ? newsOf(n.id).texto : null, // comentários abertos e recomendações de limpeza (spec 048)
+    Boolean(res?.extra?.plano)]); // parte do mesmo plano (spec 053)
 }
 
 /**
@@ -147,16 +149,53 @@ function nodeKey(n, hidden) {
  */
 export function showProgress(progress) {
   const order = new Set(progress?.order || []);
+  const plan = new Set(progress?.plan_nodes || []); // spec 053: as caixas do plano que vai ao disco agora
+  const fraction = progress?.andamento?.fraction ?? null;
   for (const [id, { el }] of nodeEls) {
     const done = progress?.done?.[id];
-    el.classList.toggle('run-now', !!progress && progress.running === id && !done);
-    el.classList.toggle('run-done', !!done);
+    const now = !!progress && progress.running === id && !done;
+    const inPlan = !!progress && plan.has(id);
+    el.classList.toggle('run-now', now);
+    el.classList.toggle('run-done', !!done && !inPlan);
     el.classList.toggle('run-wait', !!progress && order.has(id) && !done && progress.running !== id);
+    el.classList.toggle('run-plan', inPlan);
+    planChip(el, inPlan);
+    progressBar(el, now || inPlan ? fraction : null);
   }
   els.viewport.classList.toggle('is-running', !!progress);
   const running = progress?.running || null;
   setFlowTarget(running);
   emit('canvas:running', running); // o minimapa marca a caixa da vez (spec 055)
+}
+
+/** A barra fina no rodapé do cartão (spec 053, RF-5332): só com a porcentagem de verdade; sem total, nada. */
+function progressBar(el, fraction) {
+  let bar = el.querySelector(':scope > .node-progress');
+  if (fraction == null) { bar?.remove(); return; }
+  if (!bar) {
+    bar = h('span', { class: 'node-progress', role: 'progressbar', 'aria-label': 'Andamento da leitura', 'aria-valuemin': '0', 'aria-valuemax': '100' },
+      h('span', { class: 'node-progress-fill' }));
+    el.append(bar);
+  }
+  const pct = Math.round(fraction * 100);
+  bar.setAttribute('aria-valuenow', String(pct));
+  bar.firstChild.style.width = `${Math.max(2, fraction * 100)}%`;
+}
+
+/** Durante a execução, as caixas que rodam juntas num plano só (spec 053, RF-5332). */
+function planChip(el, on) {
+  const chip = el.querySelector(':scope > .node-plan-chip');
+  if (!on) { chip?.remove(); return; }
+  if (!chip) el.append(h('span', { class: 'node-plan-chip', title: 'Estas caixas leem e calculam juntas, em partes, numa leitura só' }, icon('stack', 11), 'parte do mesmo plano'));
+}
+
+/** Depois de executar no grande volume: a caixa do meio do plano não guarda resultado (spec 053, RF-5312). */
+function planBadge(n) {
+  if (!nodeResult(n.id)?.extra?.plano) return null;
+  return h('span', {
+    class: 'node-plan',
+    title: 'Parte do mesmo plano: esta caixa leu e calculou junto com as seguintes, em partes, e não guarda resultado próprio. O resultado está na caixa seguinte que foi ao disco.',
+  }, icon('stack', 11), 'no plano');
 }
 
 export function renderNodes() {

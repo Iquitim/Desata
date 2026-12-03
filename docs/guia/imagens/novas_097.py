@@ -36,6 +36,7 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("parar_no_meio", lambda: _parar_no_meio(pg, shot)),
         ("memoria_pergunta", lambda: _memoria_pergunta(pg, shot)),
         ("modo_execucao", lambda: _modo_execucao(pg, shot)),
+        ("progresso_plano", lambda: _progresso_plano(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -369,3 +370,48 @@ def _modo_execucao(pg: Any, shot: Shot) -> None:
     shot(dlg, "modo-execucao")
     dlg.locator("button", has_text="Cancelar").click()
     pg.wait_for_timeout(300)
+
+
+def _progresso_plano(pg: Any, shot: Shot) -> None:
+    """RF-5331, RF-5332: no grande volume, as três caixas do plano juntas, com a barra fina e a porcentagem na barra de
+    status. 6 mi de linhas de verdade; o servidor do gerador tem a pausa por lote (PRODATA_CONFERIR_LOTE_MS)."""
+    import tempfile
+
+    import polars as pl
+
+    folder = Path(tempfile.mkdtemp(prefix="guia-progresso-"))
+    csv = folder / "transacoes_grandes.csv"
+    n = pl.int_range(0, 6_000_000)
+    pl.LazyFrame().select(
+        n.alias("id"), pl.format("U{}", n % 27).alias("uf"), (n * 1.5).alias("valor")
+    ).sink_csv(csv, separator=";")
+    pg.request.post(
+        pg.url.split("/#")[0].rstrip("/") + "/api/datasets",
+        multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
+        timeout=300000,
+    )
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.evaluate(
+        """() => {
+          const A = window.__A;
+          window.__S.mutate((wf) => { wf.execution = { mode: 'large' }; });
+          const a = A.addNode('io.input_data', 160, 220, { dataset: 'transacoes_grandes.csv', __label: 'Transações do ano' }).id;
+          const f = A.addNode('prep.formula', 420, 220, { formulas: [{ column: 'com_imposto', expression: '[valor] * 1.1' }], __label: 'Valor com imposto' }).id;
+          const s = A.addNode('transform.summarize', 680, 220, { group_by: ['uf'],
+            aggregations: [{ column: 'com_imposto', agg: 'sum', alias: 'total' }], __label: 'Total por UF' }).id;
+          A.connect(a, 'out', f, 'in');
+          A.connect(f, 'out', s, 'in');
+        }"""
+    )
+    pg.wait_for_timeout(600)
+    pg.evaluate(
+        "() => { if (!window.__S.store.running) import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+    )
+    pg.wait_for_function(
+        "() => Number(document.querySelector('.node .node-progress')?.getAttribute('aria-valuenow') || 0) >= 30",
+        timeout=120000,
+    )
+    _quiet(pg)
+    shot(pg, "progresso-plano")
+    pg.wait_for_function("() => !window.__S.store.running", timeout=300000)

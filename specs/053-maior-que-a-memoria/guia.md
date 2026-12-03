@@ -144,3 +144,26 @@ maiores que a memória) ou deixar o programa decidir.
 - Nada some: o que foi para o disco volta quando alguma caixa ou a tela precisar. Só fica um pouco mais lento.
 
 - **Sem print novo** (o painel de desempenho é das telas da 051).
+
+## Progresso de verdade (T07 — RF-5331..5333)
+
+### Como funciona
+- **No grande volume**, quando o plano roda, a barra de status mostra as linhas lidas sobre o total: "lendo 3,2 mi de
+  ~10 mi linhas (32%)". O "~" diz que o total é uma estimativa (CSV e JSON Lines, por uma amostra); Arrow e o
+  resultado que já estava no disco têm o total exato. Depois de 10% e de 5 segundos, aparece quanto falta: "· faltam
+  ~40 s".
+- **No desenho**, as caixas que rodam juntas ganham o selo "parte do mesmo plano", a borda tracejada e uma barra fina
+  no rodapé do cartão, que sobe com a leitura. Depois da execução, as caixas do meio do plano ficam com o selo "no
+  plano": elas não guardam resultado próprio; o resultado está na caixa seguinte que foi ao disco.
+- **Sem total, sem porcentagem:** o Parquet pula partes do arquivo pelo filtro, e o banco nem sempre diz quantas
+  linhas vêm; aí aparece só a contagem ("lidas 1,2 mi linhas"), nunca uma barra que finge andar.
+- **Banco no grande volume:** enquanto grava em lotes, mostra as linhas gravadas (e a porcentagem, quando o modo
+  Automático contou as linhas antes).
+- **No modo memória**, a biblioteca lê cada fonte de uma vez, sem passos no meio: fica o "Executando…" de sempre.
+
+### Dica
+- A estimativa do que falta melhora conforme a leitura avança: nos primeiros segundos, ela ainda não aparece.
+
+- **Print:** `progresso-plano.png` (três caixas do plano no meio da leitura de 6 mi de linhas, com a barra e a frase
+  da barra de status). O gerador sobe o servidor com uma pausa por lote (`PRODATA_CONFERIR_LOTE_MS`), porque num
+  computador rápido 6 mi de linhas leem em décimos de segundo.

@@ -58,6 +58,9 @@ def build(
     ctx.subflow_signature = lambda child: subflow.signature(runner, child)
     if progress is not None:
         ctx.report = lambda text: progress.__setitem__("detail", text)
+        ctx.report_progress = lambda done, total, unit: progress.__setitem__(
+            "andamento_caixa", {"done": done, "total": total, "unit": unit}
+        )
     return ctx
 
 

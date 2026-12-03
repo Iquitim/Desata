@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import socket
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -142,7 +143,13 @@ def _execute_stream(uri: str, query: str, pre_execution: list[str] | None) -> An
     )
 
 
-def read_sql_to_file(conn: Connection, password: str, query: str, target: Path) -> bool:
+def read_sql_to_file(
+    conn: Connection,
+    password: str,
+    query: str,
+    target: Path,
+    on_batch: Callable[[int], None] | None = None,
+) -> bool:
     """Grande volume (spec 053, RF-5312): grava o resultado da consulta num Arrow, lote a lote, para o plano ler em
     partes; a memória fica no tamanho de um lote. Mesma consulta, mesmas travas de só leitura e mesmo driver de
     ``read_sql``. Devolve ``False`` quando a conexão não lê em lotes (ODBC): quem chama lê como no modo memória."""
@@ -156,9 +163,13 @@ def read_sql_to_file(conn: Connection, password: str, query: str, target: Path) 
     pre = ["SET default_transaction_read_only = on"] if conn.kind == "postgres" else None
     try:
         reader = _execute_stream(uri, sql, pre)
+        written = 0
         with pa.ipc.new_file(str(target), reader.schema) as writer:
             for batch in reader:
                 writer.write_batch(batch)
+                written += batch.num_rows
+                if on_batch is not None:
+                    on_batch(written)  # o progresso (spec 053, RF-5331)
     except Exception as exc:  # o driver lança erros genéricos com a mensagem do banco
         raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
     return True

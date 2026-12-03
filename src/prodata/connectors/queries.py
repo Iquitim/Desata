@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -62,10 +63,18 @@ def read_definition(
     return sql.read_sql(conn, connections.password(conn.id), definition.to_sql(connections), limit=limit)
 
 
-def read_definition_to_file(definition: QueryDefinition, connections: ConnectionStore, target: Path) -> bool:
-    """Grava o resultado da consulta num Arrow, lote a lote (spec 053). ``False``: a conexão não lê em lotes."""
+def read_definition_to_file(
+    definition: QueryDefinition,
+    connections: ConnectionStore,
+    target: Path,
+    on_batch: Callable[[int], None] | None = None,
+) -> bool:
+    """Grava o resultado da consulta num Arrow, lote a lote (spec 053). ``False``: a conexão não lê em lotes.
+    ``on_batch`` recebe as linhas gravadas até ali (o progresso, RF-5331)."""
     conn = connections.get(definition.connection)
-    return sql.read_sql_to_file(conn, connections.password(conn.id), definition.to_sql(connections), target)
+    return sql.read_sql_to_file(
+        conn, connections.password(conn.id), definition.to_sql(connections), target, on_batch
+    )
 
 
 def count_definition(definition: QueryDefinition, connections: ConnectionStore) -> int | None:

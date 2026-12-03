@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+import pyarrow as pa
 
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.jira_model import source_jira_id
@@ -20,8 +21,9 @@ from prodata.connectors.queries import read_definition_to_file, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import LABEL_NAMES
 from prodata.errors import InvalidInputError, NotFoundError
-from prodata.ingestion import arrow_parts
+from prodata.ingestion import arrow_parts, estimate
 from prodata.ingestion.folders import folder_warnings, source_folder_id
+from prodata.ingestion.readers import resolve_options
 from prodata.ingestion.scan import scan_table, temporary
 from prodata.nodes.atomic import atomic_path
 from prodata.nodes.base import REGISTRY, LazyOutput, NodeContext, NotStreamableError, lazy_of
@@ -33,7 +35,18 @@ from prodata.services.audit import log_export
 def _whole(ctx: NodeContext, cfg: Any) -> LazyOutput:
     """Lida como no modo memória; as caixas seguintes continuam em partes."""
     out = REGISTRY["io.input_data"].run(ctx, cfg)
-    return LazyOutput(tables={p: t.lazy() for p, t in out.tables.items()}, extra=out.extra)
+    rows = sum(t.height for t in out.tables.values())
+    return LazyOutput(tables={p: t.lazy() for p, t in out.tables.items()}, extra=out.extra, rows=rows)
+
+
+def _rows_of(path: Any, options: Any) -> tuple[int | None, bool, bool]:
+    """Para o progresso: (linhas, é estimativa, a leitura pula linhas pelo filtro). Parquet e Arrow pelos metadados;
+    CSV e JSON Lines por uma amostra."""
+    found = estimate.estimate_file(path, options)
+    if found is None:
+        return None, False, False
+    fmt = resolve_options(path, options).format
+    return found.rows, fmt not in ("parquet", "arrow"), fmt == "parquet"
 
 
 @lazy_of("io.input_data")
@@ -56,6 +69,7 @@ def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
     if scanned is None:
         return _whole(ctx, cfg)
     lf, notes = scanned
+    rows, estimated, below = _rows_of(path, cfg)
     extra: dict[str, Any] = {
         "source_modified": info.modified_at.isoformat() if info.modified_at else None,
         "source_read_at": now_iso(),
@@ -64,7 +78,9 @@ def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
         extra["source_linked"] = info.linked_path
     if notes:
         extra["warnings"] = notes
-    return LazyOutput(tables={"out": lf}, extra=extra)
+    return LazyOutput(
+        tables={"out": lf}, extra=extra, rows=rows, rows_estimated=estimated, filter_below=below
+    )
 
 
 def _query(ctx: NodeContext, cfg: InputDataConfig, query_id: str) -> LazyOutput:
@@ -74,11 +90,18 @@ def _query(ctx: NodeContext, cfg: InputDataConfig, query_id: str) -> LazyOutput:
     query = ctx.queries.get(query_id)
     target = temporary(".arrow")
     ctx.keep_alive.append(target)
-    if not read_definition_to_file(query, ctx.connections, target.path):
+    known = (ctx.estimates or {}).get(ctx.node_id)  # a contagem que o modo Automático já fez, se fez
+    total = known.rows if known is not None else None
+    if not read_definition_to_file(
+        query, ctx.connections, target.path, on_batch=lambda done: ctx.report_progress(done, total, "linhas")
+    ):
         return _whole(ctx, cfg)
+    with pa.OSFile(str(target.path), "rb") as handle:
+        rows = int(pa.ipc.open_file(handle).count_rows())
     return LazyOutput(
         tables={"out": arrow_parts.scan(target.path)},
         extra={"source": query.name, "source_read_at": now_iso()},
+        rows=rows,
     )
 
 
@@ -120,7 +143,13 @@ def _folder(ctx: NodeContext, cfg: InputDataConfig, folder_id: str) -> LazyOutpu
     }
     extra["folder_files"] = [p.name for p in files]
     extra = folder_warnings(extra, odd, seen, files[0].name)
-    return LazyOutput(tables={"out": pl.concat(frames, how="diagonal_relaxed")}, extra=extra)
+    found = estimate.estimate_files(files, source)  # para o progresso: a soma, pelo fator do 1º arquivo
+    return LazyOutput(
+        tables={"out": pl.concat(frames, how="diagonal_relaxed")},
+        extra=extra,
+        rows=found.rows if found is not None else None,
+        rows_estimated=True,
+    )
 
 
 def _output_refuse(cfg: OutputDataConfig) -> str | None:

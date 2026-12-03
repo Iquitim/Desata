@@ -1446,6 +1446,102 @@ def modo_grande_volume(pg: Page) -> None:
         base.stop_server(server)
 
 
+PORT_PROGRESS = 8799
+
+
+def progresso_real(pg: Page) -> None:
+    """RF-5331..5333, CA-04: no grande volume, uma leitura de 6 mi de linhas mostra a porcentagem subindo de verdade
+    na barra de status e na barra fina do cartão, e as três caixas com o selo "parte do mesmo plano". A Formula no
+    caminho dá o ritmo (cada lote passa pelo código da fórmula). Depois, a Formula fica com o selo "no plano"."""
+    import polars as pl
+
+    folder = Path(tempfile.mkdtemp(prefix="conferir-progresso-"))
+    csv = folder / "transacoes.csv"
+    n = pl.int_range(0, 6_000_000)
+    pl.LazyFrame().select(
+        n.alias("id"), pl.format("U{}", n % 27).alias("uf"), (n * 1.5).alias("valor")
+    ).sink_csv(csv, separator=";")
+    # Nesta máquina, 6 mi de linhas leem em ~0,2 s: a pausa por lote (só da conferência; os lotes correm em paralelo,
+    # uma pausa por thread) deixa a barra visível; o
+    # plano, a leitura e o contador são os de verdade.
+    server = base.start_server(folder / "dados", PORT_PROGRESS, "ana", {"PRODATA_CONFERIR_LOTE_MS": "800"})
+    page = pg.context.new_page()
+    try:
+        resp = page.request.post(  # antes de abrir a tela, como nas outras conferências
+            f"http://127.0.0.1:{PORT_PROGRESS}/api/datasets",
+            multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
+            timeout=300000,
+        )
+        check("o CSV de 6 mi de linhas sobe", resp.ok, resp.status)
+        base.ready(page, f"http://127.0.0.1:{PORT_PROGRESS}/")
+        base.new_flow(page)
+        ids = page.evaluate(
+            """() => {
+              const A = window.__A;
+              // o modo antes das caixas: a execução automática, que roda quando o fluxo muda, já sai no grande volume
+              window.__S.mutate((wf) => { wf.execution = { mode: 'large' }; });
+              const a = A.addNode('io.input_data', 120, 200, { dataset: 'transacoes.csv', __label: 'Transações' }).id;
+              const f = A.addNode('prep.formula', 380, 200, { formulas: [{ column: 'dobro', expression: '[valor] * 2' }] }).id;
+              const s = A.addNode('transform.summarize', 640, 200, { group_by: ['uf'],
+                aggregations: [{ column: 'dobro', agg: 'sum', alias: 'total' }, { agg: 'count_all' }] }).id;
+              A.connect(a, 'out', f, 'in');
+              A.connect(f, 'out', s, 'in');
+              return { a, f, s };
+            }"""
+        )
+        page.wait_for_timeout(600)  # a execução automática começa sozinha; sem ela, o Executar
+        page.evaluate(
+            "() => { if (!window.__S.store.running) import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+        )
+        bar = page.locator(".node .node-progress").first
+        bar.wait_for(timeout=120000)
+        steps: list[int] = []
+        texts: list[str] = []
+        together = 0
+        shot = False
+        for _ in range(60):
+            if not page.locator(".node .node-progress").count():
+                break
+            value = bar.get_attribute("aria-valuenow")
+            if value is not None and (not steps or int(value) != steps[-1]):
+                steps.append(int(value))
+            texts.append(page.locator("#statusbar").inner_text())
+            together = max(together, page.locator(".node.run-plan .node-plan-chip").count())
+            if not shot and steps and steps[-1] >= 20:
+                _shots(page, "progresso-plano")  # no meio da leitura, nos dois temas
+                shot = True
+            page.wait_for_timeout(100)
+        check(
+            "a barra fina do cartão sobe de verdade, em vários passos",
+            len(steps) >= 3 and steps == sorted(steps),
+            steps,
+        )
+        check(
+            "a barra de status diz as linhas lidas sobre o total estimado e a porcentagem",
+            any("lendo" in x and "de ~" in x and "linhas (" in x for x in texts),
+            texts[-3:],
+        )
+        check('as três caixas aparecem juntas, com o selo "parte do mesmo plano"', together == 3, together)
+        page.wait_for_function("() => !window.__S.store.running", timeout=300000)
+        report = page.evaluate("() => window.__S.store.execution")
+        check(
+            "o fluxo termina e o resumo sai certo (27 grupos)",
+            report["node_results"][ids["s"]]["anchors"]["out"]["row_count"] == 27,
+            report["node_results"][ids["s"]].get("error"),
+        )
+        badge = page.locator(f'.node[data-id="{ids["f"]}"] .node-plan')
+        check(
+            'depois, a Formula fica com o selo "no plano"',
+            badge.count() == 1 and "no plano" in badge.inner_text(),
+        )
+        check("e nada de barra nem do selo de execução sobrando",
+              page.locator(".node-progress").count() == 0 and page.locator(".node-plan-chip").count() == 0)  # fmt: skip
+        _shots(page, "progresso-depois")
+    finally:
+        page.close()
+        base.stop_server(server)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1460,6 +1556,7 @@ CHECKS_097 = {
     "parar_isolada": parar_isolada,
     "memoria_estimada": memoria_estimada,
     "modo_grande_volume": modo_grande_volume,
+    "progresso_real": progresso_real,
 }
 
 

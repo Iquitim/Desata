@@ -2383,6 +2383,13 @@ def start_server(
         "PRODATA_STORAGE_DIR": str(data),
         "PRODATA_SECRETS_BACKEND": "memory",
     }
+    try:  # um servidor que sobrou (de uma conferência interrompida) responderia no lugar deste, com o código antigo
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2)
+        raise SystemExit(
+            f"A porta {port} já tem um servidor rodando (de uma conferência interrompida?): feche-o antes."
+        )
+    except OSError:
+        pass
     uv = shutil.which("uv") or "uv"
     quiet = subprocess.DEVNULL
     server = subprocess.Popen([uv, "run", "prodata"], cwd=ROOT, env=env, stdout=quiet, stderr=quiet)  # noqa: S603

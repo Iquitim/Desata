@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from prodata.engine import meter
 from prodata.engine.run_queue import RunQueue
 
 
@@ -40,6 +41,9 @@ def begin_node(progress: dict[str, Any], node_id: str, name: str, *, interruptib
     progress["node_started"] = time.perf_counter()
     progress["interruptible"] = interruptible
     progress["detail"] = None
+    progress["andamento_caixa"] = None  # o progresso de verdade da caixa da vez (spec 053)
+    progress["medidores"] = []
+    progress["plan_nodes"] = []
 
 
 def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) -> dict[str, Any]:
@@ -59,6 +63,9 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
     cancelling = bool(current.get("cancel"))
     interruptible = bool(current.get("interruptible"))
     detail = current.get("detail")
+    measured = andamento(current, started)
+    if measured is not None:
+        detail = measured["text"]
     if cancelling and current.get("running"):
         if not interruptible:
             name = str(current.get("running_name") or current["running"])
@@ -75,4 +82,22 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
         "interruptible": interruptible,
         "running_elapsed_s": round(elapsed, 1),
         "waiting_external": current.get("waiting_external"),
+        "andamento": measured,  # spec 053, RF-5331..5333
+        "plan_nodes": list(current.get("plan_nodes") or []),
     }
+
+
+def andamento(current: dict[str, Any], node_started: float | None) -> dict[str, Any] | None:
+    """O progresso de verdade: os contadores do plano que está indo para o disco (grande volume) ou o que a caixa
+    informou (o banco gravando em lotes). ``None``: nada a medir (a tela fica no "Executando…")."""
+    if meters := current.get("medidores"):
+        return meter.snapshot(
+            meters, float(current.get("medindo_desde") or node_started or time.perf_counter())
+        )
+    box = current.get("andamento_caixa")
+    if box:
+        elapsed = time.perf_counter() - float(node_started or time.perf_counter())
+        return meter.describe(
+            int(box["done"]), box.get("total"), str(box.get("unit") or "linhas"), False, elapsed
+        )
+    return None

@@ -106,6 +106,8 @@ class NodeContext:
     apis: ApiStore | None = None
     # Andamento dentro da caixa, para a barra de status: "37/500 chamadas".
     report: Callable[[str], None] = lambda _text: None
+    # Progresso de verdade (spec 053, RF-5331..5333): feitas, total (``None``: sem total) e a unidade.
+    report_progress: Callable[[int, int | None, str], None] = lambda _done, _total, _unit: None
     # Constantes que a caixa usa (spec 028), já com o valor: a API lê as dela nos parâmetros fixos.
     constants: dict[str, Any] = field(default_factory=dict)
     jira: Any = None  # JiraStore (spec 030)
@@ -193,6 +195,11 @@ class LazyOutput:
 
     tables: dict[str, pl.LazyFrame] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
+    # Numa fonte, para o progresso (RF-5331): quantas linhas ela tem (``None``: não se sabe), se o número é uma
+    # estimativa e se a leitura pula linhas pelo filtro (o Parquet pula grupos de linhas: aí só a contagem vale).
+    rows: int | None = None
+    rows_estimated: bool = False
+    filter_below: bool = False
 
 
 RunFn = Callable[[NodeContext, Any], NodeOutput]

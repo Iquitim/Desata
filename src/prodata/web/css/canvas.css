@@ -260,6 +260,22 @@ g.edge.held .edge-line { stroke: var(--marca-org, #a9852f); stroke-dasharray: 6 
 .node.run-done .node-card { transition: opacity 0.2s; }
 @keyframes pulse-dot { 50% { transform: scale(1.5); } }
 
+/* Progresso de verdade e plano único do grande volume (spec 053, RF-5331..5333). */
+.node-progress {
+  position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 4px; height: 3px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); overflow: hidden; pointer-events: none;
+}
+.node-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s ease-out; }
+.node.run-plan .node-card { border-color: var(--accent); border-style: dashed; }
+.node-plan-chip, .node-plan {
+  position: absolute; z-index: 3; right: 8px; top: -9px; display: inline-flex; align-items: center; gap: 3px;
+  height: 17px; padding: 0 6px; border-radius: 999px; font: 600 var(--fs-2xs) var(--font); white-space: nowrap;
+  box-shadow: var(--shadow-sm); pointer-events: auto;
+}
+.node-plan-chip { background: var(--accent); color: var(--surface); }
+.node-plan { background: var(--surface); color: var(--text-2); border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.node-plan .icon { color: var(--accent); }
+
 /* Animações discretas (spec 025): só ao executar e ao criar. Com o programa parado, nada se move. */
 .edge-flow { fill: none; stroke: var(--accent); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 1 13; pointer-events: none; animation: edge-flow .7s linear infinite; }
 @keyframes edge-flow { to { stroke-dashoffset: -14; } }
@@ -279,6 +295,7 @@ g.edge.held .edge-line { stroke: var(--marca-org, #a9852f); stroke-dasharray: 6 
 @keyframes node-enter { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .node.run-now .node-card, .node.run-now .node-status { animation: none; }
+  .node-progress-fill { transition: none; }
   .edge-flow { display: none; }
   .node.run-done .node-card::after { display: none; }
   .edge-new .edge-line, .edge-new .edge-arrow, .node-enter .node-card { animation: none; }
