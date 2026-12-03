@@ -42,11 +42,14 @@
 - `canvas_flip.js`:
   - `flipButton(n)`: o botão com o medidor no canto de cima à esquerda, sobre a borda, como o de excluir no outro canto (os selos de tempo, cache e
     comentários ficam à direita e embaixo; com "fonte ausente", desce), só com a opção ligada; não seleciona nem arrasta.
-  - `nodeBack(n)`: o verso, do tamanho da frente, em três linhas: tempo, origem e selo de aviso; a barra de memória
-    (RAM e só no disco, com o total, e a divisão na legenda e na dica); linhas que entram → que saem (seta e "×3" em
-    vermelho quando a saída passa de 2× a entrada) e o pico ("~ 3,5 GB", a dica com o motivo; sem "~" na caixa
-    isolada). Caixa recolhida: só o tempo e a barra. Não executada: "Ainda não executada"; com erro: o tempo até o
-    erro e o motivo curto.
+  - `nodeBack(n)`: o verso, do tamanho da frente. À esquerda, as **duas pilhas verticais** (revisão de 2026-12-03,
+    pedido do usuário): tempo (esta caixa ÷ a mais lenta do fluxo; do cache, vazia e tracejada) e memória (este
+    resultado ÷ o maior do fluxo, a RAM sólida embaixo e o disco listrado em cima), com um mínimo visível quando há
+    valor; os máximos do fluxo calculados uma vez por relatório. À direita, três linhas: tempo, a origem quando não foi
+    executada agora e o selo de aviso; o tamanho e o pico ("3,1 MB · pico ~2,5 MB"; com disco, "1,2 GB · 0,4 no
+    disco"); linhas que entram → que saem ("×3" em vermelho quando a saída passa de 2× a maior entrada). Caixa
+    recolhida: as duas pilhas e o tempo. Não executada: "Ainda não executada"; com erro: o tempo até o erro e o motivo
+    curto. Com o mapa de calor, a pilha da métrica escolhida usa o tom dele (RF-5134).
   - O verso fica no DOM com a opção ligada, de costas (`backface-visibility`); virar só troca a classe `flipped` no
     elemento que já existe, para a animação de 0,35 s acontecer (refazer o elemento cortaria o giro); "reduzir
     movimento" troca direto. A chave de redesenho da caixa (`canvas_nodes.js`) inclui a opção e os números do verso,
