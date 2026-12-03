@@ -33,16 +33,28 @@ from prodata.nodes.transform import UnionConfig
 _MASK = "__pd_condicao"
 
 
-def _batches(lf: pl.LazyFrame, apply: Callable[[pl.DataFrame], pl.DataFrame]) -> pl.LazyFrame:
-    """O código do modo memória aplicado lote a lote, em partes (spec 053). As funções da linguagem de fórmulas
-    trabalham valor a valor (até ``Sum``, ``Average`` e ``Median`` somam colunas da mesma linha), então cada
-    lote dá o mesmo que a tabela inteira. Antes, o código roda uma vez numa tabela vazia com as mesmas colunas: confere
-    a fórmula (o erro aparece ao montar o plano, como no modo memória) e diz os tipos do resultado.
+def _over(lf: pl.LazyFrame, needed: list[str], apply: Callable[[pl.DataFrame], pl.DataFrame]) -> pl.Expr:
+    """O código do modo memória aplicado lote a lote, só sobre as colunas que ele cita (spec 053). As funções da
+    linguagem de fórmulas trabalham valor a valor (até ``Sum``, ``Average`` e ``Median`` somam colunas da mesma
+    linha), então cada lote dá o mesmo que a tabela inteira. É uma expressão sobre uma estrutura com as colunas
+    citadas: o Polars sabe do que ela depende, então as outras colunas passam direto (ou nem são lidas, quando
+    ninguém as pede). Antes, o código roda uma vez numa tabela vazia: confere a fórmula (o erro aparece ao montar o
+    plano, como no modo memória) e diz os tipos do resultado.
 
-    (O DuckDB lendo o plano do Polars e devolvendo todas as linhas não fica em partes: com 120 mi de linhas, o pico
-    passava de 2 GB. Lote a lote, ficou em ~350 MB.)"""
-    schema = apply(lf.head(0).collect()).schema
-    return lf.map_batches(lambda df: apply(df).cast(schema), schema=schema, streamable=True)
+    (Um ``map_batches`` sobre a tabela inteira escondia do Polars as colunas usadas: a leitura trazia todas.)"""
+    names = lf.collect_schema().names()
+    # sem coluna citada (uma constante), qualquer uma dá o tamanho do lote
+    cited = [c for c in dict.fromkeys(needed) if c in names] or names[:1]
+    probe = apply(lf.select(cited).head(0).collect())
+    dtype = pl.Struct(probe.schema)
+
+    def run(series: pl.Series) -> pl.Series:
+        return apply(series.struct.unnest()).cast(probe.schema).to_struct(_PACK)
+
+    return pl.struct(cited).map_batches(run, return_dtype=dtype, is_elementwise=True)
+
+
+_PACK = "__calculado__"
 
 
 # ------------------------------------------------------------------ Filter
@@ -56,7 +68,12 @@ def filter_lazy(ctx: NodeContext, cfg: FilterConfig) -> LazyOutput:
         if not cfg.expression.strip():
             raise ValueError("Escreva a expressão do filtro.")
         expression = cfg.expression
-        marked = _batches(lf, lambda df: df.with_columns(formula.evaluate_mask(df, expression).alias(_MASK)))
+        mask = _over(
+            lf,
+            formula.referenced_columns(expression),
+            lambda df: pl.DataFrame({_MASK: formula.evaluate_mask(df, expression)}),
+        )
+        marked = lf.with_columns(mask.struct.field(_MASK).alias(_MASK))
     else:
         marked = lf.with_columns(simple_condition(schema, cfg).alias(_MASK))
     return LazyOutput(
@@ -75,9 +92,35 @@ def formula_lazy(ctx: NodeContext, cfg: FormulaConfig) -> LazyOutput:
     """As fórmulas do modo memória (``formula.evaluate_columns``, o mesmo SQL e a mesma conversão de tipo), lote a
     lote: uma fórmula pode usar as colunas criadas pelas anteriores, como no modo memória."""
     rules = [f.model_dump() for f in cfg.formulas]
-    return LazyOutput(
-        tables={"out": _batches(ctx.lazy_input(), lambda df: formula.evaluate_columns(df, rules))}
+    lf = ctx.lazy_input()
+    written = _written(rules)
+    if not written:
+        return LazyOutput(tables={"out": lf})
+    cited = [c for rule in rules for c in formula.referenced_columns(rule.get("expression") or "")]
+    cited += [
+        str(rule.get("existing"))
+        for rule in rules
+        if rule.get("target") == "existing" and rule.get("existing")
+    ]
+    pack = _over(lf, cited, lambda df: formula.evaluate_columns(df, rules).select(written))
+    # as alteradas ficam no lugar delas e as novas vão para o fim, na ordem das fórmulas, como no modo memória
+    out = (
+        lf.with_columns(pack.alias(_PACK))
+        .with_columns(pl.col(_PACK).struct.field(c).alias(c) for c in written)
+        .drop(_PACK)
     )
+    return LazyOutput(tables={"out": out})
+
+
+def _written(rules: list[dict[str, Any]]) -> list[str]:
+    """As colunas que as fórmulas criam ou alteram, na ordem (uma regra incompleta é pulada, como no modo memória)."""
+    out: list[str] = []
+    for rule in rules:
+        replace = rule.get("target") == "existing"
+        column = (rule.get("existing" if replace else "column") or "").strip()
+        if column and (rule.get("expression") or "").strip() and column not in out:
+            out.append(column)
+    return out
 
 
 # ------------------------------------------------------------------ Data Cleansing, Unique, Sort, Sample

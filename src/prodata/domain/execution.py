@@ -77,7 +77,9 @@ class LogEntry(BaseModel):
 class PerfWarning(BaseModel):
     """Aviso de desempenho (spec 051, RF-5141..5146): o critério, o número e a sugestão."""
 
-    kind: Literal["multiplicou", "dominante", "memoria", "disco", "mais_lenta"]
+    kind: Literal[
+        "multiplicou", "dominante", "memoria", "disco", "mais_lenta", "colunas"
+    ]  # colunas: spec 053
     node_id: str | None = None
     numbers: dict[str, float] = Field(default_factory=dict)
     text: str

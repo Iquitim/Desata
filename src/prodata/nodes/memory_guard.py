@@ -44,7 +44,8 @@ def _active(ctx: NodeContext, limit: int) -> bool:
     return not limit and ctx.memory_budget > 0
 
 
-def _scannable(path: Path, options: ReadOptions) -> bool:
+def scannable(path: Path, options: ReadOptions) -> bool:
+    """O arquivo lê em partes no grande volume (CSV, Parquet, Arrow, JSON Lines)."""
     from prodata.ingestion.readers import resolve_options
     from prodata.ingestion.scan import SCANNABLE
 
@@ -59,7 +60,7 @@ def estimate_file(ctx: NodeContext, path: Path, options: ReadOptions, limit: int
     if not _active(ctx, limit):
         return None
     found = estimate.estimate_file(path, options, budget=ctx.memory_budget)
-    return replace(found, parts=_scannable(path, options)) if found else None
+    return replace(found, parts=scannable(path, options)) if found else None
 
 
 def estimate_files(
@@ -69,7 +70,7 @@ def estimate_files(
     if not _active(ctx, limit) or not files:
         return None
     found = estimate.estimate_files(files, options, budget=ctx.memory_budget)
-    return replace(found, parts=all(_scannable(f, options) for f in files)) if found else None
+    return replace(found, parts=all(scannable(f, options) for f in files)) if found else None
 
 
 def estimate_query(

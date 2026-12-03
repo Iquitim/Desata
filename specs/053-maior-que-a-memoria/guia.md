@@ -167,3 +167,21 @@ maiores que a memória) ou deixar o programa decidir.
 - **Print:** `progresso-plano.png` (três caixas do plano no meio da leitura de 6 mi de linhas, com a barra e a frase
   da barra de status). O gerador sobe o servidor com uma pausa por lote (`PRODATA_CONFERIR_LOTE_MS`), porque num
   computador rápido 6 mi de linhas leem em décimos de segundo.
+
+## Aviso das colunas lidas sem uso (T08 — RF-5341)
+
+### Como funciona
+- No modo memória, quando uma fonte de arquivo grande (mais de 100 MB na memória) lê muitas colunas que o fluxo não
+  usa, o aviso de desempenho diz: "Vendas lê 80 colunas, o fluxo usa 6: no modo grande volume só as 6 seriam lidas
+  (economia de ~1,2 GB)".
+- **Como o programa sabe** quais colunas o fluxo usa: ele monta o plano do fluxo com a tabela vazia e vê o que cada
+  caixa pede. Uma caixa que precisa da tabela inteira, um Output Data e uma caixa sem caixa depois contam com todas as
+  colunas que chegam a elas (a pessoa pode olhar todas). Nada é lido de novo nem gravado.
+- Vale para CSV, Parquet, Arrow, JSON Lines e pasta deles. Excel e banco leem todas as colunas também no grande
+  volume, então não ganham o aviso.
+- **Formula e Filter por expressão** passaram a deixar a leitura pular as colunas que eles não citam (antes, no
+  grande volume, uma Formula no caminho fazia ler todas).
+
+### Dica
+- Sem trocar de modo, um Select logo depois da fonte, tirando as colunas que não importam, já economiza a memória.
+  O aviso aparece no painel de desempenho (telas da 051).

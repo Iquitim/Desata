@@ -42,6 +42,7 @@ from prodata.engine import (
     perf_warnings,
     run_progress,
     spill,
+    unused_columns,
 )
 from prodata.engine import constants as constants_engine
 from prodata.engine import (
@@ -427,8 +428,9 @@ class WorkflowRunner:
             bi_widgets=widgets,
             logs=logs,
         )
-        report.perf_warnings = perf_warnings.check(report, workflow, self.cache.memory_limit)  # spec 051
         report.run_mode = large_mode.summary(progress)  # spec 053
+        report.perf_warnings = perf_warnings.check(report, workflow, self.cache.memory_limit)  # spec 051
+        report.perf_warnings += unused_columns.check(self, workflow, report)  # spec 053, RF-5341
         return report
 
     # ------------------------------------------------------------------ formato das fontes e saídas (spec 046)
