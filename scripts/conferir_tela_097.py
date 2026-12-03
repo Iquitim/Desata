@@ -1542,6 +1542,84 @@ def progresso_real(pg: Page) -> None:
         base.stop_server(server)
 
 
+PORT_PARALLEL = 8798
+
+
+def paralelo(pg: Page) -> None:
+    """Spec 054, RF-5401, RF-5404: dois ramos independentes (dois CSVs de 3 mi de linhas, cada um resumido) rodam ao
+    mesmo tempo: as duas fontes acesas juntas no desenho; o relatório sai na ordem do fluxo e cada caixa diz quando
+    começou (as faixas da linha do tempo)."""
+    import polars as pl
+
+    folder = Path(tempfile.mkdtemp(prefix="conferir-paralelo-"))
+    files = []
+    for name in ("vendas_norte", "vendas_sul"):
+        n = pl.int_range(0, 3_000_000)
+        csv = folder / f"{name}.csv"
+        pl.LazyFrame().select(
+            n.alias("id"), pl.format("U{}", n % 27).alias("uf"), (n * 1.5).alias("valor")
+        ).sink_csv(csv, separator=";")
+        files.append(csv)
+    server = base.start_server(folder / "dados", PORT_PARALLEL, "ana")
+    page = pg.context.new_page()
+    try:
+        for csv in files:
+            resp = page.request.post(
+                f"http://127.0.0.1:{PORT_PARALLEL}/api/datasets",
+                multipart={"file": {"name": csv.name, "mimeType": "text/csv", "buffer": csv.read_bytes()}},
+                timeout=300000,
+            )
+            check(f"{csv.name} sobe", resp.ok, resp.status)
+        base.ready(page, f"http://127.0.0.1:{PORT_PARALLEL}/")
+        base.new_flow(page)
+        ids = page.evaluate(
+            """() => {
+              const A = window.__A;
+              const out = {};
+              [['norte', 120], ['sul', 300]].forEach(([name, y]) => {
+                const src = A.addNode('io.input_data', 120, y, { dataset: `vendas_${name}.csv`, __label: `Vendas ${name}` }).id;
+                const sum = A.addNode('transform.summarize', 400, y, { group_by: ['uf'],
+                  aggregations: [{ column: 'valor', agg: 'sum', alias: 'total' }], __label: `Total ${name}` }).id;
+                A.connect(src, 'out', sum, 'in');
+                out[name] = src; out[`${name}_total`] = sum;
+              });
+              return out;
+            }"""
+        )
+        page.wait_for_timeout(600)  # a execução automática começa sozinha; sem ela, o Executar
+        page.evaluate(
+            "() => { if (!window.__S.store.running) import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+        )
+        together = 0
+        shot = False
+        for _ in range(200):
+            lit = page.locator(".node.run-now").count()
+            together = max(together, lit)
+            if lit >= 2 and not shot:
+                _shots(page, "paralelo-acesas")
+                shot = True
+            if together >= 2 and not page.evaluate("() => window.__S.store.running"):
+                break
+            page.wait_for_timeout(50)
+        check("as duas fontes ficam acesas ao mesmo tempo", together >= 2, together)
+        page.wait_for_function("() => !window.__S.store.running", timeout=300000)
+        report = page.evaluate("() => window.__S.store.execution")
+        order = list(report["node_results"])
+        check(
+            "o relatório sai na ordem do fluxo",
+            [log["node_id"] for log in report["logs"] if log["node_id"] in order] == order,
+        )
+        starts = {k: (r.get("metrics") or {}).get("started_ms") for k, r in report["node_results"].items()}
+        check(
+            "as duas fontes começaram juntas (as faixas da linha do tempo)",
+            starts[ids["norte"]] is not None and abs(starts[ids["norte"]] - starts[ids["sul"]]) < 300,
+            starts,
+        )
+    finally:
+        page.close()
+        base.stop_server(server)
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1557,6 +1635,7 @@ CHECKS_097 = {
     "memoria_estimada": memoria_estimada,
     "modo_grande_volume": modo_grande_volume,
     "progresso_real": progresso_real,
+    "paralelo": paralelo,
 }
 
 

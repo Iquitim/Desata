@@ -48,6 +48,9 @@ class NodeMetrics(BaseModel):
     ports: dict[str, PortMetrics] = Field(default_factory=dict)
     origin: Origin = "executed"
     spilled: bool = False  # o resultado saiu da memória (ficou só no disco) durante a execução
+    # Quando a caixa começou, em ms desde o início do fluxo (spec 054): a linha do tempo em faixas mostra as que
+    # rodaram juntas lado a lado.
+    started_ms: float = 0.0
 
 
 class NodeResult(BaseModel):

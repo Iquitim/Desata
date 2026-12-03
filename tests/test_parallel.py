@@ -329,3 +329,36 @@ def test_resource_keys(tmp_path: Path) -> None:
     keys = {n: parallel.resource_keys(runner, wf, n) for n in ("o", "loop", "api", "t")}
     assert keys["o"] == {"arquivo:" + str(runner.exports_dir / "Saida.csv").lower()}
     assert keys["loop"] == {"api:ibge"} and keys["t"] == set()
+
+
+# ------------------------------------------------------------------ T03: Parar e as faixas (RF-5404, RF-5405)
+
+
+def test_stop_message_names_every_box_still_running(tmp_path: Path, slow_select: list[Any]) -> None:
+    runner = _runner(tmp_path)
+    flow = _flow(*BRANCHES)
+    seen: list[str] = []
+
+    def stop_and_watch() -> None:
+        time.sleep(SLOW_S / 3)
+        runner.cancel(flow.id)
+        for _ in range(10):
+            if detail := runner.progress(flow.id).get("detail"):
+                seen.append(detail)
+            time.sleep(0.02)
+
+    watcher = threading.Thread(target=stop_and_watch)
+    watcher.start()
+    runner.run(flow)
+    watcher.join()
+    assert any(d.startswith("Parando: esperando 2 caixas em curso terminarem (") for d in seen), seen
+    assert any(d.endswith("(Select, Select)") for d in seen), seen  # pelo nome da caixa
+
+
+def test_each_box_says_when_it_started_for_the_timeline(tmp_path: Path, slow_select: list[Any]) -> None:
+    """RF-5404: o início de cada caixa (desde o começo do fluxo): as que rodaram juntas começam perto uma da outra."""
+    report = _runner(tmp_path).run(_flow(*BRANCHES))
+    starts = {k: r.metrics.started_ms for k, r in report.node_results.items() if r.metrics is not None}
+    assert abs(starts["sa"] - starts["sb"]) < SLOW_S * 1000 / 2  # juntas
+    assert starts["depois"] >= starts["sa"] + SLOW_S * 1000 * 0.9  # depois do ramo dela
+    assert all(v >= 0 for v in starts.values())

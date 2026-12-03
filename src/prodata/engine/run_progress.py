@@ -40,6 +40,7 @@ def begin_node(progress: dict[str, Any], node_id: str, name: str, *, interruptib
     running = progress.setdefault("running_all", [])  # spec 054: várias ao mesmo tempo
     if node_id not in running:
         running.append(node_id)
+    progress.setdefault("names", {})[node_id] = name
     progress["running_name"] = name
     progress["node_started"] = time.perf_counter()
     progress["interruptible"] = interruptible
@@ -76,7 +77,14 @@ def snapshot(current: dict[str, Any] | None, queue: RunQueue, workflow_id: str) 
     measured = andamento(current, started)
     if measured is not None:
         detail = measured["text"]
-    if cancelling and current.get("running"):
+    together = list(current.get("running_all") or [])
+    if cancelling and len(together) > 1:  # spec 054: várias em curso; nenhuma nova começa
+        names = current.get("names") or {}
+        detail = (
+            f"Parando: esperando {len(together)} caixas em curso terminarem "
+            f"({', '.join(str(names.get(n, n)) for n in together)})"
+        )
+    elif cancelling and current.get("running"):
         if not interruptible:
             name = str(current.get("running_name") or current["running"])
             detail = stopping_detail(name, elapsed)

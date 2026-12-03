@@ -43,3 +43,15 @@ fluxo termina antes.
   execução mais previsível.
 
 - **Print:** um ramo esperando memória (selo no cartão) ao lado de outro rodando.
+
+## Parar e a linha do tempo (T03 — RF-5404, RF-5405)
+
+### Como funciona
+- **Várias caixas acesas:** no desenho, todas as caixas que estão rodando brilham ao mesmo tempo.
+- **Parar** com várias em curso: nenhuma caixa nova começa, a caixa isolada é encerrada no meio, e a barra de status
+  diz quem falta terminar: "Parando: esperando 2 caixas em curso terminarem (Vendas norte, Vendas sul)".
+- **Linha do tempo em faixas** (painel de desempenho, telas da 051): cada caixa sabe quando começou, então as que
+  rodaram juntas aparecem lado a lado, cada uma na sua faixa.
+
+- **Prints:** `paralelo-acesas.png` (dois ramos acesos ao mesmo tempo); a linha do tempo em faixas vem com as telas da
+  051.

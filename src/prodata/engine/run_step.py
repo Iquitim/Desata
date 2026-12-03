@@ -5,6 +5,7 @@ perigoso, a caixa em si, as métricas, o transbordo e o Log. Várias podem rodar
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,6 +59,7 @@ def step(runner: Any, st: RunState, node_id: str) -> None:
     name = node.label or (spec.name if spec else node.type)
     waiting = runner._waiting_export(node) if st.hold_exports else None
     chunk: list[LogEntry] = []
+    started = time.perf_counter()
     run_progress.begin_node(progress, node_id, name, interruptible=node_id in found.loops)
     if progress.get("cancel") or st.stop_reason:  # Parar (spec 041) ou formato perigoso (spec 046)
         result = runner._halted(st.stop_reason)
@@ -96,6 +98,9 @@ def step(runner: Any, st: RunState, node_id: str) -> None:
                 st.stop_reason = st.stop_reason or reason
         cache_points.maybe_freeze(runner.cache, workflow.id, node_id, result, st.signatures)
     node_metrics.ensure(result, runner.cache, workflow, node, st.results)  # ponto de cache e ramo pulado
+    if result.metrics is not None:  # para as faixas da linha do tempo (spec 054, RF-5404)
+        flow_started = float(progress.get("flow_started") or started)
+        result.metrics.started_ms = round((started - flow_started) * 1000, 1)
     with st.lock:
         st.stop_reason = st.stop_reason or limits.workflow_time_stop(result)
     st.results[node_id] = spill.after(
