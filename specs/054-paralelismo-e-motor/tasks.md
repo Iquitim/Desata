@@ -8,4 +8,6 @@
 - [x] T06 Perfis Equilibrado, Alta performance e Baixo consumo, no diálogo Execução do fluxo…, no programa e na linha de comando (RF-5431..5433)
 - [x] T06b Memória para os resultados personalizável, valendo na hora e no agendado (RF-5434, RF-5435)
 - [x] T07 Medição dos três perfis e conferências de tela
+- [ ] T09 API Loop: uma chamada por vez depois de um 429, com aviso; exemplo com 8 chamadas ao mesmo tempo e 30 por segundo; CA-01 medido de novo (RF-5407)
+- [ ] T10 O do programa como padrão do perfil do fluxo, valendo na tela, no agendado e na linha de comando (RF-5431, RF-5432)
 - [ ] T08 Guia, manual, contexto para IA, notas da 0.9.7 com a medição, prints nas duas marcas (RF-5441) *(no fechamento da 0.9.7, depois de todas as specs)*
