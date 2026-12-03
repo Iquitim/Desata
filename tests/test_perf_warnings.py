@@ -49,7 +49,7 @@ def test_rows_multiplied() -> None:
     """RF-5141: mais de 2× a maior entrada e 100 mil linhas a mais."""
     got = pw.check(report(300_000), FLOW, 0)
     assert kinds(got) == ["multiplicou"] and got[0].node_id == "j"
-    assert "100.000 → 300.000" in got[0].text and "3.0×" in got[0].text
+    assert "100.000 → 300.000" in got[0].text and "3,0×" in got[0].text
     assert pw.check(report(200_000), FLOW, 0) == []  # exatamente 2×: não
     assert pw.check(report(30_000, a=10_000), FLOW, 0) == []  # 3×, mas só 20 mil a mais
 

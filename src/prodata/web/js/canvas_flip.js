@@ -109,14 +109,15 @@ export function nodeBack(n) {
           class: ['nb-rows', b.multiplied && 'up'],
           title: b.multiplied ? `As linhas se multiplicaram: ${said}` : said,
         }, `${fmt.compact(b.biggest)} → ${fmt.compact(b.rowsOut)}`,
-        b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, 1)}`) : null),
+        b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, ratio >= 10 || Number.isInteger(Math.round(ratio * 10) / 10) ? 0 : 1)}`) : null),
         b.peak > 0 ? h('span', { class: 'nb-peak', title: `Pico de memória durante a caixa. ${b.exact ? EXACT : APPROX}.` },
-          `pico ${b.exact ? '' : '~ '}${fmt.bytes(b.peak)}`) : null),
+          `${b.exact ? '' : '~'}${fmt.bytes(b.peak)}`) : null),
     ];
   }
+  // O clique sem arrastar abre o painel na caixa (RF-5115): tratado no canvas, que segura o ponteiro durante o gesto.
   return h('div', {
     class: ['node-back', compact && 'compact'], 'aria-hidden': String(!isFlipped(n.id)),
-    title: compact ? 'Desempenho da caixa' : '',
+    title: 'Clique para ver os detalhes no painel de desempenho',
   }, ...body);
 }
 

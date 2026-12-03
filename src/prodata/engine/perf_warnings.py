@@ -24,6 +24,11 @@ SLOWER_HISTORY = 5  # as últimas 5
 _fmt = lambda n: f"{n:,.0f}".replace(",", ".")  # noqa: E731 (número inteiro no padrão brasileiro)
 
 
+def _dec(value: float) -> str:
+    """Uma casa decimal com a vírgula brasileira (3,0; 2,5)."""
+    return f"{value:.1f}".replace(".", ",")
+
+
 def _mb(n: int) -> str:
     return f"{n / 2**30:.1f} GB".replace(".", ",") if n >= 2**30 else f"{n / 2**20:.0f} MB"
 
@@ -53,13 +58,13 @@ def check(
         if biggest and rows_out > MULTIPLY_FACTOR * biggest and rows_out - biggest >= MULTIPLY_MIN_EXTRA:
             out.append(PerfWarning(
                 kind="multiplicou", node_id=node_id, numbers={"entrada": biggest, "saida": rows_out},
-                text=f"{names[node_id]}: as linhas se multiplicaram ({_fmt(biggest)} → {_fmt(rows_out)}, {rows_out / biggest:.1f}×).",
+                text=f"{names[node_id]}: as linhas se multiplicaram ({_fmt(biggest)} → {_fmt(rows_out)}, {_dec(rows_out / biggest)}×).",
                 hint="Confira a chave: valores repetidos nos dois lados multiplicam as linhas. Tire os repetidos antes, com Unique.",
             ))  # fmt: skip
         if total and result.elapsed_ms > DOMINANT_SHARE * total and result.elapsed_ms > DOMINANT_MIN_MS:
             out.append(PerfWarning(
                 kind="dominante", node_id=node_id, numbers={"ms": result.elapsed_ms, "total_ms": total},
-                text=f"{names[node_id]} levou {result.elapsed_ms / total:.0%} do tempo do fluxo ({result.elapsed_ms / 1000:.1f} s).",
+                text=f"{names[node_id]} levou {result.elapsed_ms / total:.0%} do tempo do fluxo ({_dec(result.elapsed_ms / 1000)} s).",
                 hint="Filtre ou resuma antes desta caixa, ou ponha um ponto de cache antes dela para não refazer o que vem antes.",
             ))  # fmt: skip
         if m is not None and m.spilled:
@@ -89,6 +94,6 @@ def slower_than_usual(report: ExecutionReport, previous_totals: Sequence[float])
         return []
     return [PerfWarning(
         kind="mais_lenta", node_id=None, numbers={"ms": total, "mediana_ms": median},
-        text=f"Esta execução levou {total / 1000:.1f} s, {total / median:.1f}× a mediana das últimas ({median / 1000:.1f} s).",
+        text=f"Esta execução levou {_dec(total / 1000)} s, {_dec(total / median)}× a mediana das últimas ({_dec(median / 1000)} s).",
         hint="Veja o que mudou: uma fonte maior, uma caixa nova ou outra execução ao mesmo tempo.",
     )]  # fmt: skip

@@ -28,6 +28,7 @@ import { openSpacesDialog } from './team_spaces.js';
 import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
 import { flipAll, flipOn, setFlipOn } from './perf_state.js';
+import { panelOpen, togglePanel } from './perf_panel.js';
 
 export { slowestNote } from './node_timing.js';
 
@@ -98,6 +99,7 @@ const viewItems = (a) => {
       onSelect: () => { setNumberStyle(style); emit('numbers'); },
     })) },
     'separator',
+    { label: 'Painel de desempenho', icon: 'gauge', checked: panelOpen(), shortcut: 'Ctrl+Shift+P', title: 'Janela flutuante com a memória do programa (RAM e disco), o tempo de cada caixa, a linha do tempo, os avisos e o histórico', onSelect: togglePanel },
     { label: 'Desempenho do programa…', icon: 'gauge', title: 'O perfil do programa e a memória para os resultados', onSelect: () => openProgramPerformance() },
     { label: 'Atalhos do teclado', icon: 'keyboard', shortcut: '?', onSelect: a.shortcuts },
   ];
@@ -127,6 +129,7 @@ export const commandList = (a) => [
   { name: 'Nova etapa', detail: 'agrupar caixas', icon: 'group', end: 'G', keywords: 'grupo organizar', run: a.newStage },
   { name: flipOn() ? 'Desligar o desempenho nas caixas' : 'Ligar o desempenho nas caixas', detail: 'o verso de cada caixa', icon: 'gauge', keywords: 'virar memoria tempo ram disco pico desempenho performance', run: () => setFlipOn(!flipOn()) },
   ...(flipOn() ? [{ name: 'Virar todas as caixas', detail: 'ou desvirar', icon: 'gauge', end: 'P', keywords: 'desempenho verso', run: flipAll }] : []),
+  { name: panelOpen() ? 'Fechar o painel de desempenho' : 'Painel de desempenho', detail: 'memória, tempo, linha do tempo, avisos e histórico', icon: 'gauge', end: 'Ctrl+Shift+P', keywords: 'desempenho performance memoria ram disco historico execucoes linha do tempo avisos', run: togglePanel },
   { name: 'Modo foco', detail: 'só o fluxo na tela', icon: 'maximize', end: 'F11', keywords: 'tela cheia esconder paineis', run: a.focusFromAnywhere },
   { name: 'Trocar o tema', detail: 'claro ou escuro', icon: 'moon', keywords: 'dark escuro claro aparencia', run: a.toggleTheme },
   { name: 'Atalhos do teclado', icon: 'keyboard', end: '?', keywords: 'ajuda', run: a.shortcuts },

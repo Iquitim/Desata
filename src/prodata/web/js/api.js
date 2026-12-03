@@ -321,6 +321,15 @@ export const api = {
   largeCheck: (workflow) => request('POST', '/api/execute/grande-volume', { workflow }),
   // Desempenho do programa (spec 054): o perfil e a memória para os resultados
   performance: () => request('GET', '/api/desempenho'),
+  // Painel de desempenho (spec 051): a memória do programa agora e o histórico das execuções (só neste computador).
+  programMemory: () => request('GET', '/api/performance'),
+  history: (workflowId) => request('GET', `/api/workflows/${encodeURIComponent(workflowId)}/historico`),
+  clearHistory: (workflowId) => request('DELETE', `/api/workflows/${encodeURIComponent(workflowId)}/historico`),
+  historyExport: async (workflowId, format) => {
+    const res = await fetch(`/api/workflows/${encodeURIComponent(workflowId)}/historico/exportar?formato=${format}`);
+    if (!res.ok) throw new ApiError(`Erro ${res.status} ao exportar o histórico`, res.status);
+    return res.blob();
+  },
   updatePerformance: (change) => request('PUT', '/api/desempenho', change),
   pendingExports: (workflow, targetNodeId = null) =>
     request('POST', '/api/exports/pending', { workflow, target_node_id: targetNodeId }),

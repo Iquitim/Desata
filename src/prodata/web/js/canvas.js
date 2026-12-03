@@ -44,6 +44,8 @@ import { containerMenu, dropContainer, placeContainerEl, renameContainer, render
 import { cacheActions, selectionActions } from './canvas_actions.js';
 import { renderNodes } from './canvas_nodes.js';
 import { applyFlip } from './canvas_flip.js';
+import { isFlipped } from './perf_state.js';
+import { openPanel } from './perf_panel.js';
 import { CARD_H, CARD_W, hiddenNodes, setContainersCollapsed, setNodesCollapsed } from './canvas_collapse.js';
 import { organizeFlow } from './canvas_layout.js';
 import { initBiHover } from './bi_hover.js';
@@ -489,6 +491,7 @@ function onPointerUp(e) {
       select(g.id);
       inspect(g.id, store.inspect.nodeId === g.id && !store.inspect.via ? store.inspect.anchor : null);
       openResultsOnClick();
+      if (isFlipped(g.id)) openPanel({ node: g.id }); // o clique no verso abre o painel na caixa (spec 051, RF-5115)
     }
   } else if (g.type === 'connect') {
     if (!g.moved) {

@@ -1878,6 +1878,144 @@ def desempenho_caixa(pg: Page) -> None:
     pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
 
 
+def painel_desempenho(pg: Page) -> None:
+    """Spec 051, RF-5121..5127, CA-03, CA-05 e CA-06: o painel com a memória do programa (RAM e disco) ao vivo, o
+    fluxo (as mais lentas levam à caixa), a linha do tempo, o aviso de linhas multiplicadas, o histórico (três
+    execuções, comparação, detalhe, exportar e apagar), arrastar, minimizar, Ctrl+Shift+P e o verso que abre o painel."""
+    base.new_flow(pg)
+    pg.evaluate("() => import('/static/js/perf_panel.js').then((P) => P.closePanel())")
+    ids = pg.evaluate(
+        """() => { const A = window.__A;
+          const g = A.addNode('io.generate_rows', 80, 80, { mode: 'numbers', column: 'n', start: 1, end: 60000, step: 1, __label: 'Números' }).id;
+          const f = A.addNode('prep.formula', 340, 80, { formulas: [{ target: 'new', column: 'k', type: 'String', expression: "'x'" }], __label: 'Chave' }).id;
+          const b = A.addNode('io.text_input', 340, 260, { table: { columns: ['k', 'b'], rows: [['x', '1'], ['x', '2'], ['x', '3']] }, __label: 'Três linhas' }).id;
+          const j = A.addNode('transform.join', 620, 160, { keys: [{ left: 'k', right: 'k' }], __label: 'Juntar' }).id;
+          A.connect(g, 'out', f, 'in'); A.connect(f, 'out', j, 'L'); A.connect(b, 'out', j, 'R');
+          return { g, f, b, j }; }"""
+    )
+    for i in range(
+        3
+    ):  # três execuções manuais no histórico (CA-06); cada uma muda o fluxo, para executar de verdade
+        if i:
+            pg.evaluate("([id, v]) => window.__A.updateConfig(id, ['end'], v)", [ids["g"], 60000 + i])
+        base.run(pg)
+    pg.locator("#topActions .top-menu", has_text="Exibir").click()
+    pg.locator(".menu-item", has_text="Painel de desempenho").click()
+    win = pg.locator(".pp-window")
+    win.wait_for(timeout=5000)
+    pg.wait_for_function(
+        "() => document.querySelectorAll('.pp-spark polyline.ram')[0]?.getAttribute('points')?.split(' ').length >= 3",
+        timeout=10000,
+    )
+    program = win.locator(".pp-program").inner_text()
+    check("Agora: a memória do programa na RAM e fora dela (no disco), ao vivo, com o minigráfico",
+          "Na memória do computador" in program and "Fora da RAM" in program and "ao vivo" in program, program)  # fmt: skip
+    flow = win.locator(".pp-flow").inner_text()
+    check("Agora: o fluxo com o tempo total, o pico com ~, as mais lentas e as que mais ocupam",
+          "Tempo total" in flow and "~" in flow and "Mais lentas" in flow and "Mais ocupam" in flow, flow)  # fmt: skip
+    check(
+        "nenhum texto solto (null, undefined) no painel",
+        not any(w in win.inner_text() for w in ("null", "undefined", "NaN")),
+    )
+    _shots(pg, "painel-agora")
+    pg.evaluate("() => window.__S.select(null)")
+    link = win.locator(".pp-top .pp-link").nth(1)
+    target = link.get_attribute("data-id")
+    link.click()
+    picked = pg.evaluate("() => window.__S.store.selection.nodeId")
+    check(
+        "clicar numa das mais lentas leva à caixa",
+        picked == target and picked in ids.values(),
+        (picked, target),
+    )
+    win.locator(".pp-tab[data-tab=timeline]").click()
+    lanes = win.locator(".pp-lane").count()
+    executed = pg.evaluate(
+        "() => Object.values(window.__S.store.execution.node_results).filter((r) => r.status === 'executed').length"
+    )
+    check(
+        "Linha do tempo: uma barra por caixa executada, com a régua",
+        lanes == executed and lanes >= 3 and win.locator(".pp-axis-track span").count() == 3,
+        (lanes, executed),
+    )
+    _shots(pg, "painel-linha-do-tempo")
+    win.locator(".pp-tab[data-tab=warnings]").click()
+    warn = win.locator(".pp-warnings").inner_text()
+    check("Avisos: o Join que multiplicou as linhas (60.000 → 180.000), com a sugestão (CA-05)",
+          "multiplicaram" in warn and "Unique" in warn, warn)  # fmt: skip
+    pg.evaluate("() => window.__S.select(null)")
+    win.locator(".pp-warning").first.click()
+    check("clicar no aviso leva à caixa", pg.evaluate("() => window.__S.store.selection.nodeId") == ids["j"])
+    win.locator(".pp-tab[data-tab=history]").click()
+    win.locator(".pp-run").first.wait_for(timeout=10000)
+    runs = win.locator(".pp-run").count()
+    check(
+        "Histórico: as três execuções, com a comparação",
+        runs >= 3 and "A última levou" in win.locator(".pp-compare").inner_text(),
+        runs,
+    )
+    win.locator(".pp-run").first.click()
+    detail = win.locator(".pp-run-detail").inner_text()
+    check("o detalhe de uma execução: a tabela das caixas, com a origem em português",
+          detail.count("\n") >= 4 and "Juntar" in detail and "executada" in detail and "executed" not in detail, detail[:300])  # fmt: skip
+    _shots(pg, "painel-historico")
+    with pg.expect_download() as got:
+        win.locator("button", has_text="Exportar CSV").click()
+    csv_text = Path(got.value.path()).read_text(encoding="utf-8-sig")
+    check(
+        "Exportar CSV baixa o histórico", "Juntar" in csv_text and csv_text.count("\n") >= 3, csv_text[:120]
+    )
+    head = win.locator(".pp-head")
+    box = head.bounding_box()
+    assert box
+    pg.mouse.move(box["x"] + 60, box["y"] + 12)
+    pg.mouse.down()
+    pg.mouse.move(box["x"] - 140, box["y"] + 72, steps=6)
+    pg.mouse.up()
+    moved = win.bounding_box()
+    assert moved
+    check(
+        "arrastar pelo título move a janela",
+        abs(moved["x"] - (box["x"] - 200)) < 30 and moved["y"] > box["y"] + 40,
+        (box, moved),
+    )
+    pg.locator("#viewSwitch button[data-view=data]").click()
+    pg.wait_for_timeout(300)
+    check("fica aberta ao trocar de vista", win.is_visible())
+    pg.locator("#viewSwitch button[data-view=designer]").click()
+    win.locator("button[aria-label='Minimizar o painel de desempenho']").click()
+    check("minimizar vira a pílula", not win.is_visible() and pg.locator(".pp-pill").is_visible())
+    pg.locator(".pp-pill").click()
+    check(
+        "a pílula devolve a janela no mesmo lugar",
+        win.is_visible() and abs((win.bounding_box() or {}).get("x", 0) - moved["x"]) < 2,
+    )
+    win.locator(".pp-tab[data-tab=history]").click()
+    win.locator("button", has_text="Apagar o histórico").click()
+    pg.locator("dialog[open] button", has_text="Apagar").last.click()
+    pg.wait_for_function("() => !document.querySelector('.pp-run')", timeout=10000)
+    check(
+        "Apagar o histórico (com confirmação) esvazia a lista",
+        "Nenhuma execução registrada" in win.inner_text(),
+    )
+    pg.keyboard.press("Control+Shift+P")
+    check("Ctrl+Shift+P fecha o painel", pg.locator(".pp-window").count() == 0)
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(true))")
+    node = pg.locator(f'.node[data-id="{ids["j"]}"]')
+    node.locator(".node-flip").click()
+    pg.wait_for_timeout(450)
+    back = node.locator(".node-back").bounding_box()
+    assert back
+    pg.mouse.click(back["x"] + back["width"] * 0.6, back["y"] + back["height"] * 0.5)
+    card = pg.locator(".pp-window .pp-card")
+    card.wait_for(timeout=5000)
+    check("clicar no verso abre o painel na caixa, com CPU, pico e as saídas",
+          "Juntar" in card.inner_text() and "CPU" in card.inner_text() and card.locator(".pp-table").count() == 1, card.inner_text()[:200])  # fmt: skip
+    _shots(pg, "painel-caixa")
+    pg.evaluate("() => import('/static/js/perf_panel.js').then((P) => P.closePanel())")
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
@@ -1897,6 +2035,7 @@ CHECKS_097 = {
     "perfis": perfis,
     "cnpj_alfa": cnpj_alfa,
     "desempenho_caixa": desempenho_caixa,
+    "painel_desempenho": painel_desempenho,
 }
 
 
