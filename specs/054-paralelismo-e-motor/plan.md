@@ -125,7 +125,7 @@
 - **T09, API Loop (RF-5407):** `connectors/api.py` avisa o loop quando a API responde 429 (`on_throttle`, antes
   de esperar o `Retry-After`); `connectors/api_loop.py` passa a fazer uma chamada por vez daí em diante (um
   cadeado em volta de cada chamada) e devolve `slowed`; a caixa põe o aviso no verso. A ordem já vem da tabela de
-  entrada (índice da chamada). O fluxo de exemplo (`samples/workflows.py`) passa a 8 chamadas ao mesmo tempo e 30
+  entrada (índice da chamada). O fluxo de exemplo (`samples/workflows.py`) passa a 8 chamadas ao mesmo tempo e 40
   por segundo. Medição do CA-01 com o script de uma caixa por vez contra o paralelo do perfil.
 - **T10, O do programa (RF-5431, RF-5432):** `ExecutionProfile` ganha `program`, o novo padrão (os perfis ainda
   não foram publicados: nenhum fluxo salvo traz `balanced` com o sentido antigo). O executor resolve o perfil no
