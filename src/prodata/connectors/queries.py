@@ -62,6 +62,12 @@ def read_definition(
     return sql.read_sql(conn, connections.password(conn.id), definition.to_sql(connections), limit=limit)
 
 
+def read_definition_to_file(definition: QueryDefinition, connections: ConnectionStore, target: Path) -> bool:
+    """Grava o resultado da consulta num Arrow, lote a lote (spec 053). ``False``: a conexão não lê em lotes."""
+    conn = connections.get(definition.connection)
+    return sql.read_sql_to_file(conn, connections.password(conn.id), definition.to_sql(connections), target)
+
+
 def count_definition(definition: QueryDefinition, connections: ConnectionStore) -> int | None:
     """Linhas que a consulta devolve, para estimar a memória antes de ler (spec 053); None quando não dá."""
     conn = connections.get(definition.connection)

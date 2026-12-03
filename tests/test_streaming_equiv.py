@@ -426,3 +426,198 @@ def test_join_by_previous_date_says_it_needs_the_whole_tables(
             {"keys": [{"left": "chave", "right": "chave"}], "match": "previous"},
             {"L": left, "R": right},
         )
+
+
+# ------------------------------------------------------------------ Input Data e Output Data
+
+
+def _input_both(store: DatasetStore, tmp_path: Path, config: dict[str, Any]) -> tuple[Any, Any, pl.DataFrame]:
+    spec = REGISTRY["io.input_data"]
+    cfg = spec.config.model_validate(config)
+    eager = spec.run(NodeContext({}, {}, store, tmp_path), cfg)
+    ctx = NodeContext({}, {}, store, tmp_path)
+    planned = spec.lazy(ctx, cfg)  # type: ignore[misc]
+    lazy = planned.tables["out"].collect(engine="streaming")
+    for item in ctx.keep_alive:
+        item.close()
+    return eager, planned, lazy
+
+
+def _same_input(eager: Any, planned: Any, lazy: pl.DataFrame) -> None:
+    assert_frame_equal(lazy, eager.tables["out"], check_exact=True)
+    drop = ("source_read_at", "estimativa")
+    assert {k: v for k, v in planned.extra.items() if k not in drop} == {
+        k: v for k, v in eager.extra.items() if k not in drop
+    }
+
+
+def _codes(n: int = 4000) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "cep": [f"{i % 900:08d}" for i in range(n)],  # zero à esquerda: fica texto
+            "cnpj": [f"{11_222_333_000_100 + i}" for i in range(n)],  # 14 dígitos: fica texto
+            "quantidade": [i % 77 for i in range(n)],  # inteiro de verdade
+            "cidade": [("São Paulo", "Goiânia", "Belém", "Maceió")[i % 4] for i in range(n)],
+            "valor": [round(i * 1.25, 2) for i in range(n)],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "writer", "config"),
+    [
+        ("codigos.csv", lambda df, p: df.write_csv(p, separator=";"), {}),
+        ("latin.csv", lambda df, p: p.write_bytes(df.write_csv(separator=";").encode("cp1252")), {}),
+        ("virgula.csv", lambda df, p: df.write_csv(p, separator=";", decimal_comma=True), {"decimal": ","}),
+        (
+            "titulo.csv",
+            lambda df, p: p.write_text(
+                "Relatório de vendas\nGerado em 2026\n" + df.write_csv(separator=";"), encoding="utf-8"
+            ),
+            {"skip_rows": 2, "skip_columns": 1},
+        ),
+        (
+            "sem_cabecalho.csv",
+            lambda df, p: df.write_csv(p, separator=";", include_header=False),
+            {"has_header": False},
+        ),
+        ("dados.parquet", lambda df, p: df.write_parquet(p, row_group_size=500), {}),
+        ("dados.arrow", lambda df, p: df.write_ipc(p, compression="zstd"), {}),
+        ("linhas.jsonl", lambda df, p: df.write_ndjson(p), {}),
+        (
+            "planilha.xlsx",
+            lambda df, p: df.head(500).write_excel(p),
+            {},
+        ),  # lida inteira; o resto segue em partes
+    ],
+    ids=["codigos", "cp1252", "virgula", "titulo", "sem-cabecalho", "parquet", "arrow", "jsonl", "excel"],
+)
+def test_input_same_in_both_modes(tmp_path: Path, name: str, writer: Any, config: dict[str, Any]) -> None:
+    store = DatasetStore(tmp_path / "ds", max_bytes=2**30)
+    source = tmp_path / name
+    writer(_codes(), source)
+    store.link(str(source))
+    eager, planned, lazy = _input_both(store, tmp_path, {"dataset": name, **config})
+    _same_input(eager, planned, lazy)
+    if name == "codigos.csv":
+        assert lazy.schema["cep"] == pl.String and lazy.schema["quantidade"] == pl.Int64
+        assert "zeros à esquerda" in planned.extra["warnings"][0]
+
+
+def test_folder_same_in_both_modes(tmp_path: Path) -> None:
+    from prodata.ingestion.folders import FOLDER_PREFIX, FolderSource
+
+    folder = tmp_path / "vendas"
+    folder.mkdir()
+    for i in range(3):
+        df = _codes(1500)
+        if i == 2:
+            df = df.drop("valor").with_columns(pl.lit("novo").alias("so_no_terceiro"))
+        df.write_csv(folder / f"vendas_{i}.csv", separator=";")
+    store = DatasetStore(tmp_path / "ds", max_bytes=2**30)
+    saved = store.folders.save(
+        FolderSource(name="Vendas", folder=str(folder), pattern="*.csv", delimiter=";")
+    )
+    eager, planned, lazy = _input_both(store, tmp_path, {"dataset": FOLDER_PREFIX + saved.id})
+    _same_input(eager, planned, lazy)
+    assert "arquivo" in lazy.columns and planned.extra["warnings"]  # o aviso das colunas diferentes
+
+
+@pytest.mark.parametrize("fmt", ["csv", "parquet", "arrow"])
+def test_output_writes_the_same_file(store: DatasetStore, tmp_path: Path, parquet: Path, fmt: str) -> None:
+    spec = REGISTRY["io.output_data"]
+    cfg = spec.config.model_validate(
+        {"filename": "saida", "format": fmt, "if_exists": "replace", "decimal": ","}
+    )
+    eager_dir, lazy_dir = tmp_path / "memoria", tmp_path / "partes"
+    eager_dir.mkdir()
+    lazy_dir.mkdir()
+    eager = spec.run(NodeContext({"in": pl.read_parquet(parquet)}, {}, store, eager_dir), cfg)
+    ctx = NodeContext({}, {}, store, lazy_dir, lazy_inputs={"in": pl.scan_parquet(parquet)})
+    planned = spec.lazy(ctx, cfg)  # type: ignore[misc]
+    assert planned.extra == eager.extra
+    written = eager.extra["exported_file"]
+    read = {
+        "csv": lambda p: pl.read_csv(p, separator=";", decimal_comma=True),
+        "parquet": pl.read_parquet,
+        "arrow": pl.read_ipc,
+    }[fmt]
+    assert_frame_equal(read(lazy_dir / written), read(eager_dir / written), check_exact=True)
+    if fmt == "csv":
+        assert (lazy_dir / written).read_bytes() == (eager_dir / written).read_bytes()  # byte a byte
+    assert not [p for p in lazy_dir.iterdir() if p.name.startswith(".")]  # nenhum temporário sobrando
+
+
+def test_output_excel_and_dynamic_name_need_the_whole_table(
+    store: DatasetStore, tmp_path: Path, parquet: Path
+) -> None:
+    spec = REGISTRY["io.output_data"]
+    for config, reason in [
+        ({"filename": "saida", "format": "excel"}, "Excel"),
+        ({"filename": "vendas_{nome}", "format": "csv"}, "nome dinâmico"),
+    ]:
+        ctx = NodeContext({}, {}, store, tmp_path, lazy_inputs={"in": pl.scan_parquet(parquet)})
+        with pytest.raises(NotStreamableError, match=reason):
+            spec.lazy(ctx, spec.config.model_validate(config))  # type: ignore[misc]
+
+
+def test_database_query_in_batches_gives_the_same_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RF-5312: a consulta chega em lotes e vai para um Arrow temporário; mesma tabela que o modo memória, mesma
+    consulta só de leitura, e o temporário é apagado quando o plano termina."""
+    import pyarrow as pa
+
+    from prodata.connectors import Connection, ConnectionStore, MemorySecretStore, sql
+    from prodata.connectors.queries import QueryStore, SavedQuery
+
+    n = 120_000
+    table = pa.table(
+        {
+            "id": pa.array(range(n), pa.int64()),
+            "nome": pa.array([None if i % 9 == 0 else f"cliente {i}" for i in range(n)]),
+            "valor": pa.array([i * 0.5 for i in range(n)]),
+            "quando": pa.array([datetime(2026, 1, 1 + i % 28, i % 24) for i in range(n)], pa.timestamp("us")),
+            "dia": pa.array([date(2026, 1 + i % 12, 1) for i in range(n)]),
+        }
+    )
+    seen: list[tuple[str, list[str] | None]] = []
+
+    def whole(uri: str, query: str, pre: list[str] | None) -> pl.DataFrame:
+        seen.append((query, pre))
+        out = pl.from_arrow(table)
+        assert isinstance(out, pl.DataFrame)
+        return out
+
+    def batches(uri: str, query: str, pre: list[str] | None) -> pa.RecordBatchReader:
+        seen.append((query, pre))
+        return pa.RecordBatchReader.from_batches(
+            table.schema, table.to_batches(max_chunksize=sql.STREAM_BATCH_ROWS)
+        )
+
+    monkeypatch.setattr(sql, "ensure_reachable", lambda *a, **k: None)
+    monkeypatch.setattr(sql, "_execute", whole)
+    monkeypatch.setattr(sql, "_execute_stream", batches)
+    connections = ConnectionStore(tmp_path / "connections.json", MemorySecretStore())
+    connections.save(
+        Connection(id="dw", name="DW", kind="postgres", host="db", database="v", user="ana"), "s3gr3d0"
+    )
+    queries = QueryStore(tmp_path / "queries.json")
+    queries.save(
+        SavedQuery(id="vendas", name="Vendas", connection="dw", mode="query", query="SELECT * FROM vendas")
+    )
+    store = DatasetStore(tmp_path / "ds", max_bytes=2**30)
+    spec = REGISTRY["io.input_data"]
+    cfg = spec.config.model_validate({"dataset": "sql:vendas"})
+    eager = spec.run(NodeContext({}, {}, store, tmp_path, connections, queries), cfg)
+    ctx = NodeContext({}, {}, store, tmp_path, connections, queries)
+    planned = spec.lazy(ctx, cfg)  # type: ignore[misc]
+    lazy = planned.tables["out"].collect(engine="streaming")
+    assert_frame_equal(lazy, eager.tables["out"], check_exact=True)
+    assert seen[0] == seen[1]  # a mesma consulta, com a mesma trava de só leitura
+    assert seen[1][1] == ["SET default_transaction_read_only = on"]
+    temporaries = [t.path for t in ctx.keep_alive]
+    assert temporaries and all(p.exists() for p in temporaries)
+    for item in ctx.keep_alive:
+        item.close()
+    assert not any(p.exists() for p in temporaries)

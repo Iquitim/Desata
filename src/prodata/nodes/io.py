@@ -558,15 +558,8 @@ def output_data(ctx: NodeContext, cfg: OutputDataConfig) -> NodeOutput:
     return NodeOutput(tables={"out": df}, extra=_write_one(df, sheets, cfg, ctx, template))
 
 
-def _write_one(
-    df: pl.DataFrame,
-    sheets: list[tuple[str, pl.DataFrame]],
-    cfg: OutputDataConfig,
-    ctx: NodeContext,
-    template: Path | None,
-    dynamic: bool = False,
-) -> dict[str, Any]:
-    """Grava um arquivo e devolve o que a caixa mostra sobre ele."""
+def export_target(ctx: NodeContext, cfg: OutputDataConfig) -> tuple[Path, str]:
+    """Onde gravar e o que a caixa diz ("criado", "substituído"…): o mesmo nos dois modos (spec 053)."""
     path = export_path(ctx.exports_dir, cfg)
     existed = path.exists()
     # "Perguntar" sem ninguém para responder (ex.: execução pela API, ou nome dinâmico, que só se sabe ao gravar):
@@ -578,6 +571,19 @@ def _write_one(
         if not existed
         else {"replace": "substituído", "add_sheet": "planilha atualizada"}.get(cfg.if_exists, "novo arquivo")
     )
+    return path, action
+
+
+def _write_one(
+    df: pl.DataFrame,
+    sheets: list[tuple[str, pl.DataFrame]],
+    cfg: OutputDataConfig,
+    ctx: NodeContext,
+    template: Path | None,
+    dynamic: bool = False,
+) -> dict[str, Any]:
+    """Grava um arquivo e devolve o que a caixa mostra sobre ele."""
+    path, action = export_target(ctx, cfg)
     match cfg.format:
         case "excel" if template:
             # "Dados" é o padrão do campo: com modelo, vale como "a primeira planilha".

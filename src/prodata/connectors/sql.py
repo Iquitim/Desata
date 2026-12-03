@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import socket
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -123,6 +124,44 @@ def read_sql(conn: Connection, password: str, query: str, limit: int | None = No
         return _execute(uri, sql, pre)
     except Exception as exc:  # o driver lança RuntimeError/ValueError genéricos com a mensagem do banco
         raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
+
+
+STREAM_BATCH_ROWS = 50_000
+
+
+def _execute_stream(uri: str, query: str, pre_execution: list[str] | None) -> Any:
+    """Como ``_execute``, mas o resultado chega em lotes (``RecordBatchReader``), sem montar a tabela inteira."""
+    import connectorx
+
+    return connectorx.read_sql(
+        uri,
+        query,
+        return_type="arrow_stream",
+        pre_execution_query=pre_execution,
+        batch_size=STREAM_BATCH_ROWS,
+    )
+
+
+def read_sql_to_file(conn: Connection, password: str, query: str, target: Path) -> bool:
+    """Grande volume (spec 053, RF-5312): grava o resultado da consulta num Arrow, lote a lote, para o plano ler em
+    partes; a memória fica no tamanho de um lote. Mesma consulta, mesmas travas de só leitura e mesmo driver de
+    ``read_sql``. Devolve ``False`` quando a conexão não lê em lotes (ODBC): quem chama lê como no modo memória."""
+    if conn.kind == "odbc":
+        return False
+    import pyarrow as pa
+
+    sql = ensure_read_only(query)
+    ensure_reachable(conn)
+    uri = build_uri(conn, password)
+    pre = ["SET default_transaction_read_only = on"] if conn.kind == "postgres" else None
+    try:
+        reader = _execute_stream(uri, sql, pre)
+        with pa.ipc.new_file(str(target), reader.schema) as writer:
+            for batch in reader:
+                writer.write_batch(batch)
+    except Exception as exc:  # o driver lança erros genéricos com a mensagem do banco
+        raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
+    return True
 
 
 COUNT_TIMEOUT_MS = 5000
