@@ -37,6 +37,11 @@
   - Recursos (`parallel.resource_keys`): o arquivo de saída do Output Data (o caminho, sem diferença de maiúsculas),
     `api:<id>` (Input Data de API e API Loop), `db:<conexão>` (consulta e Database Input) e `jira`. Com a mesma chave,
     uma de cada vez, na ordem do fluxo: a de depois espera a de antes começar e terminar.
+- **T03 em detalhe (2026-12-03):** Parar já não começa nenhuma caixa nova e encerra a isolada no meio (052); o tempo
+  máximo do fluxo vale para cada caixa pelo que sobra. Falta: (1) a mensagem de Parar com várias em curso: "Parando:
+  esperando 3 caixas em curso terminarem (Vendas, Clientes, Resumo)"; (2) `NodeMetrics.started_ms`, quando a caixa
+  começou desde o início do fluxo, para a linha do tempo em faixas do painel (RF-5404, telas da 051) mostrar as que
+  rodaram juntas lado a lado.
 
 ## Cache compartilhado (RF-5411..5414)
 
