@@ -1839,11 +1839,23 @@ def desempenho_caixa(pg: Page) -> None:
     pg.wait_for_timeout(450)
     back = join.locator(".node-back").inner_text()
     check(
-        "o verso do Join: tempo, origem, a barra de memória e 3 → 9 linhas com o ×3 em vermelho",
-        "flipped" in (join.get_attribute("class") or "") and "executada" in back and "3 → 9" in back
-        and join.locator(".nb-rows.up").count() == 1 and join.locator(".nb-bar .nb-ram").count() == 1,
+        "o verso do Join: as duas pilhas, o tempo, o tamanho e 3 → 9 linhas com o ×3 em vermelho",
+        "flipped" in (join.get_attribute("class") or "") and "ms" in back and "3 → 9" in back
+        and join.locator(".nb-rows.up").count() == 1 and join.locator(".nb-stack.time").count() == 1
+        and join.locator(".nb-stack.mem .nb-ram").count() == 1,
         back,
     )  # fmt: skip
+    heights = pg.evaluate(
+        """(ids) => Object.fromEntries(Object.entries(ids).map(([k, id]) => {
+          const el = document.querySelector(`.node[data-id='${id}'] .nb-stack.mem .nb-disk`);
+          return [k, el ? parseFloat(el.style.height) : null]; }))""",
+        {"j": ids["j"], "a": ids["a"]},
+    )
+    check(
+        "a pilha da memória é relativa ao fluxo: o maior resultado (o Join) enche, a fonte pequena fica baixa",
+        heights["j"] == 100 and heights["a"] is not None and 0 < heights["a"] < 50,
+        heights,
+    )
     angle = pg.evaluate(
         "(id) => getComputedStyle(document.querySelector(`.node[data-id='${id}'] > .node-back`)).transform",
         ids["j"],
@@ -2128,9 +2140,9 @@ def desempenho_estados(pg: Page) -> None:
     check("caixa com erro: o tempo até o erro e o motivo curto no verso",
           err.locator(".nb-origin.err").count() == 1 and "nao_existe" in err.locator(".nb-reason").inner_text(), err.inner_text())  # fmt: skip
     small = pg.locator(f'.node[data-id="{ids["c"]}"] .node-back')
-    check("caixa recolhida: só o tempo e a barra",
+    check("caixa recolhida: só as duas pilhas e o tempo",
           "compact" in (small.get_attribute("class") or "") and small.locator(".nb-time").count() == 1
-          and small.locator(".nb-bar").count() == 1 and small.locator(".nb-rows").count() == 0, small.inner_text())  # fmt: skip
+          and small.locator(".nb-stack").count() == 2 and small.locator(".nb-rows").count() == 0, small.inner_text())  # fmt: skip
     labels = pg.evaluate(
         """() => [...document.querySelectorAll('.node-flip')].every((b) => b.getAttribute('aria-label')?.startsWith('Desempenho de'))
           && [...document.querySelectorAll('.node.flipped > .node-back')].every((b) => b.getAttribute('aria-hidden') === 'false')

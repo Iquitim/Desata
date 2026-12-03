@@ -24,6 +24,23 @@ function biggestInput(id) {
   return best;
 }
 
+const sizeOf = (res) => Object.values(res?.metrics?.ports || {}).reduce((s, p) => s + p.bytes, 0);
+const maxima = new WeakMap(); // por relatório: a caixa mais lenta e o maior resultado do fluxo
+
+/** As referências das pilhas (RF-5113): o maior tempo entre as executadas e o maior resultado do fluxo. */
+function flowMaxima() {
+  const report = store.execution;
+  if (!report) return { ms: 0, bytes: 0 };
+  if (!maxima.has(report)) {
+    const results = Object.values(report.node_results || {});
+    maxima.set(report, {
+      ms: Math.max(0, ...results.filter((r) => r.status === 'executed').map((r) => r.elapsed_ms || 0)),
+      bytes: Math.max(0, ...results.map(sizeOf)),
+    });
+  }
+  return maxima.get(report);
+}
+
 /** Os números do verso de uma caixa, ou `{ state: 'none' }` antes de executar. */
 export function backNumbers(id) {
   const res = nodeResult(id);
@@ -39,9 +56,15 @@ export function backNumbers(id) {
   const rowsIn = m.input_rows || 0;
   const biggest = biggestInput(id) || rowsIn;
   const rowsOut = ports.reduce((s, p) => s + (p.rows || 0), 0);
+  const top = flowMaxima();
+  const executed = res.status === 'executed';
   return {
-    state: 'ok', ms: res.elapsed_ms || 0, ram, disk, total: ram + disk, peak: m.peak_delta || 0, exact: !!m.peak_exact,
-    rowsIn, biggest, rowsOut, multiplied: biggest > 0 && rowsOut > 2 * biggest, origin: m.origin || (res.status === 'cached' ? 'cache' : 'executed'),
+    state: 'ok', ms: res.elapsed_ms || 0, executed, ram, disk, total: ram + disk, peak: m.peak_delta || 0, exact: !!m.peak_exact,
+    rowsIn, biggest, rowsOut, multiplied: biggest > 0 && rowsOut > 2 * biggest, origin: m.origin || (executed ? 'executed' : 'cache'),
+    // as pilhas: esta caixa em relação à mais lenta e ao maior resultado do fluxo
+    timeShare: executed && top.ms > 0 ? (res.elapsed_ms || 0) / top.ms : 0,
+    memShare: top.bytes > 0 ? (ram + disk) / top.bytes : 0,
+    slowest: top.ms, largest: top.bytes,
     warnings,
   };
 }
@@ -62,17 +85,27 @@ export function flipButton(n) {
   }, icon('gauge', 12));
 }
 
-const pct = (part, total) => (total > 0 ? `${(part / total) * 100}%` : '0%');
+const MIN_FILL = 0.06; // com valor, a pilha nunca some de vez
+const fill = (share) => (share > 0 ? Math.max(MIN_FILL, Math.min(1, share)) : 0);
+const pctText = (share) => `${fmt.number(share * 100, share < 0.1 && share > 0 ? 1 : 0)}%`;
 
-function memoryBar(b) {
-  const title = b.total
-    ? `Resultado: ${fmt.bytes(b.total)} · ${fmt.bytes(b.ram)} na memória (RAM) · ${fmt.bytes(b.disk)} só no disco (na hora da execução)`
-    : 'Esta caixa não guarda resultado';
-  return h('div', { class: 'nb-mem', title },
-    h('span', { class: 'nb-bar', role: 'img', 'aria-label': title },
-      h('span', { class: 'nb-ram', style: { width: pct(b.ram, b.total) } }),
-      h('span', { class: 'nb-disk', style: { width: pct(b.disk, b.total) } })),
-    h('span', { class: 'nb-total' }, b.total ? fmt.bytes(b.total) : '—'));
+/** As duas pilhas verticais (RF-5113): tempo e memória, cada uma em relação à maior do fluxo. */
+function stacks(b) {
+  const timeTitle = !b.executed ? 'Tempo: veio do cache, não executou agora'
+    : `Tempo: ${fmt.ms(b.ms)}, ${pctText(b.timeShare)} da mais lenta do fluxo (${fmt.ms(b.slowest)})`;
+  const memTitle = b.total
+    ? `Memória: ${fmt.bytes(b.total)}, ${pctText(b.memShare)} do maior resultado do fluxo (${fmt.bytes(b.largest)}) · ${fmt.bytes(b.ram)} na RAM · ${fmt.bytes(b.disk)} só no disco`
+    : 'Memória: esta caixa não guarda resultado';
+  const memFill = fill(b.memShare);
+  const ramPart = b.total ? memFill * (b.ram / b.total) : 0;
+  return h('div', { class: 'nb-stacks' },
+    h('span', { class: 'nb-col', title: timeTitle }, icon('clock', 9),
+      h('span', { class: ['nb-stack', 'time', !b.executed && 'cached'], role: 'img', 'aria-label': timeTitle },
+        h('span', { class: 'nb-fill', style: { height: `${fill(b.timeShare) * 100}%` } }))),
+    h('span', { class: 'nb-col', title: memTitle }, icon('database', 9),
+      h('span', { class: 'nb-stack mem', role: 'img', 'aria-label': memTitle },
+        h('span', { class: 'nb-disk', style: { height: `${memFill * 100}%` } }),
+        h('span', { class: 'nb-ram', style: { height: `${ramPart * 100}%` } }))));
 }
 
 function warnBadge(b) {
@@ -80,39 +113,39 @@ function warnBadge(b) {
   return h('span', { class: 'nb-warn', title: b.warnings.join('\n') }, icon('alert', 10), String(b.warnings.length));
 }
 
-/** O verso (RF-5113, RF-5114): o mesmo tamanho da frente; recolhida, só o tempo e a barra. */
+/** O verso (RF-5113, RF-5114): o mesmo tamanho da frente; recolhida, só as pilhas e o tempo. */
 export function nodeBack(n) {
   if (!flipOn()) return null;
   const b = backNumbers(n.id);
   const compact = !!n.collapsed;
-  const time = (label) => h('span', { class: 'nb-time', title: label }, icon('clock', 11), fmt.ms(b.ms));
+  // com as pilhas à vista, o relógio já está em cima da pilha do tempo: o número vai sem ícone
+  const time = (label, withIcon = false) => h('span', { class: 'nb-time', title: label }, withIcon ? icon('clock', 11) : null, fmt.ms(b.ms));
   let body;
   if (b.state === 'none') {
     body = [h('span', { class: 'nb-empty' }, compact ? '—' : 'Ainda não executada')];
   } else if (b.state === 'error') {
-    body = compact ? [time('Tempo até o erro')] : [
-      h('div', { class: 'nb-row' }, time('Tempo até o erro'), h('span', { class: 'nb-origin err' }, 'erro'), warnBadge(b)),
-      h('div', { class: 'nb-reason', title: b.reason }, b.reason)];
+    body = compact ? [time('Tempo até o erro')] : [h('div', { class: 'nb-text' },
+      h('div', { class: 'nb-row' }, time('Tempo até o erro', true), h('span', { class: 'nb-origin err' }, 'erro'), warnBadge(b)),
+      h('div', { class: 'nb-reason', title: b.reason }, b.reason))];
   } else if (compact) {
-    body = [time('Tempo da última execução'), memoryBar(b)];
+    body = [stacks(b), h('span', { class: 'nb-time', title: 'Tempo da última execução' }, fmt.ms(b.ms))];
   } else {
     const ratio = b.biggest > 0 ? b.rowsOut / b.biggest : 0;
     const several = b.biggest !== b.rowsIn; // mais de uma entrada: a seta compara com a maior, como o aviso
     const said = `${fmt.int(b.rowsIn)} linhas entraram${several ? ` (a maior entrada: ${fmt.int(b.biggest)})` : ''} e ${fmt.int(b.rowsOut)} saíram`;
-    body = [
-      h('div', { class: 'nb-row' }, time('Tempo da última execução'),
-        h('span', { class: ['nb-origin', b.origin], title: `Origem do resultado: ${ORIGINS[b.origin] || b.origin}` }, ORIGINS[b.origin] || b.origin),
+    const size = b.total ? (b.disk ? `${fmt.bytes(b.total)} · ${fmt.bytes(b.disk)} no disco` : fmt.bytes(b.total)) : 'sem resultado';
+    body = [stacks(b), h('div', { class: 'nb-text' },
+      h('div', { class: 'nb-row' }, time(b.executed ? 'Tempo da última execução' : 'Tempo quando executou de verdade'),
+        b.origin !== 'executed' ? h('span', { class: ['nb-origin', b.origin], title: `Origem do resultado: ${ORIGINS[b.origin] || b.origin}` }, ORIGINS[b.origin] || b.origin) : null,
         warnBadge(b)),
-      memoryBar(b),
       h('div', { class: 'nb-row nb-small' },
-        h('span', {
-          class: ['nb-rows', b.multiplied && 'up'],
-          title: b.multiplied ? `As linhas se multiplicaram: ${said}` : said,
-        }, `${fmt.compact(b.biggest)} → ${fmt.compact(b.rowsOut)}`,
-        b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, ratio >= 10 || Number.isInteger(Math.round(ratio * 10) / 10) ? 0 : 1)}`) : null),
+        h('span', { class: 'nb-size', title: 'Tamanho do resultado (e quanto ficou só no disco)' }, size),
         b.peak > 0 ? h('span', { class: 'nb-peak', title: `Pico de memória durante a caixa. ${b.exact ? EXACT : APPROX}.` },
-          `${b.exact ? '' : '~'}${fmt.bytes(b.peak)}`) : null),
-    ];
+          `pico ${b.exact ? '' : '~'}${fmt.bytes(b.peak)}`) : null),
+      h('div', { class: 'nb-row nb-small' },
+        h('span', { class: ['nb-rows', b.multiplied && 'up'], title: b.multiplied ? `As linhas se multiplicaram: ${said}` : said },
+          `${fmt.compact(b.biggest)} → ${fmt.compact(b.rowsOut)}`,
+          b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, ratio >= 10 || Number.isInteger(Math.round(ratio * 10) / 10) ? 0 : 1)}`) : null)))];
   }
   // O clique sem arrastar abre o painel na caixa (RF-5115): tratado no canvas, que segura o ponteiro durante o gesto.
   return h('div', {

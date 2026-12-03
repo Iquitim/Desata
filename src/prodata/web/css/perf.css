@@ -8,7 +8,7 @@
   transition: transform .35s cubic-bezier(.4, .1, .2, 1), box-shadow .12s, border-color .12s;
 }
 .node-back {
-  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  position: absolute; inset: 0; display: flex; align-items: stretch; gap: 9px;
   padding: 5px 10px 5px 14px; border-radius: var(--radius-lg); overflow: hidden;
   background: linear-gradient(100deg, color-mix(in srgb, var(--cat) 7%, var(--surface)), var(--surface) 70%);
   border: 1px solid color-mix(in srgb, var(--cat) 45%, var(--border-strong));
@@ -45,13 +45,22 @@
   display: inline-flex; align-items: center; gap: 2px; padding: 0 5px; border-radius: 999px; line-height: 15px;
   font-weight: 700; color: var(--warn); background: var(--warn-weak); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
 }
-.nb-mem { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.nb-bar { flex: 1; display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
-.nb-ram { background: var(--accent); }
-.nb-disk {
+/* as duas pilhas verticais (RF-5113): tempo e memória, cada uma em relação à maior do fluxo */
+.nb-stacks { display: flex; gap: 5px; height: 100%; flex: none; }
+.nb-col { display: flex; flex-direction: column; align-items: center; gap: 2px; height: 100%; color: var(--text-3); }
+.nb-stack {
+  position: relative; flex: 1; width: 13px; border-radius: 4px; overflow: hidden;
+  background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border);
+}
+.nb-stack > span { position: absolute; left: 0; right: 0; bottom: 0; transition: height .3s ease-out; }
+.nb-stack.time .nb-fill { background: var(--cat); }
+.nb-stack.time.cached { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); border: 1px dashed var(--border-strong); }
+.nb-stack.mem .nb-disk {
   background: repeating-linear-gradient(135deg, var(--warn) 0 3px, color-mix(in srgb, var(--warn) 45%, var(--surface)) 3px 6px);
 }
-.nb-total { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.nb-stack.mem .nb-ram { background: var(--accent); }
+.nb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.nb-size { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text-2); }
 .nb-small { justify-content: space-between; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nb-rows { flex: none; }
 .nb-rows.up { color: var(--err); font-weight: 600; }
@@ -60,13 +69,12 @@
   color: var(--err); line-height: 1.15; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.nb-empty { color: var(--text-3); font-style: italic; text-align: center; }
-.node-back.compact { padding: 4px 6px; align-items: center; gap: 4px; }
+.nb-empty { flex: 1; align-self: center; color: var(--text-3); font-style: italic; text-align: center; }
+.node-back.compact { flex-direction: column; align-items: center; padding: 5px 4px 3px; gap: 2px; }
 .node-back.compact::before { display: none; }
-.node-back.compact .nb-time { font-size: var(--fs-2xs); gap: 2px; }
-.node-back.compact .nb-time .icon { display: none; }
-.node-back.compact .nb-mem { width: 100%; }
-.node-back.compact .nb-total { display: none; }
+.node-back.compact .nb-stacks { height: auto; flex: 1; min-height: 0; }
+.node-back.compact .nb-col .icon { display: none; }
+.node-back.compact .nb-time { font-size: var(--fs-2xs); }
 
 /* ------------------------------------------------------------------ botão de virar (RF-5112) */
 .node-flip {
@@ -81,7 +89,6 @@
 /* o canto de cima à esquerda é do selo "fonte ausente" quando ele aparece: o botão desce para o de baixo */
 .node:has(> .node-missing) > .node-flip { top: auto; bottom: -9px; left: 8px; }
 .node.cache-point:has(> .node-missing) > .node-flip { left: 70px; } /* ao lado do selo do ponto de cache */
-.node.compact > .node-flip { left: 50%; transform: translateX(-50%); }
 .canvas-toolbar .flip-all[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -222,8 +229,8 @@
 }
 .node.compact > .node-heat { left: 8px; right: 8px; }
 /* o verso usa o mesmo tom no número da métrica escolhida (RF-5134) */
-body[data-heat="time"] .node[data-heat] .nb-time .icon { color: var(--heat-c); }
-body[data-heat="memory"] .node[data-heat] .nb-ram { background: var(--heat-c); }
+body[data-heat="time"] .node[data-heat] .nb-stack.time .nb-fill { background: var(--heat-c); }
+body[data-heat="memory"] .node[data-heat] .nb-stack.mem .nb-ram { background: var(--heat-c); }
 body[data-heat="rows"] .node[data-heat] .nb-rows::before {
   content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 2px; background: var(--heat-c); vertical-align: 0;
 }
