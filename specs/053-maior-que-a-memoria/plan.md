@@ -105,9 +105,20 @@
 
 ## Transbordo (RF-5321..5323)
 
-- `ResultCache.make_room(bytes, keep=set(ids))`: solta primeiro o que nenhuma caixa seguinte usa (o runner passa o
-  conjunto), depois por ordem de uso. `runner` chama antes das caixas que materializam, com a estimativa de saída.
-- O amostrador da 051 chama `make_room` quando passa de 80% do limite, entre caixas.
+- `engine/spill.py` (T06), chamado em três pontos do runner, só no modo memória:
+  - **Antes da caixa** (RF-5321), depois de saber que ela vai executar (não está no cache): a estimativa da saída é,
+    no Join exato, as linhas do J pela multiplicação da chave (linhas de cada valor em [L] × em [R]) × a largura das
+    duas tabelas, mais [L] e [R]; no Summarize, os grupos × uma linha do resumo; nas demais, o tamanho das entradas.
+    Se o que está na memória mais a estimativa passa do limite, `ResultCache.make_room(need, keep, later)` solta
+    primeiro o que nenhuma caixa ainda por executar vai ler, depois o usado há mais tempo, até caber. As entradas da
+    caixa e ela mesma ficam.
+  - **Entre caixas** (RF-5322): a memória do programa (`metrics.process_memory`, a mesma do amostrador da 051) acima
+    de 80% do limite faz o cache soltar até usar 60% (`ResultCache.release_to`), na mesma ordem.
+  - **No fim** (RF-5323): o resultado cujas caixas seguintes já executaram sai da memória (`release_nodes`); o das
+    caixas sem caixa depois fica, porque é o que a pessoa costuma olhar. A tela lê do disco lote a lote (T05).
+  - Só sai da memória o que está gravado no disco. O que saiu fica no relatório da caixa
+    (`extra["transbordo"]`: o motivo, quanto, de quais caixas e a estimativa), e a caixa que saiu é marcada como "foi
+    para o disco" (aviso da 051). O painel de desempenho mostra isso quando chegar a tela dele (telas da 051).
 
 ## Progresso (RF-5331..5333)
 
