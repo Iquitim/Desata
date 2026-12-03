@@ -19,7 +19,10 @@ from typing import Any
 import polars as pl
 from polars.io.plugins import register_io_source
 
-BLOCK_BYTES = 16 * 2**20
+# Blocos de 4 MB (medido em 2026-12-03, ler → filtrar → resumir pelo executor, memória privada): com 16 MB, o fluxo
+# subia ~580 MB com 10 mi de linhas e ~900 MB com 30 mi (o Polars retém memória a cada bloco lido, e blocos grandes
+# retêm mais); com 4 MB, ~110 MB e ~170 MB, lendo ~20% mais devagar. Com 8 MB, ainda crescia ~40% de 10 para 30 mi.
+BLOCK_BYTES = 4 * 2**20
 
 # Só para a conferência de tela (scripts/conferir_tela_097.py): uma pausa a cada lote lido, como num disco lento,
 # para a barra do progresso ficar visível num computador rápido (onde milhões de linhas leem em décimos de segundo).

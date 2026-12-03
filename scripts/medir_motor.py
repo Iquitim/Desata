@@ -4,6 +4,7 @@
     uv run python scripts/medir_motor.py --linhas 10000000 --rotulo depois-053
     uv run python scripts/medir_motor.py --comparar docs/desempenho/0.9.7-base.json
     uv run python scripts/medir_motor.py --linhas 10000000 --rotulo 053 --modo ambos   # CA-02 da spec 053
+    uv run python scripts/medir_motor.py --linhas 30000000 --rotulo 053 --modo ambos   # (os dois tamanhos)
     uv run python scripts/medir_motor.py --linhas 5000000 --rotulo 054 --modo perfis   # os três perfis (spec 054)
 
 Gera dados fixos (sementes fixas, fora do repositório, numa pasta temporária), monta fluxos típicos por código e mede
@@ -11,8 +12,10 @@ cada um com o executor do programa: tempo total, pico de memória e CPU, e o tem
 ``docs/desempenho/<rótulo>-<milhares de linhas>k.json`` (a versão do programa vai dentro). Com ``--comparar``, aponta o que piorou mais de 10%.
 
 ``--modo`` (spec 053): ``memory``, ``large`` ou ``ambos``. Em ``ambos``, cada modo roda num processo separado (a
-memória de um não contamina o outro), as tabelas gravadas são comparadas e o CA-02 é conferido: o fluxo ler → filtrar
-→ resumir → gravar Parquet usa, no grande volume, menos de 1/4 da memória do modo memória.
+memória de um não contamina o outro), as tabelas gravadas são comparadas e o CA-02 é conferido (decisão de 2026-12-03): o fluxo ler →
+filtrar → resumir → gravar Parquet dá a mesma tabela; com 30 mi de linhas ou mais, usa no grande volume menos de 1/4
+da memória do modo memória; e, com as medições de 10 mi e de 30 mi gravadas, a memória do grande volume cresce menos
+de 20% de uma para a outra.
 """
 
 from __future__ import annotations
@@ -212,6 +215,24 @@ def _same(a: pl.DataFrame, b: pl.DataFrame) -> bool:
     return True
 
 
+CA02_LINHAS = (10_000_000, 30_000_000)
+
+
+def crescimento(rotulo: str) -> tuple[float, str] | None:
+    """CA-02 da spec 053: quanto a memória do grande volume cresce de 10 mi para 30 mi de linhas (as duas medições
+    gravadas); com o aviso, se passar de 20%."""
+    arquivos = [OUT / f"{rotulo}-{n // 1000}k-modos.json" for n in CA02_LINHAS]
+    if not all(a.is_file() for a in arquivos):
+        return None
+    menor, maior = (json.loads(a.read_text(encoding="utf-8"))["ca02_mb"]["grande"] for a in arquivos)
+    subiu = maior / menor - 1
+    return subiu, (
+        f"CA-02: de 10 mi para 30 mi, o grande volume cresceu {subiu:.0%}, não menos de 20%"
+        if subiu >= 0.2
+        else ""
+    )
+
+
 def ambos(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
     """Os dois modos, cada um num processo separado; as tabelas gravadas comparadas e o CA-02 conferido."""
     import subprocess
@@ -234,7 +255,7 @@ def ambos(linhas: int, rotulo: str) -> tuple[dict[str, Any], list[str]]:
     memoria = {f["id"]: f for f in por_modo["memory"]["fluxos"]}
     grande = {f["id"]: f for f in por_modo["large"]["fluxos"]}
     ca02 = (grande["medicao_ca02"]["subiu_mb"], memoria["medicao_ca02"]["subiu_mb"])
-    if not ca02[0] < ca02[1] / 4:
+    if linhas >= CA02_LINHAS[1] and not ca02[0] < ca02[1] / 4:
         avisos.append(
             f"CA-02: o grande volume subiu {ca02[0]} MB, não menos de 1/4 dos {ca02[1]} MB do modo memória"
         )
@@ -307,6 +328,9 @@ def main() -> int:
         print(
             f"CA-02: grande volume {junto['ca02_mb']['grande']} MB contra {junto['ca02_mb']['memoria']} MB no modo memória"
         )
+        if (cresceu := crescimento(args.rotulo)) is not None:
+            print(f"CA-02: de 10 mi para 30 mi, o grande volume cresceu {cresceu[0]:.0%}")
+            avisos += [cresceu[1]] if cresceu[1] else []
         print("\n".join(avisos) if avisos else "Mesmas tabelas nos dois modos; CA-02 cumprido.")
         print(f"Gravado: {destino}")
         return 1 if avisos else 0

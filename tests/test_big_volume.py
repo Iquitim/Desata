@@ -160,8 +160,11 @@ def test_check_lists_the_whole_table_boxes_before_running() -> None:
     assert "sorteia" in found["amostra"]["reason"]
 
 
-def test_temporaries_are_gone_when_the_run_ends(tmp_path: Path) -> None:
+def test_temporaries_are_gone_when_the_run_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """O CSV fora do UTF-8 vira um temporário durante o plano; ao terminar, nada fica para trás."""
+    own_temp = tmp_path / "temp"  # só deste teste: os outros, rodando ao mesmo tempo, usam a pasta do sistema
+    own_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(own_temp))
     store = DatasetStore(tmp_path / "ds", max_bytes=2**31)
     store.save(
         "latin.csv", io.BytesIO(_csv(5000).decode("utf-8").replace("SP", "São Paulo").encode("cp1252"))

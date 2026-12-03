@@ -7,7 +7,8 @@
       "rotulo": "053",
       "linhas": 10000000,
       "modo": "memory",
-      "quando": "2026-12-03 07:39",
+      "perfil": "balanced",
+      "quando": "2026-12-03 15:58",
       "computador": {
         "sistema": "Windows-11-10.0.26300-SP0",
         "processador": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
@@ -19,42 +20,50 @@
         {
           "id": "medicao_tipico",
           "nome": "Típico (CSV)",
-          "total_ms": 4202.2,
-          "pico_mb": 4437.7,
-          "subiu_mb": 4271.3,
-          "cpu_s": 21.81,
+          "total_ms": 4439.9,
+          "pico_mb": 4498.1,
+          "subiu_mb": 4331.3,
+          "cpu_s": 27.12,
           "caixas": {
             "ler": {
               "status": "executed",
-              "ms": 2257.0
+              "ms": 2156.0,
+              "motor": null
             },
             "produtos": {
               "status": "executed",
-              "ms": 100.2
+              "ms": 101.3,
+              "motor": null
             },
             "filtrar": {
               "status": "executed",
-              "ms": 158.2
+              "ms": 153.4,
+              "motor": null
             },
             "calcular": {
               "status": "executed",
-              "ms": 73.0
+              "ms": 73.8,
+              "motor": null
             },
             "juntar": {
               "status": "executed",
-              "ms": 122.3
+              "ms": 114.6,
+              "motor": null
             },
             "resumir": {
               "status": "executed",
-              "ms": 307.9
+              "ms": 289.3,
+              "motor": null
             },
             "ordenar": {
               "status": "executed",
-              "ms": 0.7
+              "ms": 0.8,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 4.2
+              "ms": 3.8,
+              "motor": null
             }
           },
           "erros": {}
@@ -62,26 +71,30 @@
         {
           "id": "medicao_parquet",
           "nome": "Parquet e ordenação",
-          "total_ms": 1357.6,
-          "pico_mb": 4923.6,
-          "subiu_mb": 487.0,
-          "cpu_s": 13.2,
+          "total_ms": 1562.9,
+          "pico_mb": 4884.4,
+          "subiu_mb": 386.3,
+          "cpu_s": 14.47,
           "caixas": {
             "ler": {
               "status": "executed",
-              "ms": 57.6
+              "ms": 51.9,
+              "motor": null
             },
             "ordenar": {
               "status": "executed",
-              "ms": 279.4
+              "ms": 257.4,
+              "motor": null
             },
             "unicos": {
               "status": "executed",
-              "ms": 293.2
+              "ms": 295.7,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 16.4
+              "ms": 28.1,
+              "motor": null
             }
           },
           "erros": {}
@@ -89,39 +102,75 @@
         {
           "id": "medicao_ca02",
           "nome": "Ler, filtrar, resumir, gravar (CA-02)",
-          "total_ms": 3318.1,
-          "pico_mb": 6623.0,
-          "subiu_mb": 1699.4,
-          "cpu_s": 14.03,
+          "total_ms": 954.2,
+          "pico_mb": 6474.0,
+          "subiu_mb": 1639.2,
+          "cpu_s": 7.98,
           "caixas": {
             "ler": {
-              "status": "executed",
-              "ms": 2315.6
+              "status": "cached",
+              "ms": 0.0,
+              "motor": null
             },
             "filtrar": {
               "status": "executed",
-              "ms": 95.9
+              "ms": 48.9,
+              "motor": null
             },
             "resumir": {
               "status": "executed",
-              "ms": 358.8
+              "ms": 281.1,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 1.8
+              "ms": 2.1,
+              "motor": null
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_join",
+          "nome": "Join N × N (054, CA-05)",
+          "total_ms": 1325.2,
+          "pico_mb": 7441.5,
+          "subiu_mb": 967.5,
+          "cpu_s": 15.78,
+          "caixas": {
+            "esq": {
+              "status": "executed",
+              "ms": 29.4,
+              "motor": null
+            },
+            "dir": {
+              "status": "executed",
+              "ms": 39.5,
+              "motor": null
+            },
+            "juntar": {
+              "status": "executed",
+              "ms": 1015.0,
+              "motor": null
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 71.4,
+              "motor": null
             }
           },
           "erros": {}
         }
       ],
-      "memoria_final_mb": 6623.0
+      "memoria_final_mb": 7418.8
     },
     "large": {
       "versao": "0.9.6",
       "rotulo": "053",
       "linhas": 10000000,
       "modo": "large",
-      "quando": "2026-12-03 07:39",
+      "perfil": "balanced",
+      "quando": "2026-12-03 15:58",
       "computador": {
         "sistema": "Windows-11-10.0.26300-SP0",
         "processador": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
@@ -133,42 +182,50 @@
         {
           "id": "medicao_tipico",
           "nome": "Típico (CSV)",
-          "total_ms": 5307.6,
-          "pico_mb": 1519.6,
-          "subiu_mb": 1353.8,
-          "cpu_s": 29.83,
+          "total_ms": 6212.2,
+          "pico_mb": 1310.0,
+          "subiu_mb": 1142.7,
+          "cpu_s": 29.14,
           "caixas": {
             "ler": {
               "status": "executed",
-              "ms": 2461.4
+              "ms": 3122.2,
+              "motor": null
             },
             "produtos": {
               "status": "executed",
-              "ms": 168.8
+              "ms": 179.2,
+              "motor": null
             },
             "filtrar": {
               "status": "executed",
-              "ms": 1529.8
+              "ms": 1765.4,
+              "motor": null
             },
             "calcular": {
               "status": "executed",
-              "ms": 7.0
+              "ms": 11.1,
+              "motor": null
             },
             "juntar": {
               "status": "executed",
-              "ms": 914.7
+              "ms": 900.8,
+              "motor": null
             },
             "resumir": {
               "status": "executed",
-              "ms": 4.4
+              "ms": 6.0,
+              "motor": null
             },
             "ordenar": {
               "status": "executed",
-              "ms": 0.3
+              "ms": 0.4,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 197.4
+              "ms": 199.0,
+              "motor": null
             }
           },
           "erros": {}
@@ -176,26 +233,30 @@
         {
           "id": "medicao_parquet",
           "nome": "Parquet e ordenação",
-          "total_ms": 1852.4,
-          "pico_mb": 2634.1,
-          "subiu_mb": 1163.9,
-          "cpu_s": 5.52,
+          "total_ms": 1683.5,
+          "pico_mb": 2467.0,
+          "subiu_mb": 1203.4,
+          "cpu_s": 6.03,
           "caixas": {
             "ler": {
               "status": "executed",
-              "ms": 13.7
+              "ms": 14.3,
+              "motor": null
             },
             "ordenar": {
               "status": "executed",
-              "ms": 0.5
+              "ms": 0.6,
+              "motor": null
             },
             "unicos": {
               "status": "executed",
-              "ms": 1785.9
+              "ms": 1620.5,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 38.7
+              "ms": 34.3,
+              "motor": null
             }
           },
           "erros": {}
@@ -203,39 +264,72 @@
         {
           "id": "medicao_ca02",
           "nome": "Ler, filtrar, resumir, gravar (CA-02)",
-          "total_ms": 4400.4,
-          "pico_mb": 2275.3,
-          "subiu_mb": 664.0,
-          "cpu_s": 21.88,
+          "total_ms": 4758.8,
+          "pico_mb": 1568.3,
+          "subiu_mb": 50.1,
+          "cpu_s": 18.67,
           "caixas": {
             "ler": {
               "status": "executed",
-              "ms": 2741.1
+              "ms": 2990.8,
+              "motor": null
             },
             "filtrar": {
               "status": "executed",
-              "ms": 1491.3
+              "ms": 1622.3,
+              "motor": null
             },
             "resumir": {
               "status": "executed",
-              "ms": 4.5
+              "ms": 5.0,
+              "motor": null
             },
             "gravar": {
               "status": "executed",
-              "ms": 150.2
+              "ms": 124.8,
+              "motor": null
+            }
+          },
+          "erros": {}
+        },
+        {
+          "id": "medicao_join",
+          "nome": "Join N × N (054, CA-05)",
+          "total_ms": 1172.9,
+          "pico_mb": 2971.8,
+          "subiu_mb": 1505.4,
+          "cpu_s": 11.09,
+          "caixas": {
+            "esq": {
+              "status": "executed",
+              "ms": 5.0,
+              "motor": null
+            },
+            "dir": {
+              "status": "executed",
+              "ms": 5.6,
+              "motor": null
+            },
+            "juntar": {
+              "status": "executed",
+              "ms": 970.8,
+              "motor": null
+            },
+            "gravar": {
+              "status": "executed",
+              "ms": 175.4,
+              "motor": null
             }
           },
           "erros": {}
         }
       ],
-      "memoria_final_mb": 1794.7
+      "memoria_final_mb": 2098.4
     }
   },
   "ca02_mb": {
-    "grande": 664.0,
-    "memoria": 1699.4
+    "grande": 50.1,
+    "memoria": 1639.2
   },
-  "avisos": [
-    "CA-02: o grande volume subiu 664.0 MB, não menos de 1/4 dos 1699.4 MB do modo memória"
-  ]
+  "avisos": []
 }

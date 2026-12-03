@@ -190,14 +190,16 @@ maiores que a memória) ou deixar o programa decidir.
 
 - `scripts/medir_motor.py --linhas 10000000 --rotulo 053 --modo ambos`: cada modo num processo separado, com as
   tabelas gravadas comparadas. Resultados em `docs/desempenho/053-10000k-modos.json` e `053-30000k-modos.json`.
-- **30 mi de linhas:** ler → filtrar → resumir → gravar sobe 757 MB no grande volume contra 3,8 GB no modo memória
-  (20%); o fluxo típico (ler, filtrar, calcular, juntar, resumir, ordenar, gravar), 1,7 GB contra 10,1 GB.
-- **10 mi de linhas:** 664 MB contra 1,7 GB (39%). Nesse tamanho, o custo fixo do grande volume (ler e gravar em
-  blocos, em paralelo) ainda pesa perto do modo memória; a vantagem cresce com a tabela.
+- **Medição de 2026-12-03, com blocos de 4 MB** (antes, 16 MB): ler → filtrar → resumir → gravar sobe, no grande
+  volume, 50 MB com 10 mi de linhas (contra 1,6 GB no modo memória) e 301 MB com 30 mi (contra 3,6 GB): de 3% a 8%.
+  Em repetições, 107 MB e 161–184 MB: o pico é pequeno e varia de uma rodada para outra. Com blocos de 16 MB, o mesmo
+  fluxo subia ~580 MB e ~900 MB. Ler em blocos menores custa ~20% de tempo nesse fluxo (4,8 s contra 4,0 s com 10 mi).
+- O fluxo típico (ler, filtrar, calcular, juntar, resumir, ordenar, gravar), com 30 mi: 1,4 GB no grande volume contra
+  11,1 GB no modo memória.
 - **Ordenar** guarda todas as linhas também no grande volume: um Sort numa tabela enorme continua pesado.
 - O grande volume costuma levar um pouco mais de tempo (lê e grava em partes): para tabelas que cabem, o modo
   memória (ou o Automático) é o mais rápido.
 
 ### Para o guia (capítulo Tabelas grandes)
-- Uma tabela com os números acima, em linguagem simples: "com 30 milhões de linhas, o mesmo resultado com um quinto
-  da memória".
+- Uma tabela com os números acima, em linguagem simples: "com 30 milhões de linhas, o mesmo resultado com menos de
+  um décimo da memória".
