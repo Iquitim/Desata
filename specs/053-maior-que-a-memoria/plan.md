@@ -142,8 +142,17 @@
 
 ## Aviso das colunas (RF-5341)
 
-- `perf_warnings.py` (051): `unused_columns(report, workflow)`: colunas da fonte × colunas que alguma caixa seguinte
-  lê (o plano lazy sabe; no modo memória, a análise de colunas que o SQL já faz em `engine/sql`).
+- `engine/unused_columns.py` (T08), no fim de uma execução no modo memória: para cada Input Data de arquivo que lê em
+  partes (CSV, Parquet, Arrow, JSON Lines ou pasta deles; Excel e banco leem todas as colunas também no grande
+  volume) cujo resultado passa de 100 MB, monta o plano do fluxo a partir dela com a tabela vazia de mesmo formato e
+  um contador de colunas logo depois (a projeção desce até ele, como desceria até a leitura). As caixas compatíveis
+  entram com a versão em partes; a caixa que precisa da tabela inteira, o Output Data e a caixa sem caixa depois
+  contam com todas as colunas que chegam a elas; as outras fontes entram com a tabela vazia, sem contador. Nada é
+  lido nem gravado.
+- O aviso entra na lista da 051 (`PerfWarning`, tipo `colunas`) quando as colunas sem uso somam mais da metade do
+  tamanho da fonte (pelo tamanho de cada coluna na memória): "Vendas lê 80 colunas, o fluxo usa 6: no modo grande
+  volume só as 6 seriam lidas (economia de ~1,2 GB)", com a sugestão de usar o grande volume ou escolher as colunas
+  logo depois de ler.
 
 ## Conferências
 
