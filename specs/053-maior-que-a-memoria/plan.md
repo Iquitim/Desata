@@ -122,9 +122,23 @@
 
 ## Progresso (RF-5331..5333)
 
-- Leitura em partes informa `ctx.report_progress(done, total, unit)`; `progress()` ganha `fraction`, `eta_s`.
-- Tela: barra no rodapé do cartão (`canvas_nodes.js`), mesma barra no painel (051); caixas de um plano com o selo
-  "parte do mesmo plano".
+- **Grande volume (T07):** cada fonte do plano ganha um contador das linhas que passam por ela
+  (`map_batches` que só conta, com a projeção empurrada para a leitura; o filtro não é empurrado para baixo do
+  contador, senão ele contaria só as linhas que passam no filtro). O total vem dos metadados (Parquet, Arrow) ou da
+  estimativa da fonte (CSV, JSON Lines, pasta); no Parquet, a leitura pula grupos de linhas pelo filtro, então ele
+  mostra a contagem sem porcentagem (RF-5333). O plano guarda, junto de cada saída, as caixas e os contadores que ela
+  carrega (`linhagem`); quando o plano vai para o disco, o andamento passa a ser o desses contadores e
+  `plan_nodes` lista as caixas que rodam juntas.
+- **Banco em lotes:** a gravação lote a lote informa as linhas sobre a contagem (quando a estimativa contou); sem total,
+  só a contagem. `NodeContext.report_progress(feitas, total, unidade)` vale para qualquer caixa.
+- `progress()` ganha `andamento` (feitas, total, unidade, fração, segundos que faltam) e `plan_nodes`; a estimativa do
+  que falta aparece depois de 10% e de 5 s (RF-5331). O texto da barra de status: "lendo 3,2 mi de 10 mi linhas (32%)
+  · faltam ~40 s", ou "lidas 3,2 mi linhas" sem total.
+- No modo memória, as fontes são lidas de uma vez pela biblioteca (sem passos intermediários): o andamento fica no
+  "Executando…" de sempre.
+- **Tela:** barra fina no rodapé do cartão da caixa da vez e das caixas do plano (`canvas_nodes.js`), o selo "parte
+  do mesmo plano" nelas durante a execução e, depois, "no plano" nas caixas do meio (que não guardam resultado). O
+  painel de desempenho mostra a mesma barra quando chegar a tela dele (telas da 051).
 
 ## Aviso das colunas (RF-5341)
 
