@@ -35,6 +35,28 @@
 - Exibir (`top_menus.js`): **Desempenho nas caixas**, **Mapa de calor** (submenu com a métrica), **Painel de
   desempenho**. Busca de comandos com os mesmos itens.
 
+## T05 em detalhe (2026-12-03)
+
+- `perf_state.js`: `flipOn()`/`setFlipOn()` (`localStorage`, desligado por padrão), o conjunto das caixas viradas
+  (só em memória), `toggleFlip(id)`, `flipAll()` (vira todas; se todas já estão viradas, desvira) e o evento `flip`.
+- `canvas_flip.js`:
+  - `flipButton(n)`: o botão com o medidor no canto de baixo à esquerda do cartão (os selos de tempo, cache e
+    comentários ficam à direita e em cima), só com a opção ligada; não seleciona nem arrasta a caixa.
+  - `nodeBack(n)`: o verso, do tamanho da frente, em três linhas: tempo, origem e selo de aviso; a barra de memória
+    (RAM e só no disco, com o total, e a divisão na legenda e na dica); linhas que entram → que saem (seta e "×3" em
+    vermelho quando a saída passa de 2× a entrada) e o pico ("~ 3,5 GB", a dica com o motivo; sem "~" na caixa
+    isolada). Caixa recolhida: só o tempo e a barra. Não executada: "Ainda não executada"; com erro: o tempo até o
+    erro e o motivo curto.
+  - O verso fica no DOM com a opção ligada, de costas (`backface-visibility`); virar só troca a classe `flipped` no
+    elemento que já existe, para a animação de 0,35 s acontecer (refazer o elemento cortaria o giro); "reduzir
+    movimento" troca direto. A chave de redesenho da caixa (`canvas_nodes.js`) inclui a opção e os números do verso,
+    não o lado virado.
+  - `flipToolbarButton()`: **Virar todas** / **Desvirar todas** na barra do canvas, ao lado de Navegar e Selecionar,
+    escondido com a opção desligada. Atalho `P` no Designer (`main.js`, junto do H e do V).
+- Exibir → **Desempenho nas caixas** (seção Canvas) e, na busca de comandos, ligar/desligar e virar todas.
+- O clique no verso seleciona a caixa como na frente; na T06, também abre o painel nela.
+- `css/perf.css` (novo): o verso, o botão e a barra, com os tokens do tema; nada de cor fixa.
+
 ## Medição
 
 - `scripts/medir_motor.py`: gera os dados em `<scratch>/medicao/` (CSV e Parquet), monta os fluxos por código,
