@@ -8,5 +8,5 @@
 - [x] T04 Uma janela só: caminho na abertura, pedido autenticado, aba nova, arrastar do Explorer (RF-5712..5716)
 - [x] T05 Sem identificador na tela e Copiar o identificador (RF-5721, RF-5722)
 - [x] T06 Prévia depois de escolher as abas e percepção do título com Usar (RF-5731..5734)
-- [ ] T07 Testes, conferências de tela e do executável (testes e tela feitos; o `conferir_exe` roda com o build, no fechamento da 0.9.7)
+- [x] T07 Testes, conferências de tela e do executável (`conferir_exe` das duas marcas no fechamento da 0.9.7: 40 conferências, tudo certo)
 - [x] T08 Guia, distribuição e LEIA-ME das marcas, prints nas duas marcas (RF-5741) *(no fechamento da 0.9.7, depois de todas as specs)*
