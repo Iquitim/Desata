@@ -18,7 +18,7 @@ from prodata.desktop_open import FILE, HEADER, flow_arg, forget_instance, hand_o
 FLOW = {"id": "vendas", "name": "Vendas", "nodes": [], "edges": []}
 
 
-def _flow(tmp_path: Path, name: str = "Vendas.prodata") -> Path:
+def _flow(tmp_path: Path, name: str = "Vendas.desata") -> Path:
     path = tmp_path / name
     path.write_text(json.dumps(FLOW), encoding="utf-8")
     return path
@@ -29,8 +29,8 @@ def test_flow_arg_takes_the_first_existing_flow(tmp_path: Path) -> None:
     other = tmp_path / "planilha.xlsx"
     other.write_bytes(b"x")
     assert flow_arg(["prog.exe", str(other), str(flow)]) == str(flow.resolve())
-    assert flow_arg(["prog.exe", "Vendas.prodata"]) is None  # relativo: não
-    assert flow_arg(["prog.exe", str(tmp_path / "nao_existe.prodata")]) is None
+    assert flow_arg(["prog.exe", "Vendas.desata"]) is None  # relativo: não
+    assert flow_arg(["prog.exe", str(tmp_path / "nao_existe.desata")]) is None
 
 
 def test_instance_file_is_written_and_forgotten_by_its_owner(tmp_path: Path) -> None:
@@ -169,9 +169,9 @@ def test_open_in_window_waits_for_the_new_window(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(desktop.time, "sleep", lambda _s: None)
     win = _Window(ready_after=3)
     answers = iter([None, None])
-    desktop._open_in_window(lambda: next(answers, win), r"C:\f\Vendas.prodata")
+    desktop._open_in_window(lambda: next(answers, win), r"C:\f\Vendas.desata")
     assert len(win.calls) == 4
-    assert json.dumps(r"C:\f\Vendas.prodata") in win.calls[-1]
+    assert json.dumps(r"C:\f\Vendas.desata") in win.calls[-1]
     assert win.restored
 
 
@@ -182,6 +182,6 @@ def test_open_in_window_gives_up_at_the_deadline(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(desktop.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(desktop.time, "sleep", lambda _s: None)
     win = _Window(ready_after=10_000)
-    desktop._open_in_window(lambda: win, "x.prodata")
+    desktop._open_in_window(lambda: win, "x.desata")
     assert 0 < len(win.calls) <= desktop.OPEN_WAIT_SECONDS // 10
     assert not win.restored

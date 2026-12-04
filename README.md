@@ -320,10 +320,12 @@ O Desata também roda como programa instalável, em janela própria e offline:
 uv sync --extra desktop --group build
 uv run prodata-desktop                 # testar a janela a partir do código
 uv run python packaging/build.py       # gera dist/: instalador .exe, .zip portátil e a pasta do app
-uv run python packaging/build.py --marca protege   # a mesma versão com a marca PRO.DATA
+uv run python packaging/build.py --marca <id> --marcas <pasta>   # uma marca que fica fora do repositório
 ```
 
-Cada versão sai nas duas marcas, Desata e PRO.DATA, com o guia de cada uma (`docs/guia/gerar_pdf.py --marca protege`).
+A Desata é a marca pública. Outras marcas ficam fora do repositório e entram pela pasta delas, em `--marcas` ou em
+`PRODATA_MARCAS` (spec 059). A release pública leva só a Desata; os arquivos de outra marca entram só quando é preciso
+baixar e saem depois (`packaging/marca_privada.py anexar | retirar | listar`, com `--sim` para ver antes).
 
 Os dados do usuário ficam em `%LOCALAPPDATA%\Desata`. Detalhes, requisitos e
 diagnóstico em [docs/distribuicao.md](docs/distribuicao.md).
@@ -370,7 +372,7 @@ Antes de publicar uma versão, além da suíte completa:
 ```powershell
 uv run --with playwright python scripts/conferir_tela.py   # a tela no navegador: cliques, arrastos, diálogos, animações
 uv run --with playwright --with pillow python docs/guia/imagens/gerar_imagens.py   # todos os prints, nos dois temas
-uv run python packaging/build.py                           # instalador e portátil (--marca protege para a outra marca)
+uv run python packaging/build.py                           # instalador e portátil (--marca <id> para outra marca)
 uv run python scripts/conferir_exe.py                      # os executáveis gerados, como quem instalou o programa
 uv run --no-project --with pypdfium2 --with pillow python docs/guia/verificar_pdf.py docs/guia/Desata-Guia-do-Produto.pdf
 ```
@@ -410,7 +412,7 @@ O projeto segue SDD no formato do [GitHub Spec Kit](https://github.com/github/sp
 | [008](specs/008-app-desktop/spec.md) | Aplicativo de desktop instalável (janela própria, instalador e portátil) |
 | [009](specs/009-edicao-fontes-destinos/spec.md) | Lixeira, copiar/colar e menus no canvas; consultas na aba Dados lidas pelo Input Data; pasta do Output Data e do fluxo |
 | [010](specs/010-abas-formulas-fechamento/spec.md) | Abas de fluxos, editor de fórmulas com cores e autocompletar, fechamento seguro; corrige o Salvar como no executável |
-| [011](specs/011-planilhas-identidade/spec.md) | Abas e recorte de planilhas (pular linhas/colunas); identidade visual Grupo Protege |
+| [011](specs/011-planilhas-identidade/spec.md) | Abas e recorte de planilhas (pular linhas/colunas); identidade visual da marca |
 | [012](specs/012-selecao-cache-portas/spec.md) | Seleção múltipla, ponto de cache e dados de entrada por porta; remove o assistente de fluxo |
 | [013](specs/013-ferramentas-desempenho/spec.md) | Select com Todas/Nenhuma/Inverter, 6 ferramentas novas (Cross Tab, Transpose, Text To Columns, Record ID, Running Total, Append Fields), remove a IA generativa, canvas mais responsivo |
 | [014](specs/014-dashboard-canvas/spec.md) | Dashboard em canvas (arrastar, redimensionar, guias, Organizar com layouts prontos), painel Formato, textos/imagens/formas, PNG, big number com variação e tendência, empilhados, Pareto, Venn, funil, dispersão, medidor e Table |
@@ -628,9 +630,9 @@ $env:PRODATA_MARCA = "neutra"; uv run prodata     # em desenvolvimento
 ```
 
 - `desata`: a marca padrão desde a 0.8.0 (Petróleo `#003F46`, Teal `#007E7D`, Verde fluxo `#21C7A4`, Manrope e Inter).
-- `protege`: Grupo Protege, o PRO.DATA (marinho `#043154`, dourado `#95793c`, Open Sans e o escudo). Reproduz a 0.7.7.
 - `neutra`: sem empresa, para testar a troca de ponta a ponta.
 
 Cada marca tem a sua pasta de dados, o seu serviço no cofre do Windows e o seu identificador de instalador, então
-duas marcas convivem no mesmo computador. Como criar uma marca: [src/prodata/marcas/LEIA-ME.md](src/prodata/marcas/LEIA-ME.md).
+duas marcas convivem no mesmo computador. Uma marca que não fica no repositório público vem de uma pasta à parte:
+`PRODATA_MARCAS=<pasta>` no desenvolvimento e `--marcas <pasta>` no build, que a coloca dentro do programa. Como criar uma marca: [src/prodata/marcas/LEIA-ME.md](src/prodata/marcas/LEIA-ME.md).
 

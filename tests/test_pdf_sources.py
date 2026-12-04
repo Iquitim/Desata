@@ -426,7 +426,9 @@ def test_logo_do_exemplo_segue_a_marca() -> None:
     assert refresh_demo_logo(saved) is False and logo["content"].endswith("AAAA")
 
 
-def test_logo_da_protege_sai_no_programa_instalado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_logo_de_outra_marca_sai_no_programa_instalado(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """O instalado só traz a pasta da marca ativa: o logo antigo é reconhecido pela impressão, não pelo arquivo."""
     import base64
 
@@ -439,17 +441,17 @@ def test_logo_da_protege_sai_no_programa_instalado(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(demo_logo, "LOGO", only / "logo-claro.svg")
     saved = workflows.demo_workflow()
     logo = next(i for i in saved["dashboard"]["items"] if i["id"] == "d_logo")
-    protege = (root / "protege" / "logo-claro.svg").read_bytes().replace(b"\n", b"\r\n")  # salvo com CRLF
-    logo["content"] = "data:image/svg+xml;base64," + base64.b64encode(protege).decode()
+    other = (root / "neutra" / "logo-claro.svg").read_bytes().replace(b"\n", b"\r\n")  # salvo com CRLF
+    logo["content"] = "data:image/svg+xml;base64," + base64.b64encode(other).decode()
     assert demo_logo.refresh_demo_logo(saved) is True
     assert base64.b64decode(logo["content"].split(",", 1)[1]) == (only / "logo-claro.svg").read_bytes()
 
 
 def test_impressoes_cobrem_os_logos_das_marcas() -> None:
+    from prodata.brand import brand_dirs
     from prodata.samples import demo_logo
 
-    root = Path(demo_logo.__file__).resolve().parents[1] / "marcas"
-    for path in root.glob("*/logo-*.svg"):
+    for path in (p for root in brand_dirs() for p in root.glob("*/logo-*.svg")):
         assert demo_logo._svg_digest(path.read_bytes()) in demo_logo.KNOWN_LOGOS, path
 
 

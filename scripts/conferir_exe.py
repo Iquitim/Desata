@@ -35,7 +35,18 @@ class Checks:
         print(("OK    " if ok else "FALHA ") + name + ("" if ok else f"  {detail}"))
 
 
-BRAND_IDS = {"Desata": "desata", "PRO.DATA": "protege", "Neutro": "neutra"}
+def brand_id(product: str) -> str:
+    """O id da marca pelo nome curto do pacote em dist/, lendo as marcas disponíveis (inclusive as de PRODATA_MARCAS,
+    spec 059): nenhuma marca escrita aqui."""
+    from prodata.brand import BrandError, available, load
+
+    for candidate in available():
+        try:
+            if load(candidate).nome_curto == product:
+                return candidate
+        except BrandError:
+            continue
+    return product.lower()
 
 
 def team_official(data: Path, brand: str) -> str:
@@ -50,7 +61,7 @@ def team_official(data: Path, brand: str) -> str:
 
     folder = data / "espaco_da_equipe"
     folder.mkdir()
-    team = TeamService(Workspaces(data / "espacos.json", BRAND_IDS.get(brand, brand.lower()), brand),
+    team = TeamService(Workspaces(data / "espacos.json", brand_id(brand), brand),
                        IdentityStore(MemorySecretStore(), data / "equipe.json"), WorkflowRepository(data / "fonte"),
                        data / "equipe")  # fmt: skip
     space = team.create(str(folder), "Conferência")["id"]
@@ -242,7 +253,7 @@ def flow_file(brand: str, data: Path, env: dict[str, str], check: Checks) -> Non
     entrega o fluxo à janela aberta (dois cliques com o programa aberto). O registro do usuário volta como estava."""
     from prodata.brand import load
 
-    b = load(BRAND_IDS.get(brand, brand.lower()))
+    b = load(brand_id(brand))
     app = DIST / brand
     check("arquivo.ico no pacote", (app / "arquivo.ico").is_file())
     wf = data / f"Conferencia{b.flow_ext}"

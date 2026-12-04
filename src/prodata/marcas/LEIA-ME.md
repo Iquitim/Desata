@@ -64,7 +64,7 @@ gradiente = ["#003F46", "#007E7D"]  # tela de abertura, instalador e capa do gui
 
 Os papéis que você não informar saem da barra e do destaque: o texto pelo contraste, as versões claras e escuras por
 mistura. A lista completa de papéis está em `Palette` (`src/prodata/brand.py`) e o exemplo completo em
-`protege/marca.toml`.
+`desata/marca.toml`.
 
 ## O que o build confere
 
@@ -74,4 +74,17 @@ mistura. A lista completa de papéis está em `Palette` (`src/prodata/brand.py`)
 - Texto sobre a barra, sobre o destaque e sobre o botão principal com contraste de 4,5:1 nos dois temas (para o build).
 - Cores dos gráficos com contraste de 3:1 com o fundo (só avisa).
 
-Para testar a troca de ponta a ponta, use a marca `neutra`. A marca `protege` reproduz a versão 0.7.7, e a `desata` é o exemplo completo de identidade: neutros, fonte de títulos, slogan e gradiente.
+Para testar a troca de ponta a ponta, use a marca `neutra`. A `desata` é o exemplo completo de identidade: neutros, fonte de títulos, slogan e gradiente.
+
+## Marca fora do repositório (spec 059)
+
+Uma marca que não deve ficar no repositório público fica numa pasta à parte, com a mesma estrutura (`<pasta>/<id>/marca.toml`
+e os arquivos visuais). O programa a acha pelas pastas de `PRODATA_MARCAS` (várias, separadas por `;`), e o build a
+coloca dentro do programa com `--marcas <pasta>`:
+
+```powershell
+$env:PRODATA_MARCAS = "D:\minhas-marcas"; $env:PRODATA_MARCA = "<id>"; uv run prodata
+uv run python packaging/build.py --marca <id> --marcas D:\minhas-marcas
+```
+
+Uma marca de fora com o mesmo id de uma do pacote é ignorada (vale a do pacote).

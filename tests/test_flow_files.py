@@ -24,10 +24,12 @@ FLOW = {"id": "vendas", "name": "Vendas", "nodes": [], "edges": []}
 
 
 def test_each_brand_has_its_extension() -> None:
-    """RF-5702: Desata .desata, PRO.DATA .prodata, neutra .fluxo."""
-    got = {b: brand.load(b).flow_ext for b in ("desata", "protege", "neutra")}
-    assert got == {"desata": ".desata", "protege": ".prodata", "neutra": ".fluxo"}
-    assert brand.load("protege").flow_description == "Fluxo do PRO.DATA"
+    """RF-5702: Desata .desata, neutra .fluxo; cada marca disponível com uma extensão só dela."""
+    got = {b: brand.load(b).flow_ext for b in ("desata", "neutra")}
+    assert got == {"desata": ".desata", "neutra": ".fluxo"}
+    assert brand.load("neutra").flow_description == "Fluxo"
+    every = [brand.load(b).flow_ext for b in brand.available()]
+    assert len(every) == len(set(every))
 
 
 @pytest.mark.parametrize("bad", ["json", "csv", "xlsx", "ab", "1abc", "Prodata", "a" * 13, "pro.data"])
@@ -46,14 +48,14 @@ def test_open_list_has_active_first_all_brands_and_legacy() -> None:
     """RF-5703: abre a da marca, a das outras e a antiga."""
     exts = flow_extensions()
     assert exts[0] == marca().flow_ext
-    assert {".desata", ".prodata", ".fluxo", LEGACY_FLOW_EXT} <= set(exts)
+    assert {".desata", ".fluxo", LEGACY_FLOW_EXT} <= set(exts)
     assert exts[-1] == LEGACY_FLOW_EXT
 
 
 @pytest.mark.parametrize(
     ("name", "ext"),
     [
-        ("a.prodata", ".prodata"),
+        ("a.fluxo", ".fluxo"),
         ("A.DESATA", ".desata"),
         ("x.prodata.json", ".prodata.json"),
         ("x.json", None),
@@ -75,7 +77,7 @@ def test_save_uses_brand_extension_and_keeps_legacy(tmp_path: Path) -> None:
     assert save_to_file(wf, str(tmp_path / "v.2024")).name == f"v.2024{marca().flow_ext}"
 
 
-@pytest.mark.parametrize("ext", [".prodata", ".desata", ".fluxo", ".prodata.json"])
+@pytest.mark.parametrize("ext", [".desata", ".fluxo", ".prodata.json"])
 def test_open_any_brand_extension(tmp_path: Path, ext: str) -> None:
     path = tmp_path / f"fluxo{ext}"
     path.write_text(json.dumps(FLOW), encoding="utf-8")

@@ -1,6 +1,7 @@
 """Marca configurável (spec 036): nome, organização, paleta, logos e onde o programa guarda coisas.
 
-Cada marca é uma pasta em ``prodata/marcas/<id>/`` com ``marca.toml`` e os arquivos visuais. A marca ativa vem de
+Cada marca é uma pasta em ``prodata/marcas/<id>/`` com ``marca.toml`` e os arquivos visuais; marcas que não ficam no
+repositório público vêm das pastas de ``PRODATA_MARCAS`` (spec 059), e o build as empacota. A marca ativa vem de
 ``PRODATA_MARCA``, senão do ``_ativa.txt`` que o build grava no pacote, senão da marca padrão do repositório.
 Identificadores técnicos (pacote ``prodata``, ``PRODATA_*``, a biblioteca em ``.prodata.json``) não dependem da marca;
 o arquivo do fluxo que a pessoa salva tem a extensão e o ícone da marca (spec 057, ``[arquivo]``).
@@ -8,6 +9,7 @@ o arquivo do fluxo que a pessoa salva tem a extensão e o ícone da marca (spec 
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import tomllib
@@ -15,11 +17,14 @@ from functools import cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
+
+log = logging.getLogger(__name__)
 
 MARCAS_DIR = Path(__file__).resolve().parent / "marcas"
 DEFAULT = "desata"  # marca padrão do repositório (spec 036, decisão 3; Desata desde a 0.8.0)
 ACTIVE_FILE = MARCAS_DIR / "_ativa.txt"
+EXTRA_ENV = "PRODATA_MARCAS"  # pastas com marcas fora do pacote, separadas por ";" (spec 059)
 FILES = ("logo-claro.svg", "logo-escuro.svg", "icone.png")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 WHITE, INK = "#ffffff", "#1b1b19"
@@ -186,6 +191,7 @@ class Brand(BaseModel):
     arquivo: FileType | None = None
     claro: Palette
     escuro: Palette | None = None
+    _folder: Path | None = PrivateAttr(default=None)  # pasta real da marca (do pacote ou de PRODATA_MARCAS)
 
     @field_validator("gradiente")
     @classmethod
@@ -200,7 +206,7 @@ class Brand(BaseModel):
 
     @property
     def dir(self) -> Path:
-        return MARCAS_DIR / self.id
+        return self._folder or MARCAS_DIR / self.id
 
     @property
     def data_folder(self) -> str:
@@ -216,7 +222,7 @@ class Brand(BaseModel):
 
     @property
     def title(self) -> str:
-        """ "PRO.DATA · Grupo Protege", ou só o nome quando não há organização."""
+        """ "Desata · Organização", ou só o nome quando não há organização."""
         return f"{self.nome} · {self.organizacao}" if self.organizacao else self.nome
 
     @property
@@ -354,21 +360,40 @@ def _complete_dark(p: Palette | None, light: Palette) -> Palette:
 # ------------------------------------------------------------------ leitura e conferência
 
 
+def brand_dirs() -> list[Path]:
+    """Onde procurar marcas: a pasta do pacote e, depois, as de ``PRODATA_MARCAS`` que existem (spec 059)."""
+    extra = [Path(p.strip()).expanduser() for p in os.environ.get(EXTRA_ENV, "").split(";") if p.strip()]
+    return [MARCAS_DIR, *(p.resolve() for p in extra if p.is_dir())]
+
+
+def _find(brand_id: str) -> Path | None:
+    """A pasta da marca: a do pacote vale sobre uma externa com o mesmo id (RF-5901)."""
+    found = [d / brand_id for d in brand_dirs() if (d / brand_id / "marca.toml").is_file()]
+    if len(found) > 1:
+        log.warning("Marca '%s' em mais de uma pasta; vale %s (ignorada: %s)", brand_id, found[0], found[1:])
+    return found[0] if found else None
+
+
 def load(brand_id: str) -> Brand:
-    folder = MARCAS_DIR / brand_id
-    toml = folder / "marca.toml"
-    if not toml.is_file():
+    folder = _find(brand_id) if re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", brand_id) else None
+    if folder is None:
         known = ", ".join(available()) or "nenhuma"
-        raise BrandError(f"Marca '{brand_id}' não encontrada em {MARCAS_DIR}. Marcas disponíveis: {known}.")
+        raise BrandError(
+            f"Marca '{brand_id}' não encontrada. Marcas disponíveis: {known}. Uma marca que fica fora do repositório "
+            f"precisa da pasta dela em {EXTRA_ENV} (ou em --marcas, no build)."
+        )
+    toml = folder / "marca.toml"
     try:
         data = tomllib.loads(toml.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         raise BrandError(f"{toml}: TOML inválido: {exc}") from exc
     colors = data.pop("cores", {})
     try:
-        return Brand(id=brand_id, claro=colors.get("claro", {}), escuro=colors.get("escuro"), **data)
+        brand = Brand(id=brand_id, claro=colors.get("claro", {}), escuro=colors.get("escuro"), **data)
     except ValueError as exc:
         raise BrandError(f"{toml}: {exc}") from exc
+    brand._folder = folder
+    return brand
 
 
 def flow_extensions() -> list[str]:
@@ -393,9 +418,15 @@ def flow_ext_of(name: str) -> str | None:
 
 
 def available() -> list[str]:
-    if not MARCAS_DIR.is_dir():
-        return []
-    return sorted(p.name for p in MARCAS_DIR.iterdir() if (p / "marca.toml").is_file())
+    """As marcas que o programa acha: as do pacote e as de ``PRODATA_MARCAS``, sem repetir."""
+    return sorted(
+        {p.name for d in brand_dirs() if d.is_dir() for p in d.iterdir() if (p / "marca.toml").is_file()}
+    )
+
+
+def is_external(brand: Brand) -> bool:
+    """A marca veio de fora do pacote (``PRODATA_MARCAS``): o build copia a pasta dela para dentro do programa."""
+    return brand.dir.parent.resolve() != MARCAS_DIR.resolve()
 
 
 _PAIRS = (

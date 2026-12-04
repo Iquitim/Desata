@@ -2,6 +2,7 @@
 
     uv run python packaging/build.py                 # marca padrão: ícone + executável + zip + instalador
     uv run python packaging/build.py --marca neutra  # outra marca (spec 036)
+    uv run python packaging/build.py --marca <id> --marcas <pasta>  # marca fora do repositório (spec 059)
     uv run python packaging/build.py --no-setup      # sem o instalador
 
 Saídas em dist/: <nome curto>/ (pasta do app), <nome curto>-<versão>-portable.zip e
@@ -20,7 +21,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from prodata.brand import DEFAULT, Brand, check, load
+from prodata.brand import DEFAULT, EXTRA_ENV, Brand, BrandError, check, load
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING = ROOT / "packaging"
@@ -147,11 +148,21 @@ def main() -> None:
     parser.add_argument(
         "--marca", default=None, help=f"marca do programa (padrão: {DEFAULT}); veja src/prodata/marcas/"
     )
+    parser.add_argument(
+        "--marcas", type=Path, default=None, help=f"pasta com marcas fora do repositório (ou {EXTRA_ENV})"
+    )
     args = parser.parse_args()
+    if args.marcas is not None:
+        if not args.marcas.is_dir():
+            sys.exit(f"--marcas: a pasta {args.marcas} não existe.")
+        os.environ[EXTRA_ENV] = str(args.marcas.resolve())
     os.environ["PRODATA_MARCA"] = args.marca or os.environ.get("PRODATA_MARCA") or DEFAULT
 
     step("Marca")
-    brand = load(os.environ["PRODATA_MARCA"])
+    try:
+        brand = load(os.environ["PRODATA_MARCA"])
+    except BrandError as exc:
+        sys.exit(str(exc))
     for warning in check(brand):
         print(f"Aviso: {warning}")
     print(f"{brand.id}: {brand.title}")

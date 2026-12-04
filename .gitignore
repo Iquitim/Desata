@@ -36,3 +36,7 @@ _guia_marca.html
 # Base do pytest-testmon (rodada rápida dos testes, spec 043)
 .testmondata*
 scripts/sincronizacao/pastas/
+
+# Guias em PDF só das marcas do pacote público; os das marcas privadas ficam fora (spec 059)
+docs/guia/*-Guia-do-Produto.pdf
+!docs/guia/Desata-Guia-do-Produto.pdf

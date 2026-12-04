@@ -749,7 +749,9 @@ def arquivo_fluxo(pg: Page) -> None:
 
     folder = Path(tempfile.mkdtemp(prefix="fluxo-"))
     ext = pg.evaluate("() => window.__S.store.catalog.flow_ext")
-    check("a marca do pacote grava com a extensão dela", ext in (".desata", ".prodata", ".fluxo"), ext)
+    from prodata.brand import marca
+
+    check("a marca do pacote grava com a extensão dela", ext == marca().flow_ext, ext)
     saved = pg.evaluate(
         """async (path) => { const wf = structuredClone(window.__S.store.workflow); wf.id = 'fluxo_conferencia'; wf.name = 'Fluxo da conferência';
           const r = await fetch('/api/files/workflow/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workflow: wf }) });

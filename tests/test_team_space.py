@@ -74,7 +74,7 @@ def test_create_join_leave_and_brand_ownership(tmp_path: Path) -> None:
         desata.create(str(folder), "De novo")
     colleague = Workspaces(tmp_path / "b" / "espacos.json", "desata", "Desata")
     assert colleague.join(str(folder)).id == space.id
-    other_brand = Workspaces(tmp_path / "p" / "espacos.json", "protege", "PRO.DATA")
+    other_brand = Workspaces(tmp_path / "p" / "espacos.json", "neutra", "Neutro")
     with pytest.raises(InvalidInputError, match="criado por outro programa"):
         other_brand.join(str(folder))
     colleague.leave(space.id)

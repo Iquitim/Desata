@@ -38,7 +38,7 @@ _FILTER_NAME = re.sub(r"[^\w ]", "", marca().nome) or "programa"
 
 
 def _window_title() -> str:
-    """ "PRO.DATA 0.7.7 · Grupo Protege", ou sem a organização quando a marca não tem."""
+    """ "Desata 0.9.7 · Organização", ou sem a organização quando a marca não tem."""
     from prodata import __version__
 
     b = marca()

@@ -28,7 +28,6 @@ def values() -> dict[str, str]:
     b = marca()
     light = b.light()
     org = b.organizacao or b.nome
-    logo = (b.dir / "logo-escuro.svg").relative_to(ROOT).as_posix()
     return {
         "{{produto}}": b.nome,
         "{{nome_curto}}": b.nome_curto,
@@ -37,7 +36,7 @@ def values() -> dict[str, str]:
         "{{organizacao_capa}}": b.organizacao,
         "{{titulo_guia}}": f"{b.nome} — Guia do Produto" + (f" · {b.organizacao}" if b.organizacao else ""),
         "{{rodape_pdf}}": f"{b.title} · Guia do Produto",
-        "{{logo_escuro}}": f"../../{logo}",
+        "{{logo_escuro}}": _url(b.dir / "logo-escuro.svg"),
         "{{fonte}}": b.fonte_texto,
         "{{fonte_titulos}}": b.title_font,
         "{{capa_classe}}": "cover-centered" if b.capa == "centralizada" else "",
@@ -52,6 +51,15 @@ def values() -> dict[str, str]:
         "{{cor_botao}}": str(light.botao),
         "{{cor_realce}}": str(light.realce),
     }
+
+
+def _url(path: Path) -> str:
+    """Endereço de um arquivo da marca visto do guia: relativo no repositório; absoluto (file://) quando a marca vem
+    de uma pasta de fora (PRODATA_MARCAS, spec 059)."""
+    try:
+        return f"../../{path.resolve().relative_to(ROOT).as_posix()}"
+    except ValueError:
+        return path.resolve().as_uri()
 
 
 def _cover_gradient(b) -> str:
@@ -69,7 +77,7 @@ def _font_faces(b) -> str:
 
     rules = []
     for name, family in font_files(b).items():
-        url = f"../../{(b.dir / 'fontes' / name).relative_to(ROOT).as_posix()}"
+        url = _url(b.dir / "fontes" / name)
         rules.append(
             f"  @font-face {{ font-family: '{family}'; font-weight: 200 800; src: url('{url}') format('woff2');{_range(name)} }}"
         )

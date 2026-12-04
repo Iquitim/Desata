@@ -2091,8 +2091,8 @@ def logo_tema(pg: Page) -> None:
         )
         pg.evaluate(f"() => {root}.setAttribute('data-theme', 'light')")
         check(
-            "tema claro com página marinho: aparece o logo para fundo escuro",
-            pg.evaluate(shown, "#043154") == ["dark"],
+            "tema claro com página escura: aparece o logo para fundo escuro",
+            pg.evaluate(shown, "#0b2545") == ["dark"],
         )
     finally:
         pg.evaluate(

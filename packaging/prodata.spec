@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
-from prodata.brand import marca
+from prodata.brand import is_external, marca
 
 HERE = SPECPATH  # noqa: F821 (injetado pelo PyInstaller)
 BRAND = marca()  # escolhida pelo build.py em PRODATA_MARCA (spec 036)
@@ -18,6 +18,18 @@ ACTIVE.write_text(BRAND.id, encoding="utf-8")
 def _other_brand(dest: str) -> bool:
     parts = Path(dest).parts
     return "marcas" in parts and parts[parts.index("marcas") + 1:][:1] not in ((BRAND.id,), ())
+
+
+def _external_brand() -> list[tuple[str, str]]:
+    """Marca fora do repositório (PRODATA_MARCAS, spec 059): a pasta dela vai para dentro do programa, como as outras."""
+    if not is_external(BRAND):
+        return []
+    return [
+        (str(f), str(Path("prodata/marcas", BRAND.id, f.relative_to(BRAND.dir).parent)))
+        for f in sorted(BRAND.dir.rglob("*"))
+        if f.is_file() and f.name != "LEIA-ME.md" and not any(part.startswith(".") for part in f.relative_to(BRAND.dir).parts)
+    ]
+
 
 hiddenimports = (
     collect_submodules("prodata")  # ferramentas são registradas por import
@@ -33,6 +45,7 @@ hiddenimports = (
 datas = (
     [d for d in collect_data_files("prodata") if not _other_brand(d[1]) and not d[0].endswith("LEIA-ME.md")]  # interface web e só a marca escolhida
     + [(str(ACTIVE), "prodata/marcas")]
+    + _external_brand()
     + collect_data_files("webview")
     + collect_data_files("sklearn")
     + collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")  # versão do PDFium (spec 037)

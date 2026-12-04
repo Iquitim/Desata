@@ -20,40 +20,20 @@ from prodata.connectors.secrets import INSTALLATION_KEY, MemorySecretStore
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "prodata"
-PROTEGE_COLORS = ("#043154", "#03223a", "#95793c", "#866c33", "#74602d", "#c9b27c", "#095d9e")
 
 
 # ------------------------------------------------------------------ pacotes
 
 
-def test_both_brands_load_and_pass_the_check() -> None:
-    assert {"protege", "neutra", "desata"} <= set(brand.available())
-    for brand_id in ("protege", "neutra", "desata"):
-        warnings = brand.check(brand.load(brand_id))
-        assert all(w.startswith("série") for w in warnings), warnings
+def test_public_brands_are_in_the_package() -> None:
+    assert {"neutra", "desata"} <= set(brand.available())
 
 
-def test_protege_keeps_the_identity_of_0_7_7() -> None:
-    b = brand.load("protege")
-    light, dark = b.light(), b.dark()
-    assert (b.nome, b.organizacao, b.data_folder, b.vault_service) == (
-        "PRO.DATA",
-        "Grupo Protege",
-        "PRO.DATA",
-        "PRODATA",
-    )
-    assert b.instalacao.app_id == "6C1C7E0B-4F9B-4B2A-9C1E-7E3B9D2A5F10"
-    assert (light.barra, light.botao, light.organizacao, light.destaque) == (
-        "#043154",
-        "#866c33",
-        "#95793c",
-        "#043154",
-    )
-    assert (dark.barra, dark.botao, dark.destaque) == (
-        "#21222c",
-        "#ffb86c",
-        None,
-    )  # destaque escuro: o do tema
+@pytest.mark.parametrize("brand_id", brand.available())
+def test_every_available_brand_passes_the_check(brand_id: str) -> None:
+    """Todas as marcas que o programa acha, inclusive as de PRODATA_MARCAS quando definida (spec 059, RF-5923)."""
+    warnings = brand.check(brand.load(brand_id))
+    assert all(w.startswith("série") for w in warnings), warnings
 
 
 def test_neutral_brand_derives_the_palette_with_contrast() -> None:
@@ -106,7 +86,7 @@ def test_missing_file_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         brand.check(brand.load("teste"))
 
 
-# ------------------------------------------------------------------ servidor (marca padrão: protege)
+# ------------------------------------------------------------------ servidor
 
 
 def test_page_and_brand_routes(client: TestClient) -> None:
@@ -143,7 +123,7 @@ print(json.dumps(out, ensure_ascii=False))
 
 
 @pytest.mark.lento
-def test_neutral_brand_never_mentions_protege(tmp_path: Path) -> None:
+def test_neutral_brand_never_mentions_other_brands(tmp_path: Path) -> None:
     env = {
         **os.environ,
         "PRODATA_MARCA": "neutra",
@@ -156,7 +136,9 @@ def test_neutral_brand_never_mentions_protege(tmp_path: Path) -> None:
     )  # fmt: skip
     out = json.loads(run.stdout.strip().splitlines()[-1])
     everything = json.dumps(out, ensure_ascii=False)
-    assert "Protege" not in everything and "PRO.DATA" not in everything and "#043154" not in everything
+    for other in (brand.load(b) for b in brand.available() if b != "neutra"):
+        assert other.nome not in everything and str(other.light().barra) not in everything, other.id
+    assert "PRO.DATA" not in everything
     assert "<title>Neutro</title>" in out["page"] and "Neutro" in out["catalog"]
     assert (
         out["title"].startswith("Neutro ") and out["data"].endswith("Neutro") and out["service"] == "NEUTRO"
@@ -229,11 +211,13 @@ def _strip_js_comments(text: str) -> str:
 def test_code_has_no_fixed_brand() -> None:
     found: list[str] = []
     marcas = SRC / "marcas"
+    # Nomes de organização de todas as marcas disponíveis (as de PRODATA_MARCAS também, quando definida).
+    orgs = {o for o in (brand.load(b).organizacao for b in brand.available()) if o}
     for path in SRC.rglob("*.py"):
         if marcas in path.parents:
             continue
         for line, value in _python_strings(path):
-            if "PRO.DATA" in value or "Protege" in value:
+            if "PRO.DATA" in value or any(o in value for o in orgs):
                 found.append(f"{path.relative_to(SRC)}:{line}: {value[:60]!r}")
     for path in [
         *(SRC / "web" / "js").glob("*.js"),
@@ -244,12 +228,15 @@ def test_code_has_no_fixed_brand() -> None:
         code = (
             _strip_js_comments(text) if path.suffix == ".js" else re.sub(r"/\*.*?\*/", "", text, flags=re.S)
         )
-        for word in ("PRO.DATA", "Protege", "protege-escudo", *PROTEGE_COLORS):
+        identities = (
+            str(brand.load(b).light().barra) for b in brand.available() if b != "neutra"
+        )  # neutra: cinza comum
+        for word in ("PRO.DATA", *identities):
             if word.lower() in code.lower():
                 found.append(f"{path.relative_to(SRC)}: {word}")
     for path in (ROOT / "packaging").glob("*"):
-        if path.suffix in (".py", ".iss", ".spec") and ("Protege" in path.read_text(encoding="utf-8")):
-            found.append(f"packaging/{path.name}: Protege")
+        if path.suffix in (".py", ".iss", ".spec") and ("PRO.DATA" in path.read_text(encoding="utf-8")):
+            found.append(f"packaging/{path.name}: PRO.DATA")
     assert not found, "\n".join(found)
 
 
