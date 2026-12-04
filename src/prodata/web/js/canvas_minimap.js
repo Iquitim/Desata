@@ -4,7 +4,9 @@
 // modo sempre, em que ele aparece sempre que o fluxo não cabe na tela.
 
 import { distantGroups } from './canvas_distant.js';
+import { edgeBend } from './canvas_geometry.js';
 import { els, view } from './canvas_state.js';
+import { cachedRoutes } from './canvas_wires.js';
 import { h, persist, storage } from './dom.js';
 import { fitTransform, overviewShapes } from './flow_overview.js';
 import { icon } from './icons.js';
@@ -23,6 +25,8 @@ let host = null;
 let mapEl = null;
 let rect = null;
 let shapes = null;
+let wires = null; // Path2D dos fios, no mundo, refeito junto com as formas
+let wireCount = { routed: 0, curved: 0 };
 let tf = null; // { scale, ox, oy } do último desenho
 let drawnKey = '';
 let frame = 0;
@@ -60,11 +64,37 @@ function selectedIds() {
 export function flowOverflows() {
   const wf = store.workflow;
   if (!wf || !els.viewport) return false;
-  if (shapesDirty || !shapes) { shapes = overviewShapes(wf); shapesDirty = false; shapesVersion += 1; }
+  if (shapesDirty || !shapes) { shapes = overviewShapes(wf); wires = wirePath(shapes); shapesDirty = false; shapesVersion += 1; }
   if (!shapes.nodes.length && !shapes.areas.length) return false;
   const v = visibleWorld();
   const b = shapes.bounds;
   return b.x1 < v.x1 || b.y1 < v.y1 || b.x2 > v.x2 || b.y2 > v.y2;
+}
+
+const near = (p, q) => Math.abs(p.x - q.x) < 1 && Math.abs(p.y - q.y) < 1;
+
+/** Os fios no estilo de Exibir → Fios (RF-5501, revisado): as mesmas rotas do canvas, que ele já calculou, ou a mesma
+ * curva. Rota cujas pontas não batem com as de agora (caixa no meio do arrasto) fica curva até soltar, como no canvas.
+ * As pontas vêm das formas (as mesmas portas do canvas, já calculadas); um Path2D só, montado direto (sem texto de SVG
+ * para interpretar) e desenhado de uma vez. Os cantos arredondados da rota não aparecem nesta escala. */
+function wirePath(sh) {
+  const routes = cachedRoutes();
+  const path = new Path2D();
+  wireCount = { routed: 0, curved: 0 };
+  for (const [a, b, id] of sh.wires) {
+    let route = routes.get(id);
+    if (route && !(near(route[0], a) && near(route[route.length - 1], b))) route = null;
+    if (route) {
+      path.moveTo(route[0].x, route[0].y);
+      for (let i = 1; i < route.length; i++) path.lineTo(route[i].x, route[i].y);
+    } else { // a mesma curva do canvas (curve, em canvas_geometry.js)
+      const dx = edgeBend(a, b);
+      path.moveTo(a.x, a.y);
+      path.bezierCurveTo(a.x + dx, a.y, b.x - dx, b.y, b.x, b.y);
+    }
+    wireCount[route ? 'routed' : 'curved'] += 1;
+  }
+  return wireCount.routed + wireCount.curved ? path : null;
 }
 
 /** Nunca cobre a barra do canvas (RF-5504): se ela chega no canto direito, o minimapa sobe acima dela. */
@@ -108,13 +138,14 @@ function paint(sel) {
     ctx.lineWidth = 1;
     ctx.strokeRect(X(a.x) + 0.5, Y(a.y) + 0.5, S(a.w) - 1, S(a.h) - 1);
   }
-  if (shapes.wires.length) {
+  if (wires) { // no mundo, com a escala do minimapa: o traço continua com 1 px na tela
+    ctx.save();
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
     ctx.globalAlpha = 0.75;
     ctx.strokeStyle = color('var(--border-strong)');
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const [a, b] of shapes.wires) { ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y)); }
-    ctx.stroke();
+    ctx.lineWidth = 1 / scale;
+    ctx.stroke(wires);
+    ctx.restore();
   }
   const accent = color('var(--accent)');
   for (const n of shapes.nodes) {
@@ -127,7 +158,7 @@ function paint(sel) {
 }
 
 /** Contagem do que está desenhado (conferência de tela). */
-export const minimapStats = () => ({ nodes: shapes?.nodes.length || 0, areas: shapes?.areas.length || 0, visible: Boolean(host && !host.hidden) });
+export const minimapStats = () => ({ nodes: shapes?.nodes.length || 0, areas: shapes?.areas.length || 0, wires: { ...wireCount }, visible: Boolean(host && !host.hidden) });
 
 function draw() {
   frame = 0;

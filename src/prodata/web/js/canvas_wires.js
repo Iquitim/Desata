@@ -28,6 +28,10 @@ export function setWireMode(next) {
   emit('wires');
 }
 
+/** As rotas que o canvas já calculou, sem recalcular nem refazer a chave (o minimapa redesenha muito). Vazio no
+ * modo curvo. Quem usa confere as pontas: no arrasto, a rota guardada pode ser de antes de a caixa sair do lugar. */
+export const cachedRoutes = () => (mode === 'routed' ? cache.routes : new Map());
+
 const rectOf = (n) => ({ x1: n.x, y1: n.y, x2: n.x + nodeWidth(n), y2: n.y + nodeHeight(n) });
 const endKey = ({ a, b }) => `${Math.round(a.x)},${Math.round(a.y)}>${Math.round(b.x)},${Math.round(b.y)}`;
 

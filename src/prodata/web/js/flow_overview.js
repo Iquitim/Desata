@@ -44,7 +44,7 @@ export function overviewShapes(workflow) {
     if (cs && cs === ct) continue;
     const a = cs ? { x: cs.x + CARD_W, y: cs.y + CARD_H / 2 } : boxPort(s, boxes.get(s.id), e.sourceHandle, true);
     const b = ct ? { x: ct.x, y: ct.y + CARD_H / 2 } : boxPort(t, boxes.get(t.id), e.targetHandle, false);
-    wires.push([a, b]);
+    wires.push([a, b, e.id]); // o id: o minimapa acha a rota do canvas (spec 055)
   }
   const all = [...nodes, ...areas];
   const bounds = all.length

@@ -276,6 +276,32 @@ def minimapa(pg: Page) -> None:
                etapas: st.areas, pintados: painted, retangulo: !!document.querySelector('.minimap-view') }; }""")
     check("uma marca por caixa visível, as etapas e o retângulo da tela",
           counts["desenho"] == counts["caixas"] and counts["etapas"] >= 1 and counts["pintados"] > 2000 and counts["retangulo"], counts)  # fmt: skip
+    # Os fios no estilo de Exibir → Fios (RF-5501, revisado em 2026-12-04): as rotas do canvas, ou a curva.
+    wire_js = """async (mode) => { const W = await import('/static/js/canvas_wires.js'); const M = await import('/static/js/canvas_minimap.js');
+      if (mode) { W.setWireMode(mode); await new Promise((r) => setTimeout(r, 300)); }
+      const routes = W.wireRoutes().size; M.drawMinimapNow(); return { modo: W.wireMode(), rotas: routes, ...M.minimapStats().wires }; }"""
+    routed = pg.evaluate(wire_js, None)
+    for mode in ("routed", "curved"):  # o minimapa sozinho, nos dois estilos, para olhar os fios
+        pg.evaluate(wire_js, mode)
+        shot = Path(tempfile.gettempdir()) / f"conferir-minimapa-fios-{mode}.png"
+        mm.screenshot(path=str(shot))
+        print(f"      print: {shot}")
+    pg.evaluate(wire_js, "routed")
+    check(
+        "fios organizados: o minimapa desenha as mesmas rotas do canvas (nenhuma reta)",
+        routed["modo"] == "routed"
+        and routed["routed"] >= 3
+        and routed["routed"] == routed["rotas"]
+        and routed["curved"] == 0,
+        routed,
+    )
+    curved = pg.evaluate(wire_js, "curved")
+    check(
+        "fios curvos: o minimapa troca para as curvas na hora",
+        curved["routed"] == 0 and curved["curved"] == routed["routed"],
+        curved,
+    )
+    pg.evaluate(wire_js, "routed")
     for theme in ("light", "dark"):
         pg.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
         pg.wait_for_timeout(250)
