@@ -14,6 +14,7 @@ import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 import { brand } from './brand.js';
 import { askSheetsAfterUpload, dropSource } from './excel_sheets.js';
 import { headerBanner, withHeaderHint } from './header_hint.js';
+import { isFlowName, splitFlowFiles } from './flow_files.js';
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
@@ -146,13 +147,16 @@ export function enableFileDropOnCanvas(viewport) {
     }
   });
   viewport.addEventListener('dragleave', () => viewport.classList.remove('file-over'));
-  viewport.addEventListener('drop', (e) => {
-    const isFlow = (f) => (store.catalog.flow_extensions || []).some((ext) => f.name.toLowerCase().endsWith(ext));
-    const files = [...e.dataTransfer.files].filter((f) => !isFlow(f)); // arquivo de fluxo abre numa aba (spec 057)
-    if (!files.length) return;
+  viewport.addEventListener('drop', async (e) => {
+    const dropped = [...e.dataTransfer.files];
+    if (!dropped.length || dropped.every((f) => isFlowName(f.name))) return; // fluxo abre numa aba (spec 057)
     e.preventDefault();
     viewport.classList.remove('file-over');
     const at = toWorld(e.clientX, e.clientY);
+    // um .json pode ser fluxo (o desktop abre numa aba, RF-5752) ou dado (vira Input Data)
+    const { data: files, jsonFlows } = await splitFlowFiles(dropped);
+    if (jsonFlows && !window.pywebview) toast('Para abrir um fluxo, use Arquivo → Abrir arquivo…', { detail: 'No navegador, o arquivo arrastado não diz onde está.' });
+    if (!files.length) return;
     let offset = 0;
     uploadFiles(files, {
       onUploaded: (info) => {

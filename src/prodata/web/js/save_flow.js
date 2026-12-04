@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { brand } from './brand.js';
 import { chooseSaveFile, dirname } from './desktop.js';
+import { isFlowName } from './flow_files.js';
 import { button, debounce, h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
 import { shareDialog } from './portable.js';
@@ -230,8 +231,10 @@ export async function saveToSpace() {
 }
 
 export async function saveAs() {
-  // Extensão da marca (spec 057); um .prodata.json antigo continua gravando no mesmo arquivo pelo Salvar.
-  const path = await chooseSaveFile(`${fileSlug(store.workflow.name)}${store.catalog.flow_ext || '.prodata.json'}`, dirname(store.filePath));
+  // Extensão da marca (spec 057); um .prodata.json antigo continua gravando no mesmo arquivo pelo Salvar. Fluxo que já
+  // é .json sugere .json de novo (RF-5751): o diálogo do Windows abre com o tipo JSON escolhido.
+  const json = /\.json$/i.test(store.filePath || '') && !isFlowName(store.filePath);
+  const path = await chooseSaveFile(`${fileSlug(store.workflow.name)}${json ? '.json' : store.catalog.flow_ext || '.prodata.json'}`, dirname(store.filePath));
   return path ? saveToFile(path) : false;
 }
 

@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from prodata.services.workflows import is_flow_file
+from prodata.services.workflows import is_flow_path
 
 log = logging.getLogger(__name__)
 
@@ -24,10 +24,11 @@ FILE = "janela.json"
 
 
 def flow_arg(argv: list[str]) -> str | None:
-    """O primeiro argumento que é um arquivo de fluxo que existe (o Windows passa o caminho do clique)."""
+    """O primeiro argumento que é um arquivo de fluxo que existe (o Windows passa o caminho do clique; um ``.json``
+    vem do Abrir com, RF-5752)."""
     for raw in argv[1:]:
         path = Path(raw)
-        if path.is_absolute() and path.is_file() and is_flow_file(path.name):
+        if path.is_absolute() and path.is_file() and is_flow_path(path.name):
             return str(path.resolve())
     return None
 

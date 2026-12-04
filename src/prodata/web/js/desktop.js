@@ -13,7 +13,7 @@ const native = () => window.pywebview?.api || null;
 export const isDesktop = () => Boolean(native());
 
 /** Pede um caminho por texto quando não há diálogo nativo. Devolve null se cancelado. */
-function askPath({ title, label, value = '', placeholder = '' }) {
+function askPath({ title, label, value = '', placeholder = '', help = '' }) {
   return new Promise((resolve) => {
     let answer = null;
     const input = h('input', { class: 'input mono', value, placeholder, 'aria-label': label });
@@ -24,7 +24,7 @@ function askPath({ title, label, value = '', placeholder = '' }) {
       title,
       size: 'sm',
       body: h('div', { class: 'field' }, h('label', { class: 'field-label' }, label), input,
-        h('p', { class: 'field-help' }, 'Caminho completo. No aplicativo de desktop, aqui abre o seletor do Windows.')),
+        h('p', { class: 'field-help' }, `Caminho completo.${help ? ` ${help}` : ''} No aplicativo de desktop, aqui abre o seletor do Windows.`)),
       actions: [button({ label: 'Cancelar', onClick: () => close() }), button({ label: 'OK', variant: 'primary', onClick: ok })],
       onClose: () => resolve(answer),
     });
@@ -50,7 +50,7 @@ export async function chooseFolder(start = '', title = 'Pasta de destino', place
 
 export async function chooseSaveFile(suggested, start = '') {
   if (native()) return call('save_file', suggested, start);
-  return askPath({ title: 'Salvar fluxo como', label: 'Arquivo', value: start ? `${start}\\${suggested}` : suggested, placeholder: `D:\\Fluxos\\vendas${flowExt()}` });
+  return askPath({ title: 'Salvar fluxo como', label: 'Arquivo', value: start ? `${start}\\${suggested}` : suggested, placeholder: `D:\\Fluxos\\vendas${flowExt()}`, help: 'Termine com .json para salvar como JSON.' });
 }
 
 /** Arquivo de dados para vincular (spec 017). No navegador, o caminho é digitado. */

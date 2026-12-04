@@ -27,7 +27,7 @@ from urllib.parse import quote, urlsplit
 from prodata.brand import marca
 from prodata.desktop_assoc import ensure_portable_association
 from prodata.desktop_open import flow_arg, forget_instance, hand_off, write_instance
-from prodata.services.workflows import is_flow_file
+from prodata.services.workflows import is_flow_file, is_flow_path, looks_like_flow_json
 
 APP_NAME = marca().nome
 log = logging.getLogger("prodata.desktop")
@@ -142,11 +142,12 @@ class DesktopApi:
     def save_file(self, suggested: str = "", start: str = "") -> str | None:
         import webview
 
+        name, types = _save_types(suggested)
         return self._dialog(
             webview.FileDialog.SAVE,
             directory=start if Path(start).is_dir() else "",
-            save_filename=suggested or f"fluxo{marca().flow_ext}",
-            file_types=(f"Fluxo do {_FILTER_NAME} (*{marca().flow_ext})",),
+            save_filename=name,
+            file_types=types,
         )
 
     def open_file(self, start: str = "") -> str | None:
@@ -247,7 +248,25 @@ def _workflow_filter() -> str:
     """Todas as extensões de fluxo (spec 057): a da marca, as das outras marcas do pacote e a antiga."""
     from prodata.brand import flow_extensions
 
-    return f"Fluxos do {_FILTER_NAME} ({';'.join('*' + e for e in flow_extensions())})"
+    return f"Fluxos do {_FILTER_NAME} ({';'.join('*' + e for e in [*flow_extensions(), '.json'])})"
+
+
+_JSON_FILTER = "JSON (*.json)"
+
+
+def _save_types(suggested: str) -> tuple[str, tuple[str, ...]]:
+    """Salvar como (RF-5751): o nome vai sem a extensão e o Windows põe a do tipo escolhido, o da marca (padrão) ou
+    JSON. Um nome com extensão ficaria igual ao trocar o tipo; fluxo que já é .json abre com o tipo JSON escolhido."""
+    from prodata.brand import flow_ext_of
+
+    brand = f"Fluxo do {_FILTER_NAME} (*{marca().flow_ext})"
+    name = suggested or "fluxo"
+    ext = flow_ext_of(name)
+    if ext:
+        return name[: -len(ext)], (brand, _JSON_FILTER)
+    if name.lower().endswith(".json"):
+        return name[: -len(".json")], (_JSON_FILTER, brand)
+    return name, (brand, _JSON_FILTER)
 
 
 _PNG_FILTER = "Imagem PNG (*.png)"
@@ -505,7 +524,10 @@ def _watch_drops(window: Any) -> None:
     def dropped(event: dict[str, Any]) -> None:
         for item in (event.get("dataTransfer") or {}).get("files") or []:
             path = item.get("pywebviewFullPath") or ""
-            if path and is_flow_file(Path(path).name):
+            # um .json só abre como fluxo se for um (RF-5752); senão é dado, e o canvas cria o Input Data
+            if path and (
+                is_flow_file(Path(path).name) or (is_flow_path(path) and looks_like_flow_json(Path(path)))
+            ):
                 threading.Thread(target=_open_in_window, args=(lambda: window, path), daemon=True).start()
 
     try:

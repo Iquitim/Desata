@@ -86,3 +86,18 @@ def test_open_link_only_opens_web_pages(monkeypatch: pytest.MonkeyPatch) -> None
     assert api.open_link("file:///c:/windows/system32/calc.exe") is False
     assert api.open_link("javascript:alert(1)") is False
     assert opened == ["https://exemplo.com/docs"]
+
+
+def test_save_dialog_offers_brand_and_json() -> None:
+    """RF-5751: nome sem extensão (o Windows põe a do tipo escolhido); fluxo .json abre com o tipo JSON."""
+    ext = desktop.marca().flow_ext
+    name, types = desktop._save_types(f"Vendas{ext}")
+    assert name == "Vendas" and types[0].endswith(f"(*{ext})") and types[1] == "JSON (*.json)"
+    name, types = desktop._save_types("Vendas.json")
+    assert name == "Vendas" and types[0] == "JSON (*.json)"
+    name, types = desktop._save_types("Antigo.prodata.json")
+    assert name == "Antigo" and types[0].endswith(f"(*{ext})")
+    assert desktop._save_types("")[0] == "fluxo"
+    for file_filter in types:
+        webview_util.parse_file_type(file_filter)
+    assert "*.json)" in desktop._workflow_filter()

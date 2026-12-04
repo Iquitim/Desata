@@ -2,6 +2,7 @@
 // no arquivo, ou arrastado para o executável) e o aviso da versão portátil, que registra o arquivo da marca.
 
 import { api } from './api.js';
+import { isFlowName } from './flow_files.js';
 import { initRecovery } from './recovery.js';
 import { initRecoveryDialog, openRecoveryDialog } from './recovery_dialog.js';
 import { store } from './store.js';
@@ -37,11 +38,10 @@ export function associationItems() {
 function watchWindowsOpen(openFile) {
   window.prodataOpenPath = (path) => openFile(path); // chamado pelo desktop (janela já aberta, RF-5713)
   // Arrastar um arquivo de fluxo para a janela: no desktop, quem sabe o caminho é o programa (RF-5716).
-  const isFlow = (name) => (store.catalog.flow_extensions || []).some((ext) => name.toLowerCase().endsWith(ext));
   document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   document.addEventListener('drop', (e) => {
     const files = [...(e.dataTransfer?.files || [])];
-    if (!files.length || !files.every((f) => isFlow(f.name))) return;
+    if (!files.length || !files.every((f) => isFlowName(f.name))) return;
     e.preventDefault();
     if (!window.pywebview) toast('Para abrir um fluxo, use Arquivo → Abrir arquivo…', { detail: 'No navegador, o arquivo arrastado não diz onde está.' });
   });

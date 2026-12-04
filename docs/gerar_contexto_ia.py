@@ -89,7 +89,7 @@ GUIDE = """# PRO.DATA: contexto para assistentes de IA
 
 Versão do programa: {version}. Este arquivo é gerado a partir do código.
 
-Você está ajudando alguém que usa o PRO.DATA, um programa de Windows para montar fluxos visuais de dados, parecido com o Alteryx. A pessoa pode enviar um fluxo (arquivo `.prodata.json`) e pedir para explicar, corrigir ou mudar. Use este documento para responder com um fluxo que abre e executa de primeira.
+Você está ajudando alguém que usa o PRO.DATA, um programa de Windows para montar fluxos visuais de dados, parecido com o Alteryx. A pessoa pode enviar um fluxo (arquivo `{flow_ext}` ou `.json`, com o mesmo conteúdo) e pedir para explicar, corrigir ou mudar. Use este documento para responder com um fluxo que abre e executa de primeira.
 
 ## Regras que evitam a maioria dos erros
 
@@ -104,7 +104,7 @@ Você está ajudando alguém que usa o PRO.DATA, um programa de Windows para mon
 
 ## Como a pessoa usa o que você devolver
 
-Peça para salvar a resposta como `nome.prodata.json` e abrir pelo botão **Abrir** do programa. **Ctrl+Enter** executa o fluxo. Se o arquivo não abrir, a mensagem na tela diz o motivo.
+Peça para salvar a resposta como `nome.json` (ou `nome{flow_ext}`) e abrir em **Arquivo → Abrir arquivo…**. **Ctrl+Enter** executa o fluxo. Se o arquivo não abrir, a mensagem na tela diz o motivo.
 
 ## Formato do arquivo
 
@@ -306,6 +306,7 @@ def render() -> str:
         functions=_functions(),
         example=json.dumps(EXAMPLE, ensure_ascii=False, indent=2),
         tools=_tools(),
+        flow_ext=marca().flow_ext,
     ).replace("PRO.DATA", marca().nome).rstrip() + "\n"
 
 

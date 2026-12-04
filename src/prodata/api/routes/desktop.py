@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from prodata.brand import marca
 from prodata.desktop_open import HEADER
 from prodata.errors import InvalidInputError, NotFoundError
-from prodata.services.workflows import is_flow_file
+from prodata.services.workflows import is_flow_path
 
 router = APIRouter(prefix="/api/desktop", tags=["desktop"])
 
@@ -31,7 +31,7 @@ def open_from_windows(
     if not expected or not token or not hmac.compare_digest(token, expected):
         raise NotFoundError("Não há janela para abrir o arquivo.")  # sem dizer se existe: nada a descobrir
     path = Path(req.path)
-    if not path.is_absolute() or not path.is_file() or not is_flow_file(path.name):
+    if not path.is_absolute() or not path.is_file() or not is_flow_path(path.name):
         raise InvalidInputError(f"Não é um arquivo de fluxo que exista: {path.name}")
     request.app.state.open_path(str(path.resolve()))
     return {"ok": True}

@@ -88,14 +88,42 @@ def is_flow_file(name: str) -> bool:
     return flow_ext_of(name) is not None
 
 
+PLAIN_JSON = (
+    ".json"  # o fluxo salvo como JSON comum (spec 057, RF-5751): o mesmo conteúdo, sem a extensão da marca
+)
+FLOW_JSON_MAX_BYTES = (
+    64 * 1024 * 1024
+)  # para perceber se um .json arrastado é fluxo, sem ler um arquivo de dados enorme
+
+
+def is_flow_path(name: str) -> bool:
+    """Arquivo que o programa abre e grava como fluxo: a extensão de uma marca, a antiga ou ``.json`` (RF-5751, RF-5752)."""
+    return is_flow_file(name) or name.lower().endswith(PLAIN_JSON)
+
+
+def looks_like_flow_json(path: Path) -> bool:
+    """Um ``.json`` arrastado é fluxo (abre numa aba) ou dados (vira Input Data)? Fluxo é um objeto com as listas
+    ``nodes`` e ``edges``; o JS do canvas usa a mesma regra (``flow_files.js``)."""
+    try:
+        if path.stat().st_size > FLOW_JSON_MAX_BYTES:
+            return False
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except OSError, UnicodeDecodeError, ValueError:
+        return False
+    return (
+        isinstance(data, dict) and isinstance(data.get("nodes"), list) and isinstance(data.get("edges"), list)
+    )
+
+
 def external_path(raw: str) -> Path:
-    """Arquivo de fluxo escolhido pelo usuário: absoluto, com pasta existente. Sem extensão de fluxo, ganha a da marca."""
+    """Arquivo de fluxo escolhido pelo usuário: absoluto, com pasta existente. Sem extensão de fluxo (nem ``.json``,
+    RF-5751), ganha a da marca."""
     path = Path(raw.strip())
     ext = marca().flow_ext
     if not raw.strip() or not path.is_absolute():
         raise InvalidInputError(f"Informe o caminho completo do arquivo, como D:\\Fluxos\\vendas{ext}.")
-    if not is_flow_file(path.name):
-        path = path.with_name(path.name.removesuffix(".json") + ext)
+    if not is_flow_path(path.name):
+        path = path.with_name(path.name + ext)
     if not path.parent.is_dir():
         raise InvalidInputError(f"A pasta não existe: {path.parent}")
     return path.resolve()
@@ -118,4 +146,8 @@ def load_from_file(raw_path: str) -> tuple[Workflow, Path]:
     try:
         return Workflow.model_validate_json(path.read_text(encoding="utf-8")), path
     except ValidationError as exc:
+        if not is_flow_file(path.name):  # um .json qualquer (RF-5752): dizer que o problema é o conteúdo
+            raise InvalidInputError(
+                f"Este arquivo .json não é um fluxo do {marca().nome}: {path.name}"
+            ) from exc
         raise InvalidInputError(f"O arquivo não é um fluxo do {marca().nome} válido: {path.name}") from exc

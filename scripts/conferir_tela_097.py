@@ -782,6 +782,70 @@ def arquivo_fluxo(pg: Page) -> None:
     _shots(pg, "configurar-sem-id")
 
 
+_DROP_JS = """async ([name, text]) => {
+  const dt = new DataTransfer();
+  dt.items.add(new File([text], name, { type: 'application/json' }));
+  const target = document.querySelector('#canvas');
+  const box = target.getBoundingClientRect();
+  const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true, dataTransfer: dt };
+  target.dispatchEvent(new DragEvent('dragover', at));
+  target.dispatchEvent(new DragEvent('drop', at));
+}"""
+
+
+def fluxo_json(pg: Page) -> None:
+    """Spec 057, RF-5751..5754 e CA-07: salvar e abrir como .json; Salvar como sugere .json para fluxo .json; arrastar
+    um .json de dados cria o Input Data e um .json de fluxo não (no navegador, explica como abrir)."""
+    import json as _json
+
+    folder = Path(tempfile.mkdtemp(prefix="fluxo-json-"))
+    saved = pg.evaluate(
+        """async (path) => { const wf = structuredClone(window.__S.store.workflow); wf.id = 'fluxo_json'; wf.name = 'Fluxo em JSON';
+          const r = await fetch('/api/files/workflow/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workflow: wf }) });
+          return (await r.json()).path; }""",
+        str(folder / "Fluxo em JSON.json"),
+    )
+    check("Salvar com .json grava Fluxo em JSON.json", saved.endswith("Fluxo em JSON.json"), saved)
+    pg.evaluate("p => window.prodataOpenPath(p)", saved)
+    pg.wait_for_function("() => window.__S.store.workflow.name === 'Fluxo em JSON'", timeout=30000)
+    path = pg.evaluate("() => window.__S.store.filePath")
+    check("o .json abre numa aba e o Salvar grava nele", str(path).endswith(".json"), path)
+    pg.keyboard.press("Control+Shift+S")
+    field = pg.locator(".dialog input.input.mono").last
+    field.wait_for(timeout=5000)
+    value = field.input_value()
+    help_text = pg.locator(".dialog .field-help").last.inner_text()
+    check(
+        "Salvar como de um fluxo .json sugere .json",
+        value.endswith("Fluxo_em_JSON.json") or value.endswith(".json"),
+        value,
+    )
+    check("o campo do caminho diz que .json salva como JSON", ".json" in help_text, help_text)
+    field.fill(
+        "D:\\Fluxos\\Fluxo_em_JSON.json"
+    )  # o print não mostra a pasta temporária (com o nome do usuário)
+    _shots(pg, "salvar-como-json")
+    pg.keyboard.press("Escape")
+    pg.locator(".wf-tab").first.click()
+    pg.wait_for_timeout(400)
+    count = lambda: pg.evaluate("() => window.__S.store.workflow.nodes.length")  # noqa: E731
+    before = count()
+    flow_text = Path(saved).read_text(encoding="utf-8")
+    pg.evaluate(_DROP_JS, ["outro_fluxo.json", flow_text])
+    pg.wait_for_timeout(1500)
+    toasts = " ".join(pg.locator(".toast-title").all_inner_texts())
+    check("arrastar um .json de fluxo não cria Input Data", count() == before, count() - before)
+    check("no navegador, explica como abrir o fluxo", "Abrir arquivo" in toasts, toasts)
+    pg.evaluate(_DROP_JS, ["clientes.json", _json.dumps([{"cliente": "Ana", "valor": 10}])])
+    pg.wait_for_function(f"() => window.__S.store.workflow.nodes.length === {before + 1}", timeout=30000)
+    added = pg.evaluate("() => window.__S.store.workflow.nodes.at(-1)")
+    check(
+        "arrastar um .json de dados cria o Input Data",
+        added["type"] == "io.input_data" and "clientes" in str(added["config"].get("dataset")),
+        added,
+    )
+
+
 TITLE_SHEETS = {
     "PC": [
         ["Lista de jogos PC"],
@@ -2160,6 +2224,7 @@ def desempenho_estados(pg: Page) -> None:
 CHECKS_097 = {
     "abas_excel": abas_excel,
     "arquivo_fluxo": arquivo_fluxo,
+    "fluxo_json": fluxo_json,
     "titulo_planilha": titulo_planilha,
     "caixa_distante": caixa_distante,
     "minimapa": minimapa,

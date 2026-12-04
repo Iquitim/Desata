@@ -525,7 +525,7 @@ Documentação interativa em http://127.0.0.1:8765/docs.
 | POST | `/api/dashboard/filter-options` · `/filtered` | Valores dos filtros · visuais recalculados, sem executar o fluxo |
 | POST · GET | `/api/dashboard/export-data` · `/viewer.js` | Dados e script do dashboard em HTML |
 | POST | `/api/dashboard/export-log` | Registra uma exportação feita na tela (sem os dados) |
-| POST | `/api/files/workflow/save` · `/open` | Salvar / abrir fluxo num caminho escolhido (`.prodata.json`) |
+| POST | `/api/files/workflow/save` · `/open` | Salvar / abrir fluxo num caminho escolhido (extensão da marca, como `.desata`, ou `.json`) |
 | GET | `/api/usage` | Onde cada fonte e cada constante é usada nos fluxos da biblioteca |
 | GET · POST · DELETE | `/api/constants[/{nome}]` | Constantes compartilhadas (`previous` no POST renomeia) |
 | POST | `/api/trust/state` · `/confirm` | Abertura protegida: situação do fluxo e confirmação de confiança |
