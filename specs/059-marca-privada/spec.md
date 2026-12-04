@@ -1,6 +1,6 @@
 # Spec 059: a marca privada fora do repositório público, publicada só quando pedida
 
-Status: Em andamento · Fora de versão (repositório e publicação; o programa não muda) · Criada: 2026-12-04
+Status: Concluída · Fora de versão (repositório e publicação; o programa não muda) · Criada: 2026-12-04
 
 ## Contexto
 
@@ -23,7 +23,7 @@ Situação em 2026-12-04:
 - O README, as specs 011, 014, 036 e 057, o `marcas/LEIA-ME.md`, duas docstrings, o `conferir_tela.py`, o
   `conferir_exe.py` e os testes `test_brand.py`, `test_flow_files.py`, `test_pdf_sources.py` e `test_team_space.py`
   citam a organização ou dependem da pasta da marca.
-- **Releases:** as 34 de 0.2.0 a 0.7.7 são só da PRO.DATA, com a identidade da organização (não só as de 0.5.9 a
+- **Releases:** as 24 de 0.2.0 a 0.7.7 são só da PRO.DATA, com a identidade da organização (não só as de 0.5.9 a
   0.7.7, como se disse na conversa). Das 0.8.5 a 0.9.7, dez têm os anexos `PRO.DATA-*`. As notas de 0.8.0 a 0.9.7
   citam a PRO.DATA.
 
@@ -83,7 +83,7 @@ Situação em 2026-12-04:
 |---|---|
 | RF-5951 | Tirar os anexos `PRO.DATA-*` das releases 0.8.5 a 0.9.7 (dez releases), depois de guardar uma cópia local fora do repositório público. |
 | RF-5952 | Tirar das notas das releases 0.8.0 a 0.9.7 as menções à PRO.DATA e às duas marcas. |
-| RF-5953 | Apagar as releases só da PRO.DATA (0.2.0 a 0.7.7, 34 releases), depois de guardar os anexos e as notas localmente. As tags do git ficam (decisão 3). |
+| RF-5953 | Apagar as releases só da PRO.DATA (0.2.0 a 0.7.7, 24 releases), depois de guardar os anexos e as notas localmente. As tags do git ficam (decisão 3). |
 | RF-5954 | Cada passo de E só roda depois do ok do usuário, com a lista exata do que vai sair. |
 
 ### F. Conferência
