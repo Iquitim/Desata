@@ -159,7 +159,12 @@ def _limite_erro(pg: Any, shot: Shot) -> None:
     pg.locator("#leftPanel .banner-error button", has_text="Mudar o limite").wait_for(timeout=10000)
     pg.wait_for_timeout(400)
     _quiet(pg)
-    shot(pg.locator("#leftPanel"), "limite-erro")
+    # Só até o fim do aviso, que é o assunto (o resto do painel já está no print do Avançado, ao lado): o painel inteiro,
+    # alto e estreito, se esticava por três páginas do guia.
+    panel = pg.locator("#leftPanel").bounding_box()
+    end = pg.locator("#leftPanel .banner-error").first.bounding_box()
+    shot(pg, "limite-erro", clip={"x": panel["x"], "y": panel["y"], "width": panel["width"],
+                                  "height": end["y"] + end["height"] + 16 - panel["y"]})  # fmt: skip
 
 
 # ---------------------------------------------------------------- spec 052 T05: retomar e cache em disco
@@ -239,7 +244,12 @@ def _retomar_disco(pg: Any, shot: Shot) -> None:
     _configure(pg, ids["b"])
     pg.wait_for_timeout(400)
     _quiet(pg)
-    shot(pg.locator("#leftPanel"), "retomar-disco")
+    # Só até a faixa "do disco, da execução de 14:32", que é o assunto: o painel inteiro, alto, deixava uma faixa
+    # vazia e empurrava o fim do capítulo para uma página quase em branco.
+    panel = pg.locator("#leftPanel").bounding_box()
+    end = pg.locator("#leftPanel .banner-success", has_text="do disco").first.bounding_box()
+    shot(pg, "retomar-disco", clip={"x": panel["x"], "y": panel["y"], "width": panel["width"],
+                                    "height": end["y"] + end["height"] + 16 - panel["y"]})  # fmt: skip
 
 
 # ---------------------------------------------------------------- spec 052 T07: fila e Parar no meio
