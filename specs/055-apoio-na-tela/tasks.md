@@ -7,4 +7,4 @@
 - [x] T05 Minimapa: desenho, navegação, teclado, ligar e desligar, some quando cabe (RF-5501..5505)
 - [x] T06 Caixa distante: critério, selo na borda, aviso ao soltar, limite do arraste, Trazer para perto, Reunir, Ajustar à tela (RF-5511..5517)
 - [x] T07 Conferências de tela (`minimapa`, `caixa_distante`, `mapa_sql_fios`, `recuperacao`) nos dois temas
-- [ ] T08 Guia, atalhos, busca de comandos, manual, prints nas duas marcas e nos dois temas (RF-5551, RF-5552) *(no fechamento da 0.9.7, depois de todas as specs)*
+- [x] T08 Guia, atalhos, busca de comandos, manual, prints nas duas marcas e nos dois temas (RF-5551, RF-5552) *(no fechamento da 0.9.7, depois de todas as specs)*

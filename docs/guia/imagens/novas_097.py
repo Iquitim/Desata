@@ -1,4 +1,4 @@
-"""Capturas da 0.9.7 (specs 051 a 057): vai crescendo a cada tarefa com tela; no fechamento da versão, gera os prints
+"""Capturas da 0.9.7 (specs 051 a 058): vai crescendo a cada tarefa com tela; no fechamento da versão, gera os prints
 nas duas marcas e nos dois temas.
 
 Por enquanto (spec 052 T03–T07):
@@ -37,6 +37,15 @@ def part_097(pg: Any, tmp: Path, shot: Shot) -> None:
         ("memoria_pergunta", lambda: _memoria_pergunta(pg, shot)),
         ("modo_execucao", lambda: _modo_execucao(pg, shot)),
         ("progresso_plano", lambda: _progresso_plano(pg, shot)),
+        ("paralelo", lambda: _paralelo_acesas(pg, shot)),
+        ("perfis", lambda: _perfis(pg, shot)),
+        ("desempenho_caixa", lambda: _desempenho_caixa(pg, shot)),
+        ("painel", lambda: _painel(pg, shot)),
+        ("mapa_calor", lambda: _mapa_calor(pg, shot)),
+        ("minimapa", lambda: _minimapa(pg, shot)),
+        ("recuperar", lambda: _recuperar(pg, shot)),
+        ("abas", lambda: _abas(pg, shot)),
+        ("titulo", lambda: _titulo(pg, shot)),
     ]
     only = os.environ.get("IMAGENS_097")  # para refazer só algumas etapas: IMAGENS_097=limites_fluxo
     for name, step in steps:
@@ -415,3 +424,356 @@ def _progresso_plano(pg: Any, shot: Shot) -> None:
     _quiet(pg)
     shot(pg, "progresso-plano")
     pg.wait_for_function("() => !window.__S.store.running", timeout=300000)
+
+
+# ---------------------------------------------------------------- spec 054: caixas ao mesmo tempo e perfis
+
+
+def _run_now(pg: Any) -> None:
+    pg.evaluate(
+        "() => { if (!window.__S.store.running) import('/static/js/canvas_state.js').then((CS) => CS.state.handlers.run()); }"
+    )
+
+
+def _upload_csv(pg: Any, path: Path) -> None:
+    pg.request.post(
+        pg.url.split("/#")[0].rstrip("/") + "/api/datasets",
+        multipart={"file": {"name": path.name, "mimeType": "text/csv", "buffer": path.read_bytes()}},
+        timeout=300000,
+    )
+
+
+def _paralelo_acesas(pg: Any, shot: Shot) -> None:
+    """RF-5401, RF-5404: dois ramos independentes (dois CSVs de 3 mi de linhas) acesos ao mesmo tempo."""
+    import tempfile
+
+    import polars as pl
+
+    folder = Path(tempfile.mkdtemp(prefix="guia-paralelo-"))
+    for name in ("vendas_norte", "vendas_sul"):
+        n = pl.int_range(0, 3_000_000)
+        csv = folder / f"{name}.csv"
+        pl.LazyFrame().select(
+            n.alias("id"), pl.format("U{}", n % 27).alias("uf"), (n * 1.5).alias("valor")
+        ).sink_csv(csv, separator=";")
+        _upload_csv(pg, csv)
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.evaluate(
+        """() => { const A = window.__A;
+          [['norte', 140], ['sul', 320]].forEach(([name, y]) => {
+            const src = A.addNode('io.input_data', 160, y, { dataset: `vendas_${name}.csv`, __label: `Vendas ${name}` }).id;
+            const sum = A.addNode('transform.summarize', 440, y, { group_by: ['uf'],
+              aggregations: [{ column: 'valor', agg: 'sum', alias: 'total' }], __label: `Total ${name}` }).id;
+            A.connect(src, 'out', sum, 'in');
+          }); }"""
+    )
+    pg.wait_for_timeout(600)
+    for _ in range(
+        3
+    ):  # a primeira leitura pode terminar antes do print: lê de novo, sem o resultado guardado
+        pg.evaluate("() => fetch('/api/cache', { method: 'DELETE' }).catch(() => null)")
+        _run_now(pg)
+        try:
+            pg.wait_for_function(
+                "() => document.querySelectorAll('.node.run-now').length >= 2", timeout=20000, polling=10
+            )
+        except Exception:
+            pg.wait_for_function("() => !window.__S.store.running", timeout=120000)
+            continue
+        _quiet(pg)
+        shot(pg.locator("#canvas"), "paralelo-acesas")
+        break
+    pg.wait_for_function("() => !window.__S.store.running", timeout=120000)
+
+
+def _perfis(pg: Any, shot: Shot) -> None:
+    """RF-5431: os perfis em Execução do fluxo… (O do programa com o de hoje) e Exibir → Desempenho do programa."""
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.locator("#topActions .run-arrow").click()
+    pg.locator(".menu .menu-item", has_text="Execução do fluxo").click()
+    dlg = pg.locator("dialog[open]", has=pg.locator(".rm-modes"))
+    dlg.wait_for(timeout=10000)
+    section = dlg.locator(".run-cfg-section", has=pg.locator(".rm-mode[data-profile]"))
+    section.locator(".pf-effect").first.wait_for(timeout=10000)
+    section.scroll_into_view_if_needed()
+    _quiet(pg)
+    shot(section, "perfil-fluxo")
+    dlg.locator("button", has_text="Cancelar").click()
+    pg.locator("#topActions .top-menu", has_text="Exibir").click()
+    pg.locator(".menu-item", has_text="Desempenho do programa").click()
+    prog = pg.locator("dialog[open]", has=pg.locator(".pf-range"))
+    prog.wait_for(timeout=10000)
+    prog.locator("details.pf-advanced summary").click()
+    top = int(prog.locator(".pf-range").get_attribute("max") or 0)
+    prog.locator(".pf-range").evaluate(
+        "(el, v) => { el.value = String(v); el.dispatchEvent(new Event('input')); }", int(top * 0.62)
+    )  # só o desenho: acima de metade, o aviso aparece (sem gravar, 'change' não dispara)
+    pg.wait_for_timeout(300)
+    _quiet(pg)
+    shot(prog, "desempenho-programa")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+
+
+# ---------------------------------------------------------------- spec 051: desempenho nas caixas, painel e mapa de calor
+
+PERF_FLOW = """() => { const A = window.__A;
+  const g = A.addNode('io.generate_rows', 120, 120, { mode: 'numbers', column: 'n', start: 1, end: 60000, step: 1, __label: 'Números' }).id;
+  const f = A.addNode('prep.formula', 380, 120, { formulas: [{ target: 'new', column: 'k', type: 'String', expression: "'x'" }], __label: 'Chave' }).id;
+  const b = A.addNode('io.text_input', 380, 300, { table: { columns: ['k', 'b'], rows: [['x', '1'], ['x', '2'], ['x', '3']] }, __label: 'Três linhas' }).id;
+  const j = A.addNode('transform.join', 660, 200, { keys: [{ left: 'k', right: 'k' }], __label: 'Juntar' }).id;
+  const s = A.addNode('transform.summarize', 940, 200, { group_by: ['b'], aggregations: [{ column: 'n', agg: 'sum', alias: 'total' }], __label: 'Soma por b' }).id;
+  A.connect(g, 'out', f, 'in'); A.connect(f, 'out', j, 'L'); A.connect(b, 'out', j, 'R'); A.connect(j, 'J', s, 'in');
+  return { g, f, b, j, s }; }"""
+
+
+CANVAS_BOX = """(extra) => { const els = [...document.querySelectorAll('#canvas .node'), ...extra.flatMap((s) => [...document.querySelectorAll(s)])]
+  .filter((e) => e.offsetParent !== null);
+  const rs = els.map((e) => e.getBoundingClientRect()); const c = document.querySelector('#canvas').getBoundingClientRect();
+  const x1 = Math.max(c.left, Math.min(...rs.map((r) => r.left)) - 44), y1 = Math.max(c.top, Math.min(...rs.map((r) => r.top)) - 44);
+  const x2 = Math.min(c.right, Math.max(...rs.map((r) => r.right)) + 44), y2 = Math.min(c.bottom, Math.max(...rs.map((r) => r.bottom)) + 44);
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }; }"""
+
+
+def _canvas_shot(pg: Any, shot: Shot, name: str, extra: tuple[str, ...] = ()) -> None:
+    """O canvas no modo foco (sem os painéis), recortado em volta das caixas: grande o bastante para ler o que está
+    nelas. ``extra``: outros elementos que entram no recorte (a legenda do mapa de calor)."""
+    pg.keyboard.press("F11")
+    pg.wait_for_timeout(500)
+    pg.evaluate("() => import('/static/js/canvas.js').then((C) => C.fitView())")
+    pg.wait_for_timeout(500)
+    pg.evaluate(
+        "() => document.querySelectorAll('.focus-hint, .canvas-focus-hint').forEach((e) => e.remove())"
+    )
+    _quiet(pg)
+    shot(pg, name, clip=pg.evaluate(CANVAS_BOX, list(extra)))
+    pg.keyboard.press("F11")
+    pg.wait_for_timeout(400)
+
+
+def _run_and_wait(pg: Any) -> None:
+    pg.evaluate("() => { window.__old = window.__S.store.execution; }")
+    _run_now(pg)
+    pg.wait_for_function(
+        "() => window.__S.store.execution !== window.__old && !window.__S.store.running", timeout=120000
+    )
+    pg.wait_for_timeout(500)
+
+
+def _perf_flow(pg: Any, runs: int = 1) -> dict[str, str]:
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    ids = pg.evaluate(PERF_FLOW)
+    for i in range(
+        runs
+    ):  # cada execução muda o fluxo um pouco, para executar de verdade e entrar no histórico
+        if i:
+            pg.evaluate("([id, v]) => window.__A.updateConfig(id, ['end'], v)", [ids["g"], 60000 + i])
+        _run_and_wait(pg)
+    pg.evaluate("() => import('/static/js/canvas.js').then((C) => C.fitView())")
+    pg.wait_for_timeout(400)
+    return dict(ids)
+
+
+def _desempenho_caixa(pg: Any, shot: Shot) -> None:
+    """RF-5113: as caixas viradas, com as pilhas de tempo e memória relativas ao fluxo e o ×3 do Join."""
+    _perf_flow(pg)
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => { P.setFlipOn(true); P.flipAll(); })")
+    pg.wait_for_timeout(600)
+    pg.evaluate("() => window.__S.select(null)")
+    _canvas_shot(pg, shot, "desempenho-caixa")
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
+def _painel(pg: Any, shot: Shot) -> None:
+    """RF-5121..5126: o painel em Agora (memória ao vivo e o fluxo), na Linha do tempo e no Histórico."""
+    _perf_flow(pg, runs=3)
+    pg.evaluate("() => window.__S.select(null)")
+    pg.evaluate("() => import('/static/js/perf_panel.js').then((P) => { P.closePanel(); P.openPanel(); })")
+    win = pg.locator(".pp-window")
+    win.wait_for(timeout=5000)
+    pg.wait_for_timeout(6500)  # alguns segundos de minigráfico
+    _quiet(pg)
+    shot(win, "painel-agora")
+    win.locator(".pp-tab[data-tab=timeline]").click()
+    pg.wait_for_timeout(300)
+    shot(win, "painel-linha-do-tempo")
+    win.locator(".pp-tab[data-tab=history]").click()
+    win.locator(".pp-run").first.wait_for(timeout=10000)
+    win.locator(".pp-run").first.click()
+    pg.wait_for_timeout(300)
+    shot(win, "painel-historico")
+    pg.evaluate("() => import('/static/js/perf_panel.js').then((P) => P.closePanel())")
+
+
+def _mapa_calor(pg: Any, shot: Shot) -> None:
+    """RF-5131..5133: o mapa de calor pela memória, com a legenda acima da barra do canvas."""
+    _perf_flow(pg)
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setHeatMetric('memory'))")
+    pg.locator(".heat-legend").wait_for(timeout=5000)
+    pg.evaluate("() => window.__S.select(null)")
+    pg.wait_for_timeout(400)
+    _canvas_shot(pg, shot, "mapa-calor", (".heat-legend",))
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setHeatMetric(null))")
+
+
+# ---------------------------------------------------------------- spec 055: minimapa e recuperação
+
+
+def _minimapa(pg: Any, shot: Shot) -> None:
+    """RF-5501, RF-5512: uma caixa ficou longe; o minimapa aparece e o selo na borda leva até ela."""
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    _new_flow(pg)
+    pg.evaluate(
+        """() => { const A = window.__A; const ids = [];
+          const names = ['Vendas', 'Limpar', 'Clientes', 'Juntar', 'Resumir', 'Gravar'];
+          names.forEach((name, i) => ids.push(A.addNode('prep.select', 120 + (i % 3) * 260, 140 + Math.floor(i / 3) * 180, { __label: name }).id));
+          A.addNode('prep.select', 3600, -900, { __label: 'Ficou longe' }); }"""
+    )
+    pg.evaluate("() => import('/static/js/canvas.js').then((C) => C.fitView())")
+    pg.evaluate(
+        "() => import('/static/js/canvas.js').then((C) => C.zoomBy(1 / 1.3))"
+    )  # margem para o selo da borda
+    pg.locator(".minimap:not([hidden])").wait_for(timeout=10000)
+    pg.wait_for_timeout(500)
+    _quiet(pg)
+    shot(pg.locator("#canvas"), "minimapa")
+
+
+RECOVERY_COPY = {
+    "name": "Metas do mês",
+    "origin": {"kind": "new"},
+    "workflow": {
+        "id": "metas_do_mes",
+        "name": "Metas do mês",
+        "nodes": [
+            {
+                "id": "metas",
+                "type": "io.text_input",
+                "label": "Metas do mês",
+                "x": 120,
+                "y": 160,
+                "config": {},
+            },
+            {
+                "id": "ajuste",
+                "type": "prep.formula",
+                "label": "Meta ajustada",
+                "x": 400,
+                "y": 160,
+                "config": {},
+            },
+            {
+                "id": "gravar",
+                "type": "io.output_data",
+                "label": "Gravar metas",
+                "x": 680,
+                "y": 160,
+                "config": {},
+            },
+        ],
+        "edges": [
+            {"id": "e1", "source": "metas", "sourceHandle": "out", "target": "ajuste", "targetHandle": "in"},
+            {"id": "e2", "source": "ajuste", "sourceHandle": "out", "target": "gravar", "targetHandle": "in"},
+        ],
+    },
+}
+
+
+def _recuperar(pg: Any, shot: Shot) -> None:
+    """RF-5535: a tela de recuperar com a cópia de um fluxo não salvo, ao abrir o programa de novo (outra janela, sem
+    nada guardado no navegador). A cópia é gravada pela mesma rota que a tela usa, só ela, para o print sair igual
+    em toda geração."""
+    base = pg.url.split("#")[0].rstrip("/")
+    pg.request.delete(base + "/api/recovery")
+    pg.request.put(base + "/api/recovery/guia_metas", data=RECOVERY_COPY)
+    dark = pg.evaluate("() => matchMedia('(prefers-color-scheme: dark)').matches")
+    ctx = pg.context.browser.new_context(
+        viewport=pg.viewport_size, device_scale_factor=2, color_scheme="dark" if dark else "light"
+    )
+    other = ctx.new_page()
+    try:
+        other.goto(base + "/")
+        dlg = other.locator("dialog[open]", has_text="Recuperar o que você estava fazendo")
+        dlg.wait_for(timeout=90000)
+        dlg.locator(".rec-card", has_text="Metas do mês").locator(".rec-changes").wait_for(timeout=30000)
+        other.wait_for_timeout(400)
+        shot(dlg, "recuperar-trabalho")
+    finally:
+        ctx.close()
+        pg.request.delete(base + "/api/recovery")
+
+
+# ---------------------------------------------------------------- spec 056 e 057: abas do Excel e o título
+
+UPLOAD_FILE = """async ([name, b64]) => { const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const D = await import('/static/js/datasets.js');
+  window.__up = D.uploadFiles([new File([bin], name, { type: 'application/octet-stream' })], { overwrite: true }); }"""
+
+VENDAS_XLSX = {
+    "Jan": [["loja", "valor"], ["Centro", 1250], ["Norte", 980], ["Sul", 1430]],
+    "Fev": [["loja", "valor", "desconto"], ["Centro", 1310, 40], ["Norte", 1020, 0], ["Sul", 1505, 25]],
+    "Mar": [["loja", "valor"], ["Centro", 1190], ["Norte", 1110], ["Sul", 1610]],
+    "Vazia": [],
+    "Notas": [["observação"], ["Fechamento revisado pela controladoria"]],
+}
+TITLE_XLSX = {
+    "PC": [
+        ["Lista de jogos PC"],
+        ["Número", "Jogo", "Status", "Nota", "Rejogável"],
+        [1, "Divinity", "Finalizado", 9, "Sim"],
+        [2, "Inside", "Finalizado", 9, "Não"],
+        [3, "Hades", "Jogando", 10, "Sim"],
+    ],
+}
+
+
+def _xlsx(path: Path, sheets: dict[str, list[list[Any]]]) -> str:
+    import base64
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for row in rows:
+            ws.append(row)
+    wb.save(path)
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+def _abas(pg: Any, shot: Shot) -> None:
+    """RF-5602: Quais abas usar, com a prévia da aba ao passar o mouse."""
+    import tempfile
+
+    folder = Path(tempfile.mkdtemp(prefix="guia-abas-"))
+    pg.wait_for_function("() => !window.__S.store.running", timeout=20000)
+    pg.evaluate(UPLOAD_FILE, ["vendas_trimestre.xlsx", _xlsx(folder / "vendas_trimestre.xlsx", VENDAS_XLSX)])
+    dlg = pg.locator("dialog[open]", has_text="Quais você quer usar?")
+    dlg.wait_for(timeout=15000)
+    dlg.locator(".xs-row", has_text="Fev").hover()
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(dlg, "abas-escolher")
+    dlg.locator("button", has_text="Usar as marcadas").click()
+    preview = pg.locator("dialog[open]", has=pg.locator("button", has_text="Adicionar ao fluxo"))
+    preview.wait_for(timeout=10000)
+    preview.locator("button", has_text="Cancelar").click()
+    pg.wait_for_timeout(300)
+
+
+def _titulo(pg: Any, shot: Shot) -> None:
+    """RF-5732: a prévia percebe a linha de título e oferece usar a linha 2 como cabeçalho."""
+    import tempfile
+
+    folder = Path(tempfile.mkdtemp(prefix="guia-titulo-"))
+    pg.evaluate(UPLOAD_FILE, ["jogos.xlsx", _xlsx(folder / "jogos.xlsx", TITLE_XLSX)])
+    pg.locator("dialog[open] .header-hint").wait_for(timeout=15000)
+    pg.wait_for_timeout(400)
+    _quiet(pg)
+    shot(pg.locator("dialog[open]"), "titulo-faixa")
+    pg.locator("dialog[open] button", has_text="Cancelar").click()
+    pg.wait_for_timeout(300)

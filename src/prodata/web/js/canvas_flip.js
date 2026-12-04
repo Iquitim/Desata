@@ -141,7 +141,7 @@ export function nodeBack(n) {
       h('div', { class: 'nb-row nb-small' },
         h('span', { class: 'nb-size', title: 'Tamanho do resultado (e quanto ficou só no disco)' }, size),
         b.peak > 0 ? h('span', { class: 'nb-peak', title: `Pico de memória durante a caixa. ${b.exact ? EXACT : APPROX}.` },
-          `pico ${b.exact ? '' : '~'}${fmt.bytes(b.peak)}`) : null),
+          icon('gauge', 10), `${b.exact ? '' : '~'}${fmt.bytes(b.peak)}`) : null),
       h('div', { class: 'nb-row nb-small' },
         h('span', { class: ['nb-rows', b.multiplied && 'up'], title: b.multiplied ? `As linhas se multiplicaram: ${said}` : said },
           `${fmt.compact(b.biggest)} → ${fmt.compact(b.rowsOut)}`,

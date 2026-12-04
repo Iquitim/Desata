@@ -220,7 +220,7 @@
     <div class="rule"></div>
     <p class="lead">Troque o copiar e colar por um processo visual, que se refaz com um clique e mostra de onde veio cada número. Sem programar, com tudo rodando no seu computador.</p>
     <div class="shot"><img src="../../src/prodata/web/manual/img/flow-crop.png" alt="Fluxo de dados no {{produto}}"></div>
-    <div class="meta"><span>Versão 0.9.6 · Windows</span><span>Novembro de 2026</span></div>
+    <div class="meta"><span>Versão 0.9.7 · Windows</span><span>Dezembro de 2026</span></div>
   </div>
 </section>
 
@@ -256,9 +256,9 @@
       <div class="toc-part"><b>Parte IV · Mostrar</b><div><span>16</span>Explorando os resultados</div><div><span>17</span>Indicadores e visuais</div><div><span>18</span>Montando o dashboard</div><div><span>19</span>Linha do tempo e história</div></div>
     </div>
     <div class="toc-col">
-      <div class="toc-part"><b>Parte V · Automatizar</b><div><span>20</span>O fechamento que se refaz sozinho</div><div><span>21</span>Do fluxo ao SQL</div><div><span>22</span>Modelos de previsão</div></div>
-      <div class="toc-part"><b>Parte VI · Trabalhar junto</b><div><span>23</span>Organização</div><div><span>24</span>Compartilhar o fluxo</div><div><span>25</span>Trabalhar em equipe</div></div>
-      <div class="toc-part"><b>Parte VII · Referência</b><div><span>26</span>Segurança e privacidade</div><div><span>27</span>Escopo e limitações</div><div><span>28</span>Todas as ferramentas</div><div><span>29</span>Atalhos e perguntas</div></div>
+      <div class="toc-part"><b>Parte V · Automatizar</b><div><span>20</span>O fechamento que se refaz sozinho</div><div><span>21</span>Execução segura</div><div><span>22</span>Tabelas grandes e desempenho</div><div><span>23</span>Do fluxo ao SQL</div><div><span>24</span>Modelos de previsão</div></div>
+      <div class="toc-part"><b>Parte VI · Trabalhar junto</b><div><span>25</span>Organização</div><div><span>26</span>Compartilhar o fluxo</div><div><span>27</span>Trabalhar em equipe</div></div>
+      <div class="toc-part"><b>Parte VII · Referência</b><div><span>28</span>Segurança e privacidade</div><div><span>29</span>Escopo e limitações</div><div><span>30</span>Todas as ferramentas</div><div><span>31</span>Atalhos e perguntas</div></div>
     </div>
   </div>
 </section>
@@ -300,8 +300,8 @@
   <h2>Instalação e requisitos</h2>
   <h3>Duas formas de usar</h3>
   <div class="grid-2">
-    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-0.9.6-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
-    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-0.9.6-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar.</p></div>
+    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-0.9.7-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
+    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-0.9.7-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
     <div class="card"><h4>Ao abrir</h4><p>Uma tela com o logo aparece no mesmo instante e mostra cada passo da abertura (motor de dados, servidor local, janela). Na primeira vez depois de instalar, o antivírus pode deixar a abertura mais lenta.</p></div>
   </div>
   <h3>Requisitos</h3>
@@ -310,11 +310,11 @@
     <tr><td class="tool">Sistema</td><td>Windows 10 ou 11, 64 bits.</td></tr>
     <tr><td class="tool">Componentes</td><td>WebView2 e .NET Framework 4.x — já presentes no Windows 11 e no Windows 10 atualizado. <strong>Não é preciso instalar Python.</strong></td></tr>
     <tr><td class="tool">Espaço em disco</td><td>Cerca de 800 MB para o programa, mais o tamanho dos seus dados.</td></tr>
-    <tr><td class="tool">Memória</td><td>Os dados são processados em memória: reserve RAM compatível com o tamanho das suas tabelas (como regra prática, 3 a 5 vezes o tamanho dos arquivos).</td></tr>
+    <tr><td class="tool">Memória</td><td>8 GB ou mais. O que cabe roda na memória, o mais rápido; o que não cabe é lido em partes, no modo grande volume (capítulo 22), sem travar o computador.</td></tr>
   </table>
   <h3>Primeira execução</h3>
   <div class="steps">
-    <div class="step"><div><h4>Abra o {{produto}}</h4><p>Pelo Menu Iniciar ou pelo atalho. Na primeira vez o Windows pode exibir "Editor desconhecido" (veja o capítulo 27): clique em <em>Mais informações → Executar assim mesmo</em>.</p></div></div>
+    <div class="step"><div><h4>Abra o {{produto}}</h4><p>Pelo Menu Iniciar ou pelo atalho. Na primeira vez o Windows pode exibir "Editor desconhecido" (veja o capítulo 29): clique em <em>Mais informações → Executar assim mesmo</em>.</p></div></div>
     <div class="step"><div><h4>Explore o exemplo</h4><p>O fluxo de demonstração já vem pronto. Clique em <strong>Executar</strong>, clique nas caixas, abra o Dashboard e siga os quadros <strong>Experimente</strong> deste guia.</p></div></div>
     <div class="step"><div><h4>Comece o seu</h4><p>Siga o capítulo 4 com um arquivo seu: envie na vista Dados e arraste para o canvas.</p></div></div>
   </div>
@@ -324,7 +324,7 @@
   <div class="eyebrow">3 · Começar</div>
   <h2>Conhecendo a tela</h2>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="executar">Mostrar o Executar</button><button type="button" class="manual-only m-act" data-show="tema">Mostrar o botão de tema</button></div>
-  <p class="intro">Uma tela só, dividida em áreas com papéis claros. Todos os painéis podem ser movidos ou ocultados (veja o capítulo 23).</p>
+  <p class="intro">Uma tela só, dividida em áreas com papéis claros. Todos os painéis podem ser movidos ou ocultados (veja o capítulo 25).</p>
   <figure>
     <div class="frame">
       <img src="../../src/prodata/web/manual/img/overview.png" alt="Tela principal do {{produto}}">
@@ -511,7 +511,25 @@
     <tr><td class="tool">Pasta inteira</td><td>Cadastre uma <strong>pasta de arquivos</strong> na vista Dados: todos os arquivos que casam com um padrão de nome, como <code>vendas_*.xlsx</code>, viram uma tabela só. Veja abaixo.</td></tr>
     <tr><td class="tool">Linhas geradas</td><td>A ferramenta <em>Generate Rows</em> cria um calendário entre duas datas ou números em sequência, sem ler arquivo.</td></tr>
   </table>
-  <div class="callout ok"><strong>Zeros à esquerda ficam</strong>CEP, CNPJ, código de município e matrícula com zero na frente chegam inteiros. O {{produto}} confere o arquivo todo, não só as primeiras linhas: uma coluna de números com algum valor que começa com zero, ou com 12 dígitos ou mais, é lida como texto, com um aviso na prévia e na caixa.</div>
+  <div class="callout ok"><strong>Zeros à esquerda ficam, e nada vira vazio em silêncio</strong>CEP, CNPJ, código de município e matrícula com zero na frente chegam inteiros. O {{produto}} confere o arquivo todo, não só as primeiras linhas: uma coluna de números com algum valor que começa com zero, ou com 12 dígitos ou mais, é lida como texto. E se, depois das primeiras linhas, aparece um valor de outro tipo, como um CNPJ com letras ou um "N/A" numa coluna de valores, a coluna inteira fica como texto, em vez de o valor sumir; a caixa diz qual coluna e dá um exemplo. Vale para CSV e Excel, na memória e no grande volume.</div>
+  <h3>Excel com várias abas</h3>
+  <div class="side">
+    <div>
+      <p>Ao enviar ou vincular um Excel com mais de uma aba, o {{produto}} pergunta <strong>quais abas usar</strong>: cada uma com linhas, colunas e a prévia ao passar o mouse; as vazias vêm desmarcadas. Na vista Dados e no painel Fontes, as abas escolhidas aparecem embaixo do arquivo, cada uma com o seu detalhe. <strong>Escolher abas…</strong> muda a escolha depois, sem quebrar as que estão em uso.</p>
+      <ul>
+        <li>Arrastar uma <strong>aba</strong> para o canvas cria o Input Data já lendo aquela aba.</li>
+        <li>Arrastar o <strong>arquivo</strong> pergunta como trazer: uma caixa por aba, <strong>empilhar numa tabela só</strong> (com a coluna <code>aba</code> dizendo de onde veio cada linha) ou só uma aba. As colunas são casadas pelo nome, e as diferenças entre as abas aparecem antes de criar.</li>
+        <li>Botão direito na caixa troca a aba. Se a aba sumir do arquivo, a caixa diz quais existem.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/abas-escolher.png" alt="Escolher as abas de um Excel com várias abas"></div><figcaption>Cinco abas: as que têm dados vêm marcadas, e o mouse mostra a prévia.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p><strong>Título acima da tabela.</strong> Quando a primeira linha da planilha é um título, como <em>"Lista de jogos PC"</em>, e as colunas viram <code>__UNNAMED__1</code>, a prévia percebe e oferece <strong>Usar a linha 2 como cabeçalho</strong>. Nada muda sozinho: só com <strong>Usar</strong>. A mesma faixa aparece no Configurar do Input Data e no detalhe da fonte.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/titulo-faixa.png" alt="Faixa sugerindo a linha do cabeçalho"></div><figcaption>A linha 1 parece título: um clique em Usar e as colunas ganham os nomes certos.</figcaption></figure>
+  </div>
   <h3>Uma pasta inteira</h3>
   <p>No fechamento, os arquivos chegam um por filial ou um por dia. Em vez de cadastrar um por um, em <strong>Adicionar</strong> escolha <strong>Pasta de arquivos</strong>, informe a pasta e o padrão do nome, como <code>vendas_*.xlsx</code> (<code>*</code> vale qualquer trecho), e escolha o que fazer com os arquivos:</p>
   <table>
@@ -690,7 +708,7 @@
   <div class="side">
     <div>
       <p><strong>Filtro na leitura.</strong> Estabelecimentos inteiro passa de 20 GB de texto e não cabe na memória da maioria dos computadores. No Cadastro da fonte, o <strong>Filtro na leitura</strong> escolhe UF, município e CNAE (com busca pelo nome), situação cadastral e CNPJ. O programa lê os arquivos aos poucos e guarda só as linhas que passam.</p>
-      <p><strong>CNPJ em qualquer formato.</strong> Cole a lista, com ou sem pontuação: <code>00.000.000/0001-91</code> é um estabelecimento, <code>12.345.678</code> é a empresa inteira, e um número que perdeu os zeros no Excel é completado. A tela mostra como entendeu cada linha; o que não é CNPJ válido fica de fora, marcado.</p>
+      <p><strong>CNPJ em qualquer formato.</strong> Cole a lista, com ou sem pontuação: <code>00.000.000/0001-91</code> é um estabelecimento, <code>12.345.678</code> é a empresa inteira, e um número que perdeu os zeros no Excel é completado. O CNPJ novo, com letras (<code>12.ABC.345/01DE-35</code>), também vale, em maiúsculas ou minúsculas. A tela mostra como entendeu cada linha; o que não é CNPJ válido fica de fora, marcado.</p>
       <p><strong>Só as empresas destes estabelecimentos.</strong> Em Empresas, Sócios e Simples, use os CNPJs que passaram no filtro de Estabelecimentos: as empresas de SP com um CNAE, sem ler o Brasil inteiro.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/cnpj-filtro.png" alt="Filtro na leitura com CNPJ, UF, município, CNAE e situação"></div><figcaption>O filtro na leitura: os CNPJs colados e convertidos, e os campos de UF, município e CNAE.</figcaption></figure>
@@ -754,6 +772,7 @@
         <li>A saída <strong>R</strong> traz as respostas ao lado da linha que as pediu; a <strong>E</strong>, o que falhou e o motivo.</li>
         <li>Valores iguais são chamados uma vez só.</li>
         <li>Um limite de pedidos, que conta páginas e novas tentativas, protege a API e a sua cota. A caixa também para depois de várias falhas seguidas.</li>
+        <li>As chamadas podem ser simultâneas (<strong>Chamadas ao mesmo tempo</strong>), sempre dentro de <strong>Chamadas por segundo</strong>. Se a API pedir para ir mais devagar (resposta 429), a caixa passa a uma chamada por vez até o fim e avisa no verso.</li>
         <li>O Loop não roda ao abrir um fluxo: espera o clique em <strong>Executar</strong>.</li>
       </ul>
     </div>
@@ -920,7 +939,7 @@
   <div class="eyebrow">12 · Transformar</div>
   <h2>Montando o fluxo</h2>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="tab_ferramentas">Mostrar onde fica</button></div>
-  <p class="intro">Um fluxo é feito de caixas ligadas por fios. Este capítulo mostra o que vale para todas: como configurar, como entender o que cada uma faz, como ligar e como editar com agilidade. As fórmulas têm um capítulo próprio, o seguinte, e a lista de todas as ferramentas está no capítulo 28.</p>
+  <p class="intro">Um fluxo é feito de caixas ligadas por fios. Este capítulo mostra o que vale para todas: como configurar, como entender o que cada uma faz, como ligar e como editar com agilidade. As fórmulas têm um capítulo próprio, o seguinte, e a lista de todas as ferramentas está no capítulo 30.</p>
   <div class="goal"><b>Ao final:</b> <span>você configura qualquer caixa, lê o esquema <strong>Como funciona</strong> dela e liga as caixas sem errar o caminho do dado.</span></div>
 
   <h3>Configurando uma caixa</h3>
@@ -1000,7 +1019,7 @@
         <li><strong>Autocompletar</strong>: comece a digitar e o {{produto}} sugere funções; digite <code>[</code> e ele lista as colunas. <kbd>Enter</kbd> aceita; <kbd>Ctrl</kbd>+<kbd>Espaço</kbd> mostra tudo.</li>
         <li><strong>Dica da função</strong>: dentro dos parênteses aparece o que cada argumento espera.</li>
         <li><strong>Assistente</strong>: botões <em>Coluna</em>, <em>Função</em> (85 funções com descrição e exemplo) e operadores. Para calcular entre colunas da mesma linha: <code>Average([jan], [fev], [mar])</code>, <code>Sum</code>, <code>Median</code>, <code>Mode</code> (moda), <code>StdDev</code> (desvio padrão), <code>Max</code>, <code>Min</code>. Diferente é <code>!=</code>. Para juntar textos use <code>Concat</code>.</li>
-        <li><strong>Pensadas para o Brasil</strong>: <code>ToNumberBR('1.234,56')</code>, <code>FormatNumber([valor], 2)</code> → 1.234,56, <code>DigitsOnly</code> para CPF e CNPJ, <code>RemoveAccents</code>, e datas em português: <code>DateAdd([data], 1, 'mês')</code>, <code>MonthName</code>, <code>WeekdayName</code>.</li>
+        <li><strong>Pensadas para o Brasil</strong>: <code>ToNumberBR('1.234,56')</code>, <code>FormatNumber([valor], 2)</code> → 1.234,56, <code>DigitsOnly</code> para CPF, <code>AlnumOnly</code> para o CNPJ (que pode ter letras), <code>RemoveAccents</code>, e datas em português: <code>DateAdd([data], 1, 'mês')</code>, <code>MonthName</code>, <code>WeekdayName</code>.</li>
       </ul>
     </div>
     <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/formula-crop.png" alt="Editor de fórmulas com sugestões"></div><figcaption>Sugestão de função enquanto se digita, com descrição e exemplo.</figcaption></figure>
@@ -1160,7 +1179,7 @@
       <p>O <strong>Regex</strong> acha um trecho dentro de um texto: o mês e o ano de "NF 10/2026", o número de um pedido no meio de uma descrição, um CPF ou um e-mail. Você não precisa escrever expressão regular: <strong>mostre o trecho num exemplo</strong>.</p>
       <ul>
         <li><strong>Marque no exemplo</strong>: a caixa mostra valores reais da coluna. Selecione com o mouse o trecho que você quer, e ela monta as peças que o descrevem, como "2 dígitos, uma barra, 4 dígitos".</li>
-        <li><strong>Ajuste as peças</strong>: clique numa peça para trocar o tipo, a quantidade ou marcar <strong>Vira coluna</strong>, com um nome. Peças prontas entram por cartões: data, CPF, CNPJ, CEP, e-mail, telefone e valor com vírgula.</li>
+        <li><strong>Ajuste as peças</strong>: clique numa peça para trocar o tipo, a quantidade ou marcar <strong>Vira coluna</strong>, com um nome. Peças prontas entram por cartões: data, CPF, CNPJ (o numérico e o novo, com letras), CEP, e-mail, telefone e valor com vírgula.</li>
         <li><strong>Confira ao vivo</strong>: os exemplos mostram onde o trecho foi achado, com a cor de cada coluna, e a caixa diz em quantas linhas ele aparece.</li>
       </ul>
       <p>Os modos são <strong>Pegar um trecho</strong> (vira coluna), <strong>Trocar um trecho</strong> e <strong>Marcar as linhas que têm o trecho</strong>. Quem já sabe expressão regular encontra a expressão montada pelas peças no <strong>Avançado</strong> e pode escrever direto.</p>
@@ -1171,7 +1190,7 @@
   <h3>Dados pessoais: Mask</h3>
   <div class="side feature">
     <div>
-      <p>Antes de mandar uma base para fora da área, o <strong>Mask</strong> esconde o que identifica alguém: CPF vira <code>***.456.789-**</code>, CNPJ vira <code>**.345.678/****-**</code> e e-mail vira <code>a***@empresa.com.br</code>. Também mostra só o início ou o fim, ou troca tudo por um texto fixo.</p>
+      <p>Antes de mandar uma base para fora da área, o <strong>Mask</strong> esconde o que identifica alguém: CPF vira <code>***.456.789-**</code>, CNPJ vira <code>**.345.678/****-**</code> (o com letras também: <code>**.ABC.345/****-**</code>) e e-mail vira <code>a***@empresa.com.br</code>. Também mostra só o início ou o fim, ou troca tudo por um texto fixo.</p>
       <p>O <strong>código estável</strong> troca cada valor por um código: o mesmo CPF dá sempre o mesmo código, e assim dá para cruzar e contar sem expor o dado. A chave fica no cofre do Windows deste computador, então o código de um computador não bate com o de outro.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/explain-mask.png" alt="Esquema do Mask"></div><figcaption>O esquema usa exemplos inventados: os seus dados pessoais nunca aparecem nele.</figcaption></figure>
@@ -1356,7 +1375,7 @@
     <div>
       <div class="steps">
         <div class="step"><div><h4>Abra o formato</h4><p>No <strong>Resultado</strong>, botão direito no cabeçalho da coluna e <strong>Formato de exibição…</strong></p></div></div>
-        <div class="step"><div><h4>Escolha e confira</h4><p><strong>Número</strong>, <strong>Moeda</strong> (R$, US$, €, £, ¥ ou outro símbolo), <strong>Porcentagem</strong>, <strong>Documento</strong> (CPF, CNPJ, CEP, telefone ou uma máscara com <code>#</code> para cada dígito) ou <strong>Data</strong>. A prévia mostra valores reais da coluna, <em>como está → como fica</em>, e o esquema embaixo lembra que o dado guardado continua o mesmo.</p></div></div>
+        <div class="step"><div><h4>Escolha e confira</h4><p><strong>Número</strong>, <strong>Moeda</strong> (R$, US$, €, £, ¥ ou outro símbolo), <strong>Porcentagem</strong>, <strong>Documento</strong> (CPF, CNPJ, com ou sem letras, CEP, telefone ou uma máscara com <code>#</code> para cada dígito) ou <strong>Data</strong>. A prévia mostra valores reais da coluna, <em>como está → como fica</em>, e o esquema embaixo lembra que o dado guardado continua o mesmo.</p></div></div>
         <div class="step"><div><h4>Aplique</h4><p>O cabeçalho ganha um selo (<code>R$</code>, <code>CPF</code>, <code>dd/mm</code>) e a dica diz em qual caixa o formato foi definido. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz.</p></div></div>
       </div>
     </div>
@@ -1571,8 +1590,8 @@
 <section class="part" data-part="Parte V · Automatizar">
   <div class="part-num">Parte V</div>
   <h1 class="part-title">Automatizar</h1>
-  <p class="part-what">Fazer o fluxo rodar sozinho, levar a lógica para o banco e prever com o histórico.</p>
-  <ol class="part-list"><li><span>20</span>O fechamento que se refaz sozinho</li><li><span>21</span>Levando a lógica para o banco</li><li><span>22</span>Modelos de previsão</li></ol>
+  <p class="part-what">Fazer o fluxo rodar sozinho e com segurança, com tabelas maiores que a memória, levar a lógica para o banco e prever com o histórico.</p>
+  <ol class="part-list"><li><span>20</span>O fechamento que se refaz sozinho</li><li><span>21</span>Execução segura</li><li><span>22</span>Tabelas grandes e desempenho</li><li><span>23</span>Levando a lógica para o banco</li><li><span>24</span>Modelos de previsão</li></ol>
 </section>
 <!-- ================================================================ 20. O FECHAMENTO QUE SE REFAZ SOZINHO -->
 <section class="chapter">
@@ -1668,9 +1687,180 @@
     <li>Em <strong>Avançado</strong> fica a linha de comando, para outro agendador: termina com código 0 quando tudo executou, ou 1 quando alguma caixa falhou, e o relatório fica em <code>logs/execucoes</code>.</li>
   </ul>
 </section>
-<!-- ================================================================ 21. LEVANDO A LÓGICA PARA O BANCO -->
+<!-- ================================================================ 21. EXECUÇÃO SEGURA -->
 <section class="chapter">
   <div class="eyebrow">21 · Automatizar</div>
+  <h2>Execução segura</h2>
+  <p class="intro">Fluxo grande demora, às vezes falha no meio e muitas vezes roda enquanto você faz outra coisa. Este capítulo mostra como o {{produto}} protege o computador e o trabalho: limites de tempo e de memória, Parar sem estragar arquivo, continuar de onde parou e a fila entre abas e agendamentos.</p>
+  <div class="goal"><b>Ao final:</b> <span>uma consulta que veio grande demais para sozinha, com o motivo, e o fluxo que falhou na 8ª caixa recomeça da 8ª.</span></div>
+  <h3>Limites de tempo e de memória</h3>
+  <div class="side">
+    <div>
+      <p>Na seta ao lado de <strong>Executar</strong> (ou em <strong>Arquivo → Execução do fluxo…</strong>), escolha o <strong>Tempo máximo do fluxo</strong> e a <strong>Memória máxima por caixa</strong>, com os atalhos (<em>15 min</em>, <em>2 GB</em>…) ou o valor. <strong>Aplicar</strong> grava no fluxo, e um ponto discreto na seta do Executar lembra que ele tem limites próprios. <strong>Restaurar padrão</strong> volta ao normal.</p>
+      <ul>
+        <li><strong>Na tela</strong>, o padrão é sem limite de tempo; <strong>agendado</strong>, 2 horas por fluxo.</li>
+        <li>Quando uma caixa passa do limite, <strong>só ela para</strong>, com o motivo, o pico medido e a sugestão: filtrar antes, escolher só as colunas que importam ou aumentar o limite. O programa continua aberto.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/execucao-fluxo.png" alt="Diálogo Execução do fluxo com 15 minutos e 2 GB"></div><figcaption>Execução do fluxo: o modo, o perfil e os limites, com o resumo embaixo.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>Uma caixa pesada também tem limites próprios: no <strong>Configurar</strong>, seção <strong>Avançado</strong>, ficam <strong>Tempo máximo</strong>, <strong>Memória máxima</strong> e <strong>Rodar isolada</strong>. O limite da caixa vale mais que o do fluxo.</p>
+      <p><strong>Rodar isolada</strong> leva a caixa para um processo separado, só dela: o limite vale na hora e o pico aparece exato (<code>pico 2,3 GB</code>). No processo principal, o pico é medido pelo programa inteiro e aparece com <code>~</code>; a caixa para no próximo ponto seguro. Caixa com limite próprio que pode rodar isolada já roda assim, e o painel avisa.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/caixa-limites-avancado.png" alt="Seção Avançado da caixa com Tempo máximo, Memória máxima e Rodar isolada"></div><figcaption>O Avançado de um Sort: 5 minutos, 1 GB e rodar isolada.</figcaption></figure>
+  </div>
+  <figure class="m60"><div class="frame"><img src="../../src/prodata/web/manual/img/limite-erro.png" alt="Caixa parada pelo limite de memória, com o botão Mudar o limite"></div><figcaption>O limite de memória atingido: o pico, a sugestão e <strong>Mudar o limite</strong>, que abre o limite certo.</figcaption></figure>
+  <h3>Parar no meio, sem estragar arquivo</h3>
+  <div class="side">
+    <div>
+      <p>O <strong>Executar</strong> vira <strong>Parar</strong> enquanto o fluxo roda. A caixa isolada é encerrada na hora; a do processo principal termina o passo em que está, e a barra de status diz <em>"Parando depois de Consolidação (esta caixa não pode ser interrompida no meio)"</em>. Com várias caixas rodando juntas, nenhuma nova começa e a barra diz quais ainda vão terminar.</p>
+      <p>O <strong>Output Data</strong> grava sempre num arquivo temporário e só troca o arquivo final quando terminou inteiro, em todos os formatos. Parar, faltar energia ou dar erro no meio nunca deixa arquivo pela metade nem estraga a versão anterior.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/parar-no-meio.png" alt="Barra de status parando depois de uma caixa"></div><figcaption>Parando depois da caixa da vez: as seguintes não começam.</figcaption></figure>
+  </div>
+  <h3>Continuar de onde parou</h3>
+  <div class="side">
+    <div>
+      <p>O resultado de cada caixa concluída fica guardado no disco. Se o fluxo falhou na 8ª caixa, foi parado ou o programa fechou, corrija o que precisa e clique em <strong>Continuar de onde parou</strong>: no menu da seta do Executar, no aviso de fim ou no aviso da própria caixa. O que já tinha terminado bem é reaproveitado, inclusive o Output Data que já gravou, sem gravar duas vezes.</p>
+      <p>Ao reabrir o programa, as caixas que não mudaram aparecem <em>do disco, da execução de 14:32</em>, e só o que mudou roda de novo.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/retomar-continuar.png" alt="Continuar de onde parou no menu do Executar e no aviso da caixa"></div><figcaption>Depois de um erro: Continuar de onde parou, no menu e na caixa.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <ul>
+        <li>Um arquivo guardado que estragou nunca trava o fluxo: o programa descarta só ele, avisa no Log e refaz a caixa.</li>
+        <li>O que fica no disco tem limite (4 GB por padrão); passando, as caixas mais antigas saem primeiro.</li>
+        <li><strong>Limpar o cache deste fluxo</strong>, na seta do Executar, faz tudo rodar do zero na próxima vez.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/retomar-disco.png" alt="Caixa reaproveitada do disco, com a hora da execução anterior"></div><figcaption>Reaproveitada do disco, com a hora da execução que a produziu.</figcaption></figure>
+  </div>
+  <h3>A fila entre abas</h3>
+  <div class="side">
+    <div>
+      <p>Enquanto um fluxo pesado roda numa aba, o programa continua livre: você troca de aba, olha resultados guardados e edita outro fluxo. Clicar em <strong>Executar</strong> numa segunda aba põe o fluxo na <strong>fila</strong>: a aba ganha o selo <em>na fila</em>, a barra diz <em>"Na fila: 1º, depois de Vendas do mês"</em> e o botão vira <strong>Sair da fila</strong>. A execução que você pediu passa na frente da automática, a que roda ao abrir uma aba.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/fila-execucao.png" alt="Aba na fila esperando a outra terminar"></div><figcaption>Relatório na fila, esperando Vendas do mês terminar.</figcaption></figure>
+  </div>
+  <h3>Agendamentos que não se atropelam</h3>
+  <ul>
+    <li>Fluxos agendados para a mesma hora rodam <strong>um por vez</strong>, na ordem de chegada; em <strong>Arquivo → Agendamentos…</strong> dá para deixar até 4 juntos. O histórico diz quanto cada um esperou.</li>
+    <li>O agendado usa um cache próprio, sem mexer no da tela. O mesmo fluxo na tela e no agendado espera um pelo outro, com aviso dos dois lados.</li>
+    <li>Todo agendamento tem <strong>Tempo máximo</strong> (2 horas, ajustável em Opções). Passou, a execução é encerrada e o motivo aparece no aviso de falha ao abrir o programa.</li>
+    <li>No espaço da equipe, quem roda um agendamento deixa uma marca assinada: outro computador vê quem está rodando e não duplica. Se o computador desligar no meio, a marca vence sozinha.</li>
+  </ul>
+</section>
+<!-- ================================================================ 22. TABELAS GRANDES E DESEMPENHO -->
+<section class="chapter">
+  <div class="eyebrow">22 · Automatizar</div>
+  <h2>Tabelas grandes e desempenho</h2>
+  <p class="intro">Um CSV de 10 GB num computador de 16 GB não precisa travar tudo. O {{produto}} avisa antes de ler o que não cabe, lê em partes quando precisa, roda ao mesmo tempo o que não depende um do outro e mostra para onde vão o tempo e a memória de cada caixa.</p>
+  <div class="goal"><b>Ao final:</b> <span>o arquivo gigante do fim do mês passa sozinho, e você sabe qual caixa segura o fluxo e por quê.</span></div>
+  <h3>Perguntar antes de ler</h3>
+  <div class="side">
+    <div>
+      <p>Antes de ler, cada fonte estima quanto vai ocupar, do jeito mais barato: o Parquet pelos metadados, o CSV por uma amostra do começo, o Excel pelas linhas de cada aba, o banco pela execução anterior. Arquivo que claramente cabe nem paga a amostra.</p>
+      <p>Se não couber, o programa para e pergunta, com a estimativa, o que cabe agora e a memória do computador numa régua: <strong>Parar</strong> (nada é lido), <strong>Continuar assim mesmo</strong> ou <strong>Usar o modo grande volume</strong>, só nesta execução.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/memoria-pergunta.png" alt="Pergunta antes de ler um CSV maior que a memória"></div><figcaption>Um CSV de 9,4 GB num computador de 16 GB: a pergunta vem antes de ler.</figcaption></figure>
+  </div>
+  <h3>Os modos de execução</h3>
+  <div class="side">
+    <div>
+      <p>Em <strong>Execução do fluxo…</strong>, o <strong>Modo de execução</strong> tem três cartões:</p>
+      <ul>
+        <li><strong>Automático</strong> (padrão): memória enquanto cabe; se uma fonte não couber, o fluxo inteiro roda no grande volume, sem perguntar. O aviso de fim e o Log dizem o motivo.</li>
+        <li><strong>Memória</strong>: cada caixa recebe a tabela inteira. O mais rápido quando cabe.</li>
+        <li><strong>Grande volume</strong>: as caixas compatíveis leem e calculam em partes, só com as colunas e as linhas que o fluxo usa.</li>
+      </ul>
+      <p>O diálogo lista as caixas que precisam da tabela inteira (a amostra aleatória, a Multi-Row Formula, os modelos…), cada uma com o motivo: elas recebem a tabela já reduzida pelas anteriores. Agendado e linha de comando seguem o modo do fluxo.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/modo-execucao.png" alt="Modo de execução com Automático, Memória e Grande volume"></div><figcaption>Os três modos, cada um com o desenho do que acontece.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>No grande volume, as caixas seguidas viram um plano só: a fonte não é lida inteira, e as caixas do meio aparecem como <em>parte do mesmo plano</em>, com uma barra fina que sobe com a leitura. A barra de status mostra o progresso de verdade: <em>"lendo 3,2 mi de ~10 mi linhas (32%) · faltam ~40 s"</em>. Sem um total confiável, mostra só a contagem, nunca uma barra que finge andar.</p>
+      <table>
+        <tr><th>Com 30 milhões de linhas</th><th>Memória</th><th>Grande volume</th></tr>
+        <tr><td>Ler, filtrar, resumir e gravar</td><td>3,6 GB</td><td>0,3 GB</td></tr>
+        <tr><td>Ler, filtrar, calcular, juntar, resumir, ordenar e gravar</td><td>11,1 GB</td><td>1,4 GB</td></tr>
+      </table>
+      <p class="muted">O mesmo resultado, com menos de um décimo da memória. O grande volume leva um pouco mais de tempo: para o que cabe, o Automático já escolhe a memória.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/progresso-plano.png" alt="Caixas do mesmo plano lendo em partes, com o progresso"></div><figcaption>Três caixas do mesmo plano no meio da leitura de 6 milhões de linhas.</figcaption></figure>
+  </div>
+  <div class="callout tip"><strong>Filtre e resuma cedo</strong>O que vem depois recebe menos linhas, e as caixas que precisam da tabela inteira cabem na memória. Uma fonte que lê 80 colunas para usar 6 ganha o aviso <em>"Vendas lê 80 colunas, o fluxo usa 6"</em>: um Select logo depois dela já economiza.</div>
+  <h3>Caixas ao mesmo tempo</h3>
+  <div class="side">
+    <div>
+      <p>Ramos que não dependem um do outro rodam juntos: cada caixa começa assim que as anteriores terminam, e todas as que estão rodando ficam acesas no desenho. O resultado é o mesmo de uma por vez, e o relatório, o Log e o histórico continuam na ordem do fluxo.</p>
+      <ul>
+        <li>Uma caixa só começa junto com as outras se, somadas, cabem na memória; senão espera, com o selo <em>esperando memória</em>.</li>
+        <li>Caixas que gravam no mesmo arquivo ou usam a mesma API, o mesmo banco ou o Jira rodam uma depois da outra.</li>
+        <li>Duas caixas que leem o mesmo arquivo com as mesmas opções, até em abas diferentes, leem uma vez só. Renomear ou mover uma caixa não a faz rodar de novo.</li>
+        <li>Join, Summarize, Sort e Unique com mais de 1 milhão de linhas rodam no <strong>DuckDB</strong> quando não caberiam na memória, usando o disco, com o mesmo resultado.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/paralelo-acesas.png" alt="Dois ramos do fluxo rodando ao mesmo tempo"></div><figcaption>Os dois ramos acesos juntos: cada um lê e resume a sua parte.</figcaption></figure>
+  </div>
+  <h3>Perfis: equilibrado, rápido ou econômico</h3>
+  <div class="side">
+    <div>
+      <p>Em <strong>Exibir → Desempenho do programa</strong>, escolha o perfil do programa: <strong>Equilibrado</strong> (padrão: algumas caixas juntas e um quarto da memória para os resultados), <strong>Alta performance</strong> (quase todos os núcleos, metade da memória e o DuckDB nas caixas grandes) ou <strong>Baixo consumo</strong> (uma caixa por vez, um oitavo da memória e o grande volume para fontes acima de 100 MB). Cada cartão diz o efeito neste computador.</p>
+      <p>Em <strong>Avançado</strong>, a <strong>memória para os resultados</strong>: quanto o programa guarda na memória antes de mandar para o disco, de 512 MB a 75% da memória. Vale na hora, também para os agendamentos; <strong>Voltar ao do perfil</strong> desfaz.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/desempenho-programa.png" alt="Desempenho do programa com os perfis e a memória para os resultados"></div><figcaption>O perfil do programa e a memória para os resultados, com o aviso acima de metade.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>Em <strong>Execução do fluxo…</strong>, o padrão do fluxo é <strong>O do programa</strong>: ele segue o que estiver em Desempenho do programa, na tela, nos agendamentos e na linha de comando, e o cartão mostra o de hoje. Escolher um perfil no fluxo faz ele rodar sempre daquele jeito, em qualquer computador.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/perfil-fluxo.png" alt="Perfis em Execução do fluxo"></div><figcaption>O do programa, com o perfil de hoje, e os três perfis.</figcaption></figure>
+  </div>
+  <h3>Para onde vão o tempo e a memória</h3>
+  <div class="side">
+    <div>
+      <p>Ligue <strong>Exibir → Desempenho nas caixas</strong>: cada caixa ganha um botão no canto que <strong>vira o cartão</strong>. No verso, duas pilhas: a do <strong>tempo</strong>, em relação à caixa mais lenta do fluxo, e a da <strong>memória</strong>, em relação ao maior resultado, com a parte na RAM sólida e a que está só no disco listrada. Ao lado, o tempo, o tamanho, o pico e as linhas que entraram e saíram, em vermelho com o "×3" quando se multiplicaram.</p>
+      <p><strong>Virar todas</strong>, na barra do canvas (<kbd>P</kbd>), vira o fluxo inteiro de uma vez. Virar é só da tela: o fluxo não muda.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/desempenho-caixa.png" alt="Caixas viradas mostrando as pilhas de tempo e memória"></div><figcaption>O Join enche as duas pilhas: é ele que pesa. O ×3 avisa que as linhas se multiplicaram.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>O <strong>Painel de desempenho</strong> (<strong>Exibir</strong> ou <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) é uma janela flutuante que fica aberta ao trocar de vista. Em <strong>Agora</strong>, a memória do programa a cada segundo, separada em RAM e no disco, com o minigráfico dos últimos 2 minutos, e o resumo da última execução com as 5 caixas mais lentas e as 5 que mais ocupam: um clique leva à caixa. Clicar no verso de uma caixa abre o painel nela, com a CPU e cada saída.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/painel-agora.png" alt="Painel de desempenho, aba Agora"></div><figcaption>A memória do programa ao vivo e o resumo do fluxo.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>Na <strong>Linha do tempo</strong>, uma barra por caixa, começando quando a caixa começou: as que rodaram juntas aparecem lado a lado. Em <strong>Avisos</strong>, cada aviso com o número que o disparou e a sugestão. Em <strong>Histórico</strong>, as execuções do fluxo neste computador: a comparação com a anterior e com a mediana, o detalhe de cada uma, <strong>Exportar CSV</strong> ou <strong>JSON</strong> e <strong>Apagar o histórico</strong>. O histórico guarda nomes de caixas, tempos, contagens e tamanhos; nunca valores, nomes de colunas ou caminhos.</p>
+    </div>
+    <div><figure><div class="frame"><img src="../../src/prodata/web/manual/img/painel-linha-do-tempo.png" alt="Linha do tempo das caixas"></div></figure><figure style="margin-top:6pt"><div class="frame"><img src="../../src/prodata/web/manual/img/painel-historico.png" alt="Histórico das execuções"></div><figcaption>A linha do tempo e o histórico com o detalhe de uma execução.</figcaption></figure></div>
+  </div>
+  <div class="side">
+    <div>
+      <p><strong>Exibir → Mapa de calor</strong> pinta as caixas pelo <strong>tempo</strong>, pela <strong>memória</strong> ou pelas <strong>linhas</strong>, relativo ao fluxo: a de maior valor no tom mais forte. A legenda, acima da barra do canvas, troca a métrica e tem o × para desligar; o valor de cada caixa aparece ao passar o mouse.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/mapa-calor.png" alt="Mapa de calor pela memória"></div><figcaption>Pela memória: a caixa que guarda o maior resultado no tom mais forte.</figcaption></figure>
+  </div>
+  <h4>Os avisos de desempenho</h4>
+  <table>
+    <tr><th style="width:24%">Aviso</th><th style="width:44%">Quando aparece</th><th>O que fazer</th></tr>
+    <tr><td class="tool">Linhas se multiplicaram</td><td>A saída tem mais de 2× as linhas da maior entrada e pelo menos 100 mil linhas a mais.</td><td>Conferir a chave; tirar repetidos antes, com Unique.</td></tr>
+    <tr><td class="tool">Caixa dominante</td><td>Uma caixa levou mais de 50% do tempo do fluxo e mais de 2 s.</td><td>Filtrar ou resumir antes dela, ou pôr um ponto de cache antes.</td></tr>
+    <tr><td class="tool">Memória perto do limite</td><td>O pico do programa passou de 80% da memória para os resultados.</td><td>Modo grande volume; filtrar antes.</td></tr>
+    <tr><td class="tool">Resultado foi para o disco</td><td>Um resultado saiu da memória durante a execução.</td><td>Normal em tabelas grandes; o ponto de cache evita refazer.</td></tr>
+    <tr><td class="tool">Mais lenta que de costume</td><td>A execução levou mais de 2× a mediana das últimas 5 e mais de 5 s a mais.</td><td>Ver o que mudou: fonte maior, caixa nova.</td></tr>
+    <tr><td class="tool">Colunas lidas sem uso</td><td>Uma fonte de arquivo grande lê muitas colunas que o fluxo não usa.</td><td>Um Select logo depois da fonte, ou o modo grande volume.</td></tr>
+  </table>
+  <div class="callout warn"><strong>Mudou na 0.9.7</strong>A saída <strong>J</strong> do Join sai sempre na ordem da esquerda [L] (antes, seguia a tabela maior), e no Sort as linhas empatadas mantêm a ordem em que chegaram. O conteúdo não muda, mas caixas que dependem da ordem (soma acumulada, Pareto, primeiro/último) podem dar outros números em fluxos assim.</div>
+</section>
+<!-- ================================================================ 23. LEVANDO A LÓGICA PARA O BANCO -->
+<section class="chapter">
+  <div class="eyebrow">23 · Automatizar</div>
   <h2>Levando a lógica para o banco</h2>
   <p class="intro">O {{produto}} é onde você constrói rápido e experimenta. A aba <strong>SQL</strong>, ao lado de Designer e Dashboard, mostra o que foi construído escrito em SQL e confere se o código dá o mesmo resultado, para que levar a lógica ao lake seja uma revisão, não uma reescrita.</p>
   <figure class="m80">
@@ -1714,9 +1904,9 @@
     <figcaption>O aviso fica acima do código enquanto o dialeto não é o DuckDB.</figcaption>
   </figure>
 </section>
-<!-- ================================================================ 22. MODELOS DE PREVISÃO -->
+<!-- ================================================================ 24. MODELOS DE PREVISÃO -->
 <section class="chapter">
-  <div class="eyebrow">22 · Automatizar</div>
+  <div class="eyebrow">24 · Automatizar</div>
   <h2>Modelos de previsão</h2>
   <p class="intro">Um modelo aprende com o histórico e aplica o que aprendeu a dados novos: quem tende a atrasar, quanto um cliente deve comprar. No {{produto}}, treinar, guardar e reaproveitar um modelo são caixas do fluxo.</p>
   <div class="goal"><b>Ao final:</b> <span>você treina um modelo, sabe quando ele muda, usa em outros fluxos e leva para outro computador.</span></div>
@@ -1753,11 +1943,11 @@
   <div class="part-num">Parte VI</div>
   <h1 class="part-title">Trabalhar junto</h1>
   <p class="part-what">Organizar o trabalho, levar o fluxo para outro computador e trabalhar em equipe.</p>
-  <ol class="part-list"><li><span>23</span>Organização e personalização</li><li><span>24</span>Compartilhar o fluxo</li><li><span>25</span>Trabalhar em equipe</li></ol>
+  <ol class="part-list"><li><span>25</span>Organização e personalização</li><li><span>26</span>Compartilhar o fluxo</li><li><span>27</span>Trabalhar em equipe</li></ol>
 </section>
-<!-- ================================================================ 23. ORGANIZAÇÃO E PERSONALIZAÇÃO -->
+<!-- ================================================================ 25. ORGANIZAÇÃO E PERSONALIZAÇÃO -->
 <section class="chapter">
-  <div class="eyebrow">23 · Trabalhar junto</div>
+  <div class="eyebrow">25 · Trabalhar junto</div>
   <h2>Organização e personalização</h2>
   <h3>Etapas</h3>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="etapa">Mostrar onde fica</button></div>
@@ -1799,6 +1989,19 @@
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/fios-organizados.png" alt="Fios que desviam das caixas"></div><figcaption>Os fios contornam as caixas, cada um na sua pista.</figcaption></figure>
   </div>
+  <h3>Minimapa e caixas que ficaram longe</h3>
+  <div class="side">
+    <div>
+      <p>Uma caixa arrastada para longe some da tela e fica esquecida. Quando uma caixa, ou um grupo ligado, fica a mais de três telas do resto do fluxo, aparece o <strong>minimapa</strong> no canto, com o fluxo inteiro e o retângulo do que está à vista, e um selo na borda, na direção dela: <em>1 caixa longe</em>. Clicar no minimapa leva até lá; arrastar o retângulo anda pela tela.</p>
+      <ul>
+        <li>Ao soltar uma caixa longe, o aviso oferece <strong>Desfazer</strong> e <strong>Trazer para perto</strong>, que a põe no primeiro espaço livre ao lado do fluxo.</li>
+        <li>Arrastando até a borda, a tela anda sozinha até uma tela além do fluxo e para ali.</li>
+        <li><strong>Exibir → Etapas e caixas → Reunir caixas distantes</strong> traz todas de uma vez, com um só <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</li>
+        <li><strong>Exibir → Minimapa sempre à vista</strong> deixa o minimapa no canto sempre que o fluxo não cabe na tela.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/minimapa.png" alt="Minimapa e o selo de caixa longe na borda"></div><figcaption>Uma caixa ficou longe: o minimapa mostra onde, e o selo na borda leva até ela.</figcaption></figure>
+  </div>
   <h3>Painéis do seu jeito</h3>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="exibir">Mostrar o menu Exibir</button><button type="button" class="manual-only m-act" data-show="foco">Mostrar o botão Foco</button></div>
   <p>Os três painéis — ferramentas/configuração, resultados e gráficos — podem ser arrastados pela alça <span class="muted">⠿</span> para a esquerda, a direita ou embaixo, ou ocultados. Em <strong>Exibir → Painéis</strong>, na barra superior, cada painel é reexibido, e <strong>Restaurar layout padrão</strong> volta ao arranjo inicial. Pelo menu de cada painel, <strong>Recolher em faixa</strong> o deixa fino, a um clique de voltar; em janelas pequenas, o resultado e os gráficos já começam assim. O arranjo é lembrado.</p>
@@ -1822,7 +2025,7 @@
   <div class="side">
     <div>
       <p>Em <strong>Exibir → Tempo nas caixas</strong>, cada caixa mostra quanto levou na última execução. As até três mais lentas ficam em vermelho, e a barra de status diz qual é a mais lenta; um clique leva até ela. Caixa que veio do cache mostra "cache". É o jeito mais rápido de achar o gargalo de um fluxo demorado.</p>
-      <p>Mudou de ideia no meio de uma execução longa? o botão <strong>Executar</strong>, no topo, vira <strong>Parar</strong> enquanto o fluxo roda: a caixa que está rodando termina, e as seguintes ficam como não executadas até o próximo Executar.</p>
+      <p>Mudou de ideia no meio de uma execução longa? O botão <strong>Executar</strong>, no topo, vira <strong>Parar</strong> enquanto o fluxo roda (capítulo 21). Para ver também a memória e as linhas de cada caixa, ligue <strong>Desempenho nas caixas</strong> ou o <strong>Mapa de calor</strong> (capítulo 22).</p>
     </div>
     <div><figure><div class="frame"><img src="../../src/prodata/web/manual/img/tempo-caixas.png" alt="Tempo de execução em cada caixa"></div><figcaption>A leitura dos PDFs em vermelho: é ela que segura o fluxo.</figcaption></figure><figure style="margin-top:6pt"><div class="frame"><img src="../../src/prodata/web/manual/img/parar-topo.png" alt="Botão Parar no topo, enquanto o fluxo executa"></div></figure></div>
   </div>
@@ -1849,7 +2052,7 @@
   <h3>Onde ficam seus arquivos</h3>
   <div class="side">
     <div>
-    <p><strong>Salvar</strong> guarda o fluxo na biblioteca do {{produto}}; na primeira vez, pergunta o nome e avisa se já existe um fluxo com o mesmo nome. <strong>Salvar como…</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) grava um arquivo <code>.prodata.json</code> na pasta que você escolher — do projeto, da rede ou do OneDrive — e daí em diante <kbd>Ctrl</kbd>+<kbd>S</kbd> salva nele. <strong>Abrir arquivo…</strong> abre fluxos de qualquer pasta, e os recentes ficam listados. No <em>Output Data</em>, o campo <strong>Pasta de destino</strong> abre o seletor de pastas do Windows; depois de executar, o botão "Mostrar na pasta" leva até o arquivo gerado.</p>
+    <p><strong>Salvar</strong> guarda o fluxo na biblioteca do {{produto}}; na primeira vez, pergunta o nome e avisa se já existe um fluxo com o mesmo nome. <strong>Salvar como…</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) grava um arquivo <code>{{extensao}}</code> na pasta que você escolher — do projeto, da rede ou do OneDrive — e daí em diante <kbd>Ctrl</kbd>+<kbd>S</kbd> salva nele. <strong>Abrir arquivo…</strong> abre fluxos de qualquer pasta, e os recentes ficam listados. No Windows, o arquivo aparece com o ícone do {{produto}}, e <strong>dois cliques</strong> abrem o fluxo numa aba nova da janela que já está aberta (ou abrem o programa, se estiver fechado); arrastar o arquivo para a janela também abre. Arquivos de outras marcas e os <code>.prodata.json</code> antigos continuam abrindo. No <em>Output Data</em>, o campo <strong>Pasta de destino</strong> abre o seletor de pastas do Windows; depois de executar, o botão "Mostrar na pasta" leva até o arquivo gerado.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/primeiro-salvar.png" alt="Diálogo do primeiro Salvar, pedindo o nome do fluxo"></div><figcaption>No primeiro Salvar, o nome do fluxo; ou Salvar numa pasta.</figcaption></figure>
   </div>
@@ -1857,6 +2060,19 @@
   <p>O <kbd>Ctrl</kbd>+<kbd>Z</kbd> vale enquanto o fluxo está aberto. Para voltar ao fluxo de ontem, use <strong>Arquivo › Versões anteriores…</strong>. Cada Salvar guarda uma versão; com o salvamento automático, no máximo uma a cada 10 minutos de trabalho. Antes de restaurar e antes de trocar uma coluna em todas as caixas, a versão de agora também fica guardada. Cada fluxo guarda as 30 mais recentes.</p>
   <p>Escolha uma versão para ver a prévia do canvas, com o que mudaria se restaurar: em verde as caixas que voltam, tracejadas as que voltam à configuração de antes. <strong>Restaurar esta versão</strong> coloca a versão no lugar do fluxo aberto como uma mudança ainda não salva, e um <kbd>Ctrl</kbd>+<kbd>Z</kbd> volta. As versões ficam numa pasta interna deste computador, nunca na biblioteca. Um fluxo salvo numa pasta tem o histórico do próprio arquivo, e duas cópias em pastas diferentes não se misturam. Exemplo, lições e modo protegido não guardam versões.</p>
   <figure class="m50"><div class="frame"><img src="../../src/prodata/web/manual/img/versoes.png" alt="Versões anteriores com a prévia do canvas"></div><figcaption>Duas caixas apagadas voltam se restaurar a versão anterior.</figcaption></figure>
+  <h3>Recuperar o trabalho depois de fechar sem querer</h3>
+  <div class="side">
+    <div>
+      <p>A cada mudança não salva, o {{produto}} guarda uma cópia do fluxo neste computador, alguns segundos depois. Fechou sem querer, o Windows reiniciou ou faltou energia? Ao abrir de novo, a tela <strong>Recuperar o que você estava fazendo</strong> mostra cada cópia, com a hora, uma miniatura e o que mudou desde o último Salvar. <strong>Recuperar</strong> abre a cópia como não salva, e o arquivo original só muda quando você salvar.</p>
+      <ul>
+        <li>A cópia leva só o fluxo, nunca dados, resultados ou senhas, e nunca vai para a pasta da equipe.</li>
+        <li>Ela some ao salvar, ao fechar escolhendo descartar, ou depois de 14 dias. <strong>Arquivo → Recuperar trabalho…</strong> abre a tela a qualquer momento.</li>
+        <li>Se o arquivo mudou depois da cópia, ela abre como fluxo novo, para nada ser sobrescrito sem você ver.</li>
+        <li><strong>Arquivo → Recuperação automática</strong> vem ligada; desligar explica o risco antes.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/recuperar-trabalho.png" alt="Tela Recuperar o que você estava fazendo"></div><figcaption>Uma cópia de antes da queda, com o que mudou desde o último Salvar.</figcaption></figure>
+  </div>
   <h3>Ponto de cache</h3>
   <p>Consultas a banco e arquivos grandes não precisam ser lidos a cada ajuste. Clique com o botão direito numa caixa e escolha <strong>Cachear até aqui e executar</strong>: só o resultado dela fica guardado (inclusive depois de fechar o programa), e por isso as caixas anteriores deixam de executar — aparecem douradas e tracejadas, com "Pulada pelo cache", e a barra de status conta quantas foram puladas. O aviso da caixa lista as puladas e tem o botão <strong>Mostrar as puladas</strong>. Mudou algo antes do ponto, ou um arquivo de origem foi atualizado? O cache se refaz sozinho. Para fontes de banco, que só mudam por dentro, escolha em <strong>Renovar</strong> "também todo dia" ou "a cada hora". Para forçar uma nova leitura, use <strong>Atualizar cache</strong>.</p>
   <figure class="m50">
@@ -1864,9 +2080,9 @@
     <figcaption>Ponto de cache no Join: as caixas anteriores aparecem "em cache" e a tabela mostra o que chega pela entrada [R].</figcaption>
   </figure>
 </section>
-<!-- ================================================================ 24. COMPARTILHAR O FLUXO -->
+<!-- ================================================================ 26. COMPARTILHAR O FLUXO -->
 <section class="chapter">
-  <div class="eyebrow">24 · Trabalhar junto</div>
+  <div class="eyebrow">26 · Trabalhar junto</div>
   <h2>Compartilhar o fluxo</h2>
   <p class="intro">Um fluxo é um arquivo pequeno: dá para mandar por e-mail, pelo Teams ou deixar numa pasta da equipe. Este capítulo mostra o que acontece do outro lado: quem recebe vê o que falta no computador dele, pode rodar com uma amostra dos dados e confere o que o fluxo faz antes de executar.</p>
   <div class="goal"><b>Ao final:</b> <span>você manda um fluxo que roda no computador de outra pessoa e sabe o que ela vai ver ao abrir.</span></div>
@@ -1907,9 +2123,9 @@
     <figcaption>Um fluxo recebido: antes de executar, o que ele lê, calcula e grava.</figcaption>
   </figure>
 </section>
-<!-- ================================================================ 25. TRABALHAR EM EQUIPE -->
+<!-- ================================================================ 27. TRABALHAR EM EQUIPE -->
 <section class="chapter">
-  <div class="eyebrow">25 · Trabalhar junto</div>
+  <div class="eyebrow">27 · Trabalhar junto</div>
   <h2>Trabalhar em equipe</h2>
   <p class="intro">Um espaço da equipe é uma pasta que todos já usam: uma pasta da rede, do OneDrive ou do SharePoint. O {{produto}} guarda ali os fluxos da equipe e mostra quem está editando, o que mudou e qual é a versão oficial. Não existe servidor novo nem conta nova, e quem só usa no próprio computador continua exatamente como antes.</p>
   <div class="goal"><b>Ao final:</b> <span>você cria um espaço, chama a equipe, edita sem pisar no trabalho do colega e agenda só a versão que foi aprovada.</span></div>
@@ -2075,11 +2291,11 @@
   <div class="part-num">Parte VII</div>
   <h1 class="part-title">Referência</h1>
   <p class="part-what">Segurança, escopo e limitações, todas as ferramentas, atalhos e perguntas frequentes.</p>
-  <ol class="part-list"><li><span>26</span>Segurança e privacidade</li><li><span>27</span>Escopo e limitações</li><li><span>28</span>Todas as ferramentas</li><li><span>29</span>Atalhos e perguntas frequentes</li></ol>
+  <ol class="part-list"><li><span>28</span>Segurança e privacidade</li><li><span>29</span>Escopo e limitações</li><li><span>30</span>Todas as ferramentas</li><li><span>31</span>Atalhos e perguntas frequentes</li></ol>
 </section>
-<!-- ================================================================ 26. SEGURANÇA E PRIVACIDADE -->
+<!-- ================================================================ 28. SEGURANÇA E PRIVACIDADE -->
 <section class="chapter">
-  <div class="eyebrow">26 · Referência</div>
+  <div class="eyebrow">28 · Referência</div>
   <h2>Segurança e privacidade</h2>
   <div class="grid-3">
     <div class="card"><h4>Tudo local</h4><p>O {{produto}} roda inteiramente no seu computador e funciona offline. A saída para a rede é a que você cadastra (bancos e APIs) e a dos dados públicos. O programa não envia nada por conta própria.</p></div>
@@ -2089,7 +2305,7 @@
     <div class="card"><h4>Rótulos</h4><p>Público, Interno, Confidencial ou Restrito. No HTML, os dois últimos exigem senha; a imagem e o Excel saem marcados, e a dica avisa.</p></div>
     <div class="card"><h4>Registro das exportações</h4><p><code>logs\exportacoes.log</code> guarda quando, quem, o arquivo, o rótulo, quantas linhas e colunas, e se teve senha. Nunca os dados.</p></div>
     <div class="card"><h4>Bancos somente leitura</h4><p>Comandos que alteram dados (<code>DELETE</code>, <code>UPDATE</code>, <code>DROP</code>…) são recusados antes de chegar ao banco. No PostgreSQL, a sessão é aberta em modo somente leitura.</p></div>
-    <div class="card"><h4>Fluxos recebidos</h4><p>Um fluxo de fora abre em modo protegido (capítulo 24): nada executa até você confiar. No espaço da equipe, cada versão é assinada por quem salvou (capítulo 25). Fórmulas e a caixa SQL não acessam arquivos nem a internet.</p></div>
+    <div class="card"><h4>Fluxos recebidos</h4><p>Um fluxo de fora abre em modo protegido (capítulo 26): nada executa até você confiar. No espaço da equipe, cada versão é assinada por quem salvou (capítulo 27). Fórmulas e a caixa SQL não acessam arquivos nem a internet.</p></div>
     <div class="card"><h4>Dados preservados</h4><p>Fluxos, arquivos e conexões ficam em <code>%LOCALAPPDATA%\{{produto}}</code> e sobrevivem a atualizações e à desinstalação. Fora dela, o programa só grava onde você mandar.</p></div>
     <div class="card"><h4>Rastreabilidade</h4><p>Fluxos são salvos em JSON legível — dá para versionar, revisar e auditar cada regra aplicada aos dados.</p></div>
   </div>
@@ -2098,9 +2314,9 @@
   <div class="anatomy">{ "servidores_internos": ["erp.empresa.local", "*.intra.local", "10.1.0.0/16"] }</div>
   <div class="callout warn"><strong>Até onde vai esta proteção</strong>O {{produto}} roda no computador de cada pessoa, sem servidor central: estes controles evitam engano e distração, não um usuário decidido a burlar. O rótulo é do {{produto}}, e não o rótulo de sensibilidade da Microsoft (Purview), que depende de configuração da empresa.</div>
 </section>
-<!-- ================================================================ 27. ESCOPO E LIMITAÇÕES -->
+<!-- ================================================================ 29. ESCOPO E LIMITAÇÕES -->
 <section class="chapter">
-  <div class="eyebrow">27 · Referência</div>
+  <div class="eyebrow">29 · Referência</div>
   <h2>Escopo e limitações</h2>
   <p class="intro">O que esta versão faz, o que não faz e onde ela tem limites — para você decidir com clareza.</p>
   <div class="two-col">
@@ -2138,6 +2354,13 @@
         <li>CNPJ da Receita: download em partes, com pausa e retomada, filtro na leitura (UF, município, CNAE, situação e CNPJ) e aviso antes de passar de 1/4 da memória</li>
         <li>Zeros à esquerda e códigos longos preservados na leitura de CSV; curingas no rótulo do leitor de PDF</li>
         <li>Formato de exibição da coluna (moeda, número, porcentagem, CPF, CNPJ, CEP, telefone e data) no Resultado, no Perfil, no Dashboard e no Excel, sem mudar o dado</li>
+        <li>Limites de tempo e de memória por fluxo e por caixa, Parar sem estragar arquivo, Continuar de onde parou e a fila entre abas</li>
+        <li>Tabelas maiores que a memória: a pergunta antes de ler, o modo grande volume em partes e o progresso de verdade</li>
+        <li>Caixas ao mesmo tempo, perfis de execução, DuckDB nas caixas grandes e a memória para os resultados ajustável</li>
+        <li>Desempenho nas caixas, painel de desempenho com histórico das execuções e mapa de calor</li>
+        <li>Minimapa, caixas distantes e recuperação do trabalho depois de fechar sem querer</li>
+        <li>Excel com várias abas (escolher, arrastar e empilhar), percepção da linha de título e o CNPJ com letras em todo o programa</li>
+        <li>Arquivo do fluxo com a extensão e o ícone da marca, abrindo com dois cliques</li>
         <li>Aplicativo de desktop para Windows, que funciona offline (exceto as fontes em rede que você cadastrar e os dados públicos)</li>
       </ul>
     </div>
@@ -2163,7 +2386,7 @@
   <h3>Limitações conhecidas</h3>
   <table>
     <tr><th style="width:30%">Limitação</th><th>O que significa na prática</th></tr>
-    <tr><td class="tool">Volume de dados</td><td>Cada caixa carrega a própria tabela inteira na memória; acima de um quarto da memória, os resultados menos usados vão para o disco. Bases com dezenas de milhões de linhas ainda não foram validadas. O CNPJ é a exceção: com o filtro na leitura, os arquivos são lidos aos poucos e só as linhas que passam ficam na memória.</td></tr>
+    <tr><td class="tool">Volume de dados</td><td>No modo grande volume, as caixas compatíveis leem em partes e foram medidas com 30 milhões de linhas. As que precisam da tabela inteira (amostra aleatória, Multi-Row Formula, modelos, gráficos) recebem a tabela já reduzida pelas anteriores; se mesmo assim não couber, a execução para antes, com o nome da caixa. Excel, JSON em lista e o CNPJ são lidos inteiros também no grande volume. Ordenar uma tabela enorme continua pesado.</td></tr>
     <tr><td class="tool">Dados públicos</td><td>Cada órgão publica no seu ritmo e pode mudar o formato: a caixa confere as colunas a cada execução e para com o motivo quando algo muda. Os conjuntos de <em>Leitura automática</em> dos portais vêm como o órgão publicou, sem a revisão dos destaques. Arquivos dos portais acima de 200 MB não são lidos na hora. Dos 27 estados, 12 têm portal que o programa lê; os outros aparecem com o motivo (portal que bloqueia programas, outra plataforma, fora do ar ou sem portal), e os dados federais deles funcionam normalmente.</td></tr>
     <tr><td class="tool">CNPJ do Brasil inteiro</td><td>Estabelecimentos passa de 20 GB de texto: sem filtro, não cabe na memória da maioria dos computadores. O programa pergunta antes de passar de 1/4 da memória; o caminho é filtrar por UF, município, CNAE, situação ou CNPJ.</td></tr>
     <tr><td class="tool">Modelos de ML</td><td>O modelo fica neste computador, não no arquivo do fluxo. Para outra pessoa usar o mesmo, exporte o arquivo .modelo e ela importa no Model Input; sem isso, ela treina o próprio modelo.</td></tr>
@@ -2176,9 +2399,9 @@
     <tr><td class="tool">Visuais com muitos dados</td><td>A dispersão e a linha no tempo desenham até 2.000 pontos, espalhados, e avisam; colunas, barras e rosca mostram até 50 categorias e 8 séries, e avisam quando cortam. No Venn de 3 grupos, os círculos são ilustrativos.</td></tr>
   </table>
 </section>
-<!-- ================================================================ 28. TODAS AS FERRAMENTAS -->
+<!-- ================================================================ 30. TODAS AS FERRAMENTAS -->
 <section class="chapter">
-  <div class="eyebrow">28 · Referência</div>
+  <div class="eyebrow">30 · Referência</div>
   <h2>Todas as ferramentas</h2>
   <p class="intro">As 46 ferramentas, por família. Algumas têm mais de uma saída: o <em>Filter</em> separa o que atende à condição (T) do que não atende (F), e o <em>Join</em> separa o que só existe à esquerda (L), o que casou (J) e o que só existe à direita (R).</p>
   <table>
@@ -2230,9 +2453,9 @@
     <tr><td class="tool">Model Input</td><td>Traz um modelo da biblioteca de modelos, treinado noutro fluxo ou importado de um arquivo <code>.modelo</code>, sem treinar de novo.</td></tr>
   </table>
 </section>
-<!-- ================================================================ 29. ATALHOS E PERGUNTAS FREQUENTES -->
+<!-- ================================================================ 31. ATALHOS E PERGUNTAS FREQUENTES -->
 <section class="chapter">
-  <div class="eyebrow">29 · Referência</div>
+  <div class="eyebrow">31 · Referência</div>
   <h2>Atalhos e perguntas frequentes</h2>
   <h3>Atalhos de teclado</h3>
   <table>
@@ -2242,7 +2465,8 @@
     <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>Ctrl</kbd>+<kbd>X</kbd> · <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copiar · recortar · colar caixa ou etapa</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Desfazer · refazer</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Delete</kbd></td><td>Duplicar · excluir a seleção</td></tr>
-    <tr><td><kbd>G</kbd> · <kbd>F</kbd></td><td>Nova etapa · ajustar à tela</td></tr>
+    <tr><td><kbd>G</kbd> · <kbd>F</kbd> · <kbd>H</kbd> · <kbd>V</kbd></td><td>Nova etapa · ajustar à tela · navegar · selecionar</td></tr>
+    <tr><td><kbd>P</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Virar todas as caixas (com Desempenho nas caixas ligado) · painel de desempenho</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> · <kbd>F1</kbd> · <kbd>F11</kbd></td><td>Buscar · abrir o Manual · modo foco</td></tr>
     <tr><td><kbd>Shift</kbd>+clique · <kbd>Ctrl</kbd>+<kbd>A</kbd> · <kbd>?</kbd></td><td>Selecionar várias caixas · todas · lista de atalhos</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Espaço</kbd></td><td>Sugestões no editor de fórmulas</td></tr>
@@ -2260,12 +2484,14 @@
   <div class="avoid"><h4>Como atualizo um relatório mensal?</h4><p>Envie o arquivo novo com o mesmo nome (o {{produto}} pergunta se deve substituir) e clique em Executar. Se a planilha é atualizada sozinha numa pasta, use <strong>Vincular arquivo</strong>: basta clicar em Executar.</p></div>
   <div class="avoid"><h4>A exportação vai apagar o arquivo de ontem?</h4><p>Não sem perguntar. Se o arquivo de saída já existe, ao clicar em Executar o {{produto}} pergunta: substituir, criar um novo com data e hora no nome, ou (no Excel) adicionar a planilha. Dá para lembrar a escolha na caixa.</p></div>
   <div class="avoid"><h4>Algo deu errado. Onde vejo?</h4><p>A caixa com problema fica vermelha e explica o motivo na aba Configurar; as caixas seguintes aparecem como "não executado". A aba <strong>Log</strong> lista tudo. Se o programa não abrir, o registro fica em <code>%LOCALAPPDATA%\{{produto}}\logs</code>.</p></div>
-  <div class="avoid"><h4>Posso guardar o fluxo numa pasta da equipe?</h4><p>Sim. Para trabalhar junto, com quem está editando, versões com autor e versão oficial, crie um <strong>espaço da equipe</strong> na pasta (capítulo 25). Para só entregar uma cópia, use <strong>Salvar como…</strong> e escolha a pasta (rede, OneDrive, projeto). Quem abrir em outro computador vê o que falta na vista Dados e aponta cada fonte; para rodar sem os originais, use <strong>Salvar com amostra dos dados…</strong> (capítulo 24). As constantes vão junto.</p></div>
-  <div class="avoid"><h4>Abri um fluxo e ele não executa. Por quê?</h4><p>Ele veio de fora e abriu em modo protegido (capítulo 24). Confira na faixa o que ele lê, calcula e grava, e clique em <strong>Confiar e executar</strong>.</p></div>
-  <div class="avoid"><h4>Abri um fluxo de outra pessoa e as caixas estão vermelhas.</h4><p>As fontes que ele usa não estão neste computador. A aba <strong>Dados</strong> ganha um selo e a seção <em>Faltam neste computador</em>, com o botão para resolver cada uma. Se veio com amostra, a caixa fica laranja e o fluxo roda com ela até você apontar a fonte (capítulo 24).</p></div>
+  <div class="avoid"><h4>Posso guardar o fluxo numa pasta da equipe?</h4><p>Sim. Para trabalhar junto, com quem está editando, versões com autor e versão oficial, crie um <strong>espaço da equipe</strong> na pasta (capítulo 27). Para só entregar uma cópia, use <strong>Salvar como…</strong> e escolha a pasta (rede, OneDrive, projeto). Quem abrir em outro computador vê o que falta na vista Dados e aponta cada fonte; para rodar sem os originais, use <strong>Salvar com amostra dos dados…</strong> (capítulo 26). As constantes vão junto.</p></div>
+  <div class="avoid"><h4>O arquivo é maior que a memória do computador. Dá para usar?</h4><p>Dá. Deixe o fluxo no modo <strong>Automático</strong> (o padrão): quando uma fonte não cabe, ele lê em partes, no modo grande volume, sem travar. Filtre e resuma cedo, para as caixas que precisam da tabela inteira receberem menos linhas (capítulo 22).</p></div>
+  <div class="avoid"><h4>Fechei o programa sem salvar. Perdi tudo?</h4><p>Não. Ao abrir de novo, a tela <strong>Recuperar o que você estava fazendo</strong> mostra a cópia das mudanças não salvas; <strong>Recuperar</strong> abre o fluxo como estava (capítulo 25).</p></div>
+  <div class="avoid"><h4>Abri um fluxo e ele não executa. Por quê?</h4><p>Ele veio de fora e abriu em modo protegido (capítulo 26). Confira na faixa o que ele lê, calcula e grava, e clique em <strong>Confiar e executar</strong>.</p></div>
+  <div class="avoid"><h4>Abri um fluxo de outra pessoa e as caixas estão vermelhas.</h4><p>As fontes que ele usa não estão neste computador. A aba <strong>Dados</strong> ganha um selo e a seção <em>Faltam neste computador</em>, com o botão para resolver cada uma. Se veio com amostra, a caixa fica laranja e o fluxo roda com ela até você apontar a fonte (capítulo 26).</p></div>
   <div class="avoid"><h4>Como escrevo uma data numa fórmula?</h4><p>Como preferir: <code>ToDate('2026-07-08')</code>, <code>08/07/2026</code>, <code>8/7/26</code> ou <code>jul/26</code>. Fora do formato, aparece <em>Você quis dizer…?</em> com a correção. No Filter básico, escolha no calendário (capítulo 13).</p></div>
   <div class="avoid"><h4>Como repito o mesmo cálculo para cada filial?</h4><p>Com o <strong>Loop</strong>: as caixas entre o Início e o Fim rodam uma vez para cada valor, e <code>[#valor]</code> traz a filial da volta. Para só agrupar e somar, um <em>Summarize</em> agrupado é mais rápido (capítulo 20).</p></div>
-  <div class="avoid"><h4>Minha API interna foi recusada. E agora?</h4><p>Peça à TI para incluir o servidor na lista de APIs internas (capítulo 26). APIs públicas não precisam de nada.</p></div>
+  <div class="avoid"><h4>Minha API interna foi recusada. E agora?</h4><p>Peça à TI para incluir o servidor na lista de APIs internas (capítulo 28). APIs públicas não precisam de nada.</p></div>
   <div class="avoid"><h4>Posso pedir ajuda a uma IA sobre um fluxo?</h4><p>Sim. Envie o arquivo <code>.prodata.json</code> junto com o <code>contexto-ia.md</code>, publicado com cada versão. Ele ensina a IA a mexer no fluxo; salve a resposta e abra no programa. O fluxo mostra nomes de colunas, fórmulas e o que foi digitado em Text Input.</p></div>
   <div class="avoid"><h4>Como mando o dashboard por e-mail?</h4><p>No Dashboard, <strong>Baixar imagem</strong> gera um PNG em alta resolução. <strong>Baixar HTML</strong> gera um arquivo que abre em qualquer navegador, com os filtros funcionando.</p></div>
   <div class="avoid"><h4>Desinstalar apaga meus fluxos?</h4><p>Não. Fluxos, arquivos e conexões ficam na sua pasta de dados e continuam lá para uma futura reinstalação.</p></div>

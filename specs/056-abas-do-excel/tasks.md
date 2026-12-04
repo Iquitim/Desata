@@ -6,4 +6,4 @@
 - [x] T04 Abas na vista Dados, no detalhe e no painel Fontes (RF-5611..5614, RF-5642)
 - [x] T05 Arrastar aba, arrastar arquivo (**Como trazer as abas**), seletor de fonte, trocar aba pelo menu (RF-5621..5624, RF-5633)
 - [x] T06 Conferência de tela `abas_excel` nos dois temas
-- [ ] T07 Guia, manual e contexto para IA, prints nas duas marcas e nos dois temas (RF-5651) *(no fechamento da 0.9.7, depois de todas as specs)*
+- [x] T07 Guia, manual e contexto para IA, prints nas duas marcas e nos dois temas (RF-5651) *(no fechamento da 0.9.7, depois de todas as specs)*

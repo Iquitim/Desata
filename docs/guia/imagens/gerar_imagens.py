@@ -731,8 +731,17 @@ def part_replay(pg: Pg) -> None:
 
 def run_part(browser: Any, theme: str, part: Callable[..., None], *args: Any) -> None:
     ctx = browser.new_context(viewport={"width": 1600, "height": 1000}, device_scale_factor=2, color_scheme="dark" if theme == "escuro" else "light", accept_downloads=True)
+    # Recuperação automática desligada nos prints (spec 055): as abas não salvas de uma etapa abririam a tela de recuperar
+    # por cima de tudo ao recarregar ou na etapa seguinte. Só a captura da própria recuperação a liga.
+    ctx.add_init_script("try { localStorage.setItem('prodata.recovery', 'false'); } catch {}")
     pg = ctx.new_page()
     pg.on("pageerror", lambda e: errors.append(str(e)))
+    # Cópias de antes (de outra geração) também saem.
+    request = urllib.request.Request(URL + "api/recovery", method="DELETE")  # noqa: S310 (servidor local)
+    try:
+        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (servidor local do gerador)
+    except OSError:
+        pass
     pg.goto(URL)
     ready(pg)
     part(pg, *args)

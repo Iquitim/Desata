@@ -10,4 +10,4 @@
 - [x] T07 Medição dos três perfis e conferências de tela
 - [x] T09 API Loop: uma chamada por vez depois de um 429, com aviso; exemplo com 8 chamadas ao mesmo tempo e 40 por segundo; CA-01 medido de novo (RF-5407)
 - [x] T10 O do programa como padrão do perfil do fluxo, valendo na tela, no agendado e na linha de comando (RF-5431, RF-5432)
-- [ ] T08 Guia, manual, contexto para IA, notas da 0.9.7 com a medição, prints nas duas marcas (RF-5441) *(no fechamento da 0.9.7, depois de todas as specs)*
+- [x] T08 Guia, manual, contexto para IA, notas da 0.9.7 com a medição, prints nas duas marcas (RF-5441) *(no fechamento da 0.9.7, depois de todas as specs)*

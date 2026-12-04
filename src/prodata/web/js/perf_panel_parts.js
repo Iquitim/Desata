@@ -114,7 +114,7 @@ export function compareText(runs) {
       : ratio <= 0.87 ? `${fmt.number((1 - ratio) * 100, 0)}% menos que a anterior` : 'quase o mesmo que a anterior';
   const others = runs.slice(1).map((r) => r.duracao_ms).filter((v) => v > 0);
   const med = median(others);
-  const vsMedian = med ? ` · mediana das anteriores: ${fmt.ms(med)}` : '';
+  const vsMedian = med ? ` · mediana das anteriores: ${fmt.ms(Math.round(med * 10) / 10)}` : '';
   return `A última levou ${fmt.ms(last.duracao_ms)}: ${vsPrevious}${vsMedian}.`;
 }
 

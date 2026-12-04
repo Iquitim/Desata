@@ -32,6 +32,7 @@ def values() -> dict[str, str]:
     return {
         "{{produto}}": b.nome,
         "{{nome_curto}}": b.nome_curto,
+        "{{extensao}}": b.flow_ext,  # o arquivo do fluxo (spec 057)
         "{{organizacao}}": org,
         "{{organizacao_capa}}": b.organizacao,
         "{{titulo_guia}}": f"{b.nome} — Guia do Produto" + (f" · {b.organizacao}" if b.organizacao else ""),
@@ -53,7 +54,7 @@ def values() -> dict[str, str]:
     }
 
 
-def _cover_gradient(b) -> str:  # noqa: ANN001
+def _cover_gradient(b) -> str:
     """Capa: o gradiente de identidade da marca, em diagonal (sem ele, a barra escurecendo, como na 0.7.7)."""
     colors = b.identity_gradient()
     if not b.gradiente:
@@ -62,7 +63,7 @@ def _cover_gradient(b) -> str:  # noqa: ANN001
     return f"linear-gradient(160deg, {stops})"
 
 
-def _font_faces(b) -> str:  # noqa: ANN001
+def _font_faces(b) -> str:
     """@font-face das fontes que vêm no pacote da marca (como a Manrope da Desata)."""
     from prodata.brand import _range, font_files
 

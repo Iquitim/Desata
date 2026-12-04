@@ -10,6 +10,7 @@ export const brand = Object.freeze({
   apoio: data.marcaApoio || '',
   site: data.marcaSite || '',
   rodape: data.marcaRodape || '',
+  extensao: data.marcaExtensao || '.prodata.json', // o arquivo do fluxo (spec 057)
 });
 
 export const LOGO_LIGHT = '/marca/logo-claro.svg';
@@ -19,7 +20,7 @@ export const LOGO_DARK = '/marca/logo-escuro.svg';
 export const logoOwner = () => brand.organizacao || brand.nome;
 
 /**
- * Troca as marcações do guia ({{produto}}, {{nome_curto}}, {{organizacao}}) pelos dados da marca ativa.
+ * Troca as marcações do guia ({{produto}}, {{nome_curto}}, {{organizacao}}, {{extensao}}) pelos dados da marca ativa.
  * `json`: o texto é um JSON inteiro, então os valores entram escapados como texto JSON.
  */
 export function brandText(text, { json = false } = {}) {
@@ -27,6 +28,7 @@ export function brandText(text, { json = false } = {}) {
   return String(text ?? '')
     .replaceAll('{{produto}}', put(brand.nome))
     .replaceAll('{{nome_curto}}', put(brand.nomeCurto))
+    .replaceAll('{{extensao}}', put(brand.extensao))
     .replaceAll('{{organizacao_capa}}', put(brand.organizacao))
     .replaceAll('{{organizacao}}', put(logoOwner()));
 }

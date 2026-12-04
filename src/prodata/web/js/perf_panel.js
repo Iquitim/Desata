@@ -168,7 +168,10 @@ function sparkline() {
   const w = 300;
   const hgt = 44;
   const top = Math.max(1, ...samples.map((s) => Math.max(s.programa_ram, s.resultados_disco)));
-  const line = (key) => samples.map((s, i) => `${(i / (SAMPLES - 1)) * w},${hgt - (s[key] / top) * (hgt - 4) - 2}`).join(' ');
+  // Nos primeiros segundos, a linha estica pelos pontos que já existem (com um ponto só, uma linha reta).
+  const span = Math.max(1, samples.length - 1);
+  const line = (key) => (samples.length === 1 ? [samples[0], samples[0]] : samples)
+    .map((s, i) => `${(i / span) * w},${hgt - (s[key] / top) * (hgt - 4) - 2}`).join(' ');
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
@@ -199,7 +202,7 @@ function drawProgram() {
     bar([['ram', m.resultados_ram / Math.max(1, m.limite_resultados)]], 'Os resultados guardados na memória, até o limite: acima dele, os mais antigos vão para o disco'),
     h('div', { class: 'pp-row' }, h('span', {}, 'Fora da RAM (resultados no disco)'), h('b', {}, fmt.bytes(m.resultados_disco))),
     h('div', { class: 'pp-spark-box' }, sparkline(),
-      h('div', { class: 'pp-legend' }, h('span', { class: 'ram' }, 'programa na RAM'), h('span', { class: 'disk' }, 'resultados no disco'), h('span', { class: 'pp-muted' }, 'últimos 2 minutos'))),
+      h('div', { class: 'pp-legend' }, h('span', { class: 'ram' }, 'programa na RAM'), h('span', { class: 'disk' }, 'resultados no disco'), h('span', { class: 'pp-muted' }, samples.length >= SAMPLES ? 'últimos 2 minutos' : `últimos ${samples.length} s`))),
     running.length ? h('p', { class: 'pp-now' }, icon('play', 12), `Rodando agora: ${running.map(nodeName).join(', ')}`) : null,
   ].filter(Boolean));
 }

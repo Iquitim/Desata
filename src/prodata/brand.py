@@ -250,7 +250,8 @@ class Brand(BaseModel):
     def public(self) -> dict[str, str]:
         """O que a tela precisa saber da marca."""
         return {"nome": self.nome, "nome_curto": self.nome_curto, "organizacao": self.organizacao,
-                "apoio": self.tagline, "site": self.site, "rodape": self.rodape, "slogan": self.slogan}  # fmt: skip
+                "apoio": self.tagline, "site": self.site, "rodape": self.rodape, "slogan": self.slogan,
+                "extensao": self.flow_ext}  # fmt: skip
 
     def identity_gradient(self) -> list[str]:
         """Cores dos fundos de identidade: as do marca.toml, ou a barra escurecendo (como na 0.7.7)."""

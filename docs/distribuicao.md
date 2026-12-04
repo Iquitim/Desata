@@ -11,6 +11,12 @@ Ver [spec 008](../specs/008-app-desktop/spec.md).
 - **Portátil** `Desata-<versão>-portable.zip`: descompacte e abra
   `Desata\Desata.exe`. Nada é instalado.
 
+**O arquivo do fluxo** tem a extensão da marca (`.desata` no Desata, `.prodata` no PRO.DATA) e o ícone dela.
+O instalador registra a extensão para o usuário (sem administrador): dois cliques abrem o fluxo numa aba nova da
+janela que já está aberta, ou abrem o programa. A portátil se registra a cada abertura, enquanto a instalada não
+estiver no computador (a instalada tem prioridade); **Arquivo → Desfazer a associação** apaga o registro dela.
+Desinstalar remove o registro. Os arquivos `.prodata.json` antigos continuam abrindo.
+
 Nos dois casos os dados do usuário (fluxos, arquivos, conexões, cache, logs)
 ficam em `%LOCALAPPDATA%\Desata` e **sobrevivem** a atualizações e à
 desinstalação. Senhas de banco ficam no Gerenciador de Credenciais do Windows.

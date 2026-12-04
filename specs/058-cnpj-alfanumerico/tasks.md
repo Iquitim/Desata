@@ -6,4 +6,4 @@
 - [x] T04 Regex, Formatação de dados, Data Quality, Mascarar e `AlnumOnly` (RF-5811..5815)
 - [x] T05 Filtro e dicionário do CNPJ da Receita (RF-5821, RF-5822)
 - [x] T06 Conferência de tela nas duas marcas e suíte completa (RF-5831)
-- [ ] T07 Guia (RF-5832) *(no fechamento da 0.9.7, depois de todas as specs)*
+- [x] T07 Guia (RF-5832) *(no fechamento da 0.9.7, depois de todas as specs)*

@@ -38,6 +38,11 @@ cofre = "DESATA"                 # serviço no cofre do Windows
 # Na primeira abertura, oferece trazer os dados (e as senhas) de outra marca instalada no computador.
 migrar_de = [{ pasta = "PRO.DATA", cofre = "PRODATA", nome = "PRO.DATA" }]
 
+[arquivo]                        # o arquivo do fluxo salvo pela pessoa (spec 057)
+extensao = "desata"              # 3 a 12 letras minúsculas e números; nada de json, csv, xlsx, exe e afins
+descricao = "Fluxo do Desata"    # o nome do tipo no Windows
+# Ícone do arquivo: icone-arquivo.png (opcional; sem ele, o build desenha uma folha com o ícone da marca)
+
 [cores.claro]
 barra = "#1f2937"               # obrigatória: fundo da barra superior
 destaque = "#2a63d6"            # obrigatória: botões, abas ativas, seleção e foco
@@ -64,6 +69,8 @@ mistura. A lista completa de papéis está em `Palette` (`src/prodata/brand.py`)
 ## O que o build confere
 
 - Os arquivos visuais existem e as cores estão no formato `#rrggbb`.
+- A extensão do arquivo do fluxo é válida (sem o `[arquivo]`, vale o nome curto em minúsculas). O programa abre a
+  extensão de todas as marcas do pacote e o `.prodata.json` antigo; salva com a da marca ativa.
 - Texto sobre a barra, sobre o destaque e sobre o botão principal com contraste de 4,5:1 nos dois temas (para o build).
 - Cores dos gráficos com contraste de 3:1 com o fundo (só avisa).
 

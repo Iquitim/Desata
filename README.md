@@ -60,6 +60,27 @@ localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
+- **Execução segura** (0.9.7): limites de tempo e de memória por fluxo e por caixa (a caixa isolada num processo
+  separado, com o pico exato), **Parar** que nunca deixa arquivo pela metade, **Continuar de onde parou** (o
+  resultado de cada caixa fica no disco), a fila visível entre abas e agendamentos que não se atropelam.
+- **Tabelas maiores que a memória** (0.9.7): antes de ler, cada fonte estima quanto vai ocupar e pergunta se não
+  couber; o modo **grande volume** lê e calcula em partes, só com as colunas e as linhas que o fluxo usa, com o
+  progresso de verdade. Com 30 milhões de linhas, o mesmo resultado com menos de um décimo da memória. O
+  **Automático** escolhe sozinho.
+- **Caixas ao mesmo tempo e perfis** (0.9.7): ramos independentes rodam juntos (com a memória e os recursos
+  respeitados), a mesma leitura é feita uma vez só, Join, Summarize, Sort e Unique grandes rodam no DuckDB usando o
+  disco, e os perfis **Equilibrado**, **Alta performance** e **Baixo consumo**, com a memória para os resultados
+  ajustável.
+- **Desempenho à vista** (0.9.7): cada caixa vira e mostra duas pilhas, tempo e memória relativas à maior do fluxo;
+  o **painel de desempenho** traz a memória do programa ao vivo, a linha do tempo, os avisos e o histórico das
+  execuções (só neste computador); o **mapa de calor** pinta as caixas pelo tempo, pela memória ou pelas linhas.
+- **Apoio na tela** (0.9.7): minimapa, caixas que ficaram longe (com Trazer para perto), recuperação do trabalho
+  depois de fechar sem querer ou de uma queda de energia, e os fios do mapa da aba SQL iguais aos do canvas.
+- **Excel com várias abas, título e CNPJ com letras** (0.9.7): escolher as abas ao subir, arrastar uma aba ou
+  empilhar todas numa tabela; a prévia percebe a linha de título acima da tabela; o CNPJ alfanumérico vale em todo
+  o programa, e a leitura nunca transforma um valor de outro tipo em vazio em silêncio.
+- **O arquivo do fluxo da marca** (0.9.7): `.desata` ou `.prodata`, com o ícone, abrindo com dois cliques numa aba
+  da janela aberta (também na versão portátil).
 - **Dados públicos do Brasil** (0.9.6): um catálogo com Selic, IPCA, PTAX, IBGE, feriados e os portais dos órgãos,
   com prévia lida na hora, situação de cada órgão (no ar, lenta, fora do ar) e a fonte guardada na vista Dados. A
   caixa Dados públicos guarda só as escolhas, nunca endereço nem dados; sem internet, usa a última leitura e avisa (ou
@@ -334,6 +355,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Equipe (0.9.4) | Assinaturas e papéis (inclusive as tentativas de burlar), marcas de edição, versões com autor, conflito, cópias de conflito, envio adiado, versão oficial e agendamentos do time, com um simulador de sincronização | `test_team_*.py`, `test_sync_sim.py` |
 | Equipe e limpeza (0.9.5) | Definições da equipe sem segredo e assinadas, comentários como eventos assinados, juntar caixa por caixa, recomendações de limpeza e o benchmark | `test_team_definitions.py`, `test_team_comments.py`, `test_team_merge.py`, `test_cleaning.py`, `test_benchmark.py` |
 | Dados públicos (0.9.6) | Catálogo e hosts fixos, cache e leitura guardada sem rede, download do CNPJ com retomada, extração segura (zip slip, bomba, CRC), filtro na leitura, orçamento de memória, receitas e Join pela data anterior conferidos com o SQL | `test_catalog_*.py`, `test_sql_equivalence.py` |
+| Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 
@@ -567,9 +589,12 @@ Outras decisões foram medidas pontualmente, na época de cada uma (detalhes nos
 - Conexões com banco fazem uma checagem TCP de 5 s antes do driver: servidor
   inacessível falha em ~2 s em vez de ~30 s.
 - Execução incremental: reexecutar um fluxo sem mudanças leva ~9 ms.
-- Os resultados de cada caixa ficam na memória até um quarto da RAM (ajustável com
-  `PRODATA_CACHE_MEMORY_MB`); acima disso, os usados há mais tempo ficam só no disco, em
+- Os resultados de cada caixa ficam na memória até um quarto da RAM (o perfil e Desempenho do programa ajustam; a
+  variável `PRODATA_CACHE_MEMORY_MB` vale mais que tudo); acima disso, os usados há mais tempo ficam só no disco, em
   Arrow, e voltam quando pedidos.
+- A medição de cada spec de desempenho fica em `docs/desempenho/` (`scripts/medir_motor.py`): com 30 milhões de
+  linhas, ler, filtrar, resumir e gravar sobe 0,3 GB no grande volume contra 3,6 GB no modo memória; o fluxo de
+  exemplo caiu de 6,2 s (0.9.6) para 1,1 s, com caixas ao mesmo tempo e o API Loop do IBGE com 8 chamadas juntas.
 
 ## Configuração
 
@@ -584,8 +609,9 @@ Os nomes `PRODATA_*` são identificadores técnicos e valem para qualquer marca.
 
 - Aplicação local: não há login. No espaço da equipe, quem é quem vem das assinaturas, e as permissões da pasta (rede,
   OneDrive, SharePoint) continuam sendo a primeira barreira: quem pode gravar na pasta pode apagar arquivos dela.
-- Cada arquivo de entrada é lido inteiro pelo Polars, e a pasta de arquivos aceita até 500 arquivos.
-  Os resultados intermediários grandes vão para o disco, mas o arquivo lido precisa caber na memória.
+- No modo grande volume, as caixas compatíveis leem em partes (medido com 30 milhões de linhas); as que precisam da
+  tabela inteira recebem a tabela já reduzida, e Excel, JSON em lista e o CNPJ são lidos inteiros. A pasta de
+  arquivos aceita até 500 arquivos.
 - O leitor de PDF lê a camada de texto: PDF escaneado (só imagem) aparece como Não suportado, porque
   ainda não há OCR. Uma extração vale para um layout; layouts diferentes pedem fontes diferentes.
 - ODBC, SQL para o Fabric e o Jira Cloud foram conferidos com drivers e serviços de teste: no
