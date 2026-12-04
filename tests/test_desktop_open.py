@@ -142,3 +142,46 @@ def test_register_and_unregister_in_the_user_registry(tmp_path: Path) -> None:
     finally:
         desktop_assoc.unregister(test_brand)
     assert desktop_assoc.current_handler(test_brand).exe is None
+
+
+class _Window:
+    """Janela falsa: a página fica pronta depois de `ready_after` tentativas (a primeira falha, como no WebView2)."""
+
+    def __init__(self, ready_after: int) -> None:
+        self.calls: list[str] = []
+        self.ready_after = ready_after
+        self.restored = False
+
+    def evaluate_js(self, code: str) -> bool:
+        self.calls.append(code)
+        if len(self.calls) == 1:
+            raise RuntimeError("página carregando")
+        return len(self.calls) > self.ready_after
+
+    def restore(self) -> None:
+        self.restored = True
+
+
+def test_open_in_window_waits_for_the_new_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A janela recém-aberta ainda não existe nem tem a página: tenta de novo até abrir, sem expirar o pedido."""
+    from prodata import desktop
+
+    monkeypatch.setattr(desktop.time, "sleep", lambda _s: None)
+    win = _Window(ready_after=3)
+    answers = iter([None, None])
+    desktop._open_in_window(lambda: next(answers, win), r"C:\f\Vendas.prodata")
+    assert len(win.calls) == 4
+    assert json.dumps(r"C:\f\Vendas.prodata") in win.calls[-1]
+    assert win.restored
+
+
+def test_open_in_window_gives_up_at_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    from prodata import desktop
+
+    clock = iter(range(0, 1000, 10))
+    monkeypatch.setattr(desktop.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(desktop.time, "sleep", lambda _s: None)
+    win = _Window(ready_after=10_000)
+    desktop._open_in_window(lambda: win, "x.prodata")
+    assert 0 < len(win.calls) <= desktop.OPEN_WAIT_SECONDS // 10
+    assert not win.restored

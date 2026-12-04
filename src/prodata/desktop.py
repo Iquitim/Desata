@@ -469,9 +469,27 @@ def _offer_brand_migration(source: Any, data_dir: Path) -> None:
     log.info("Dados trazidos de %s (senhas: %s, faltando: %d)", source.folder, wants, len(missing))
 
 
-def _open_in_window(window: Any, path: str) -> None:
-    """Abre o fluxo numa aba da janela e a traz para a frente (spec 057, RF-5713)."""
-    window.evaluate_js(f"window.prodataOpenPath && window.prodataOpenPath({json.dumps(path)})")
+OPEN_WAIT_SECONDS = 90  # a janela recém-aberta pode levar uns segundos para a página ficar pronta
+
+
+def _open_in_window(get_window: Any, path: str) -> None:
+    """Abre o fluxo numa aba da janela e a traz para a frente (spec 057, RF-5713). Roda fora do pedido: com a janela
+    recém-aberta, a página ainda carrega; tenta de novo até ela estar pronta, em vez de deixar o pedido expirar (o
+    segundo processo abriria uma janela própria, noutra porta)."""
+    call = f"typeof window.prodataOpenPath === 'function' ? (window.prodataOpenPath({json.dumps(path)}), true) : false"
+    deadline = time.monotonic() + OPEN_WAIT_SECONDS
+    window = None
+    while time.monotonic() < deadline:
+        window = get_window()
+        try:
+            if window is not None and window.evaluate_js(call):
+                break
+        except Exception as exc:
+            log.debug("Janela ainda não pronta para abrir %s: %s", path, exc)
+        time.sleep(0.5)
+    else:
+        log.warning("A janela não ficou pronta para abrir %s", path)
+        return
     try:
         window.restore()
         window.on_top = True
@@ -488,7 +506,7 @@ def _watch_drops(window: Any) -> None:
         for item in (event.get("dataTransfer") or {}).get("files") or []:
             path = item.get("pywebviewFullPath") or ""
             if path and is_flow_file(Path(path).name):
-                _open_in_window(window, path)
+                threading.Thread(target=_open_in_window, args=(lambda: window, path), daemon=True).start()
 
     try:
         window.dom.document.events.drop += DOMEventHandler(dropped, prevent_default=False)
@@ -544,7 +562,9 @@ def run(data_dir: Path) -> None:
         js_api=api,
     )
     app.state.window_secret = write_instance(data_dir, port)
-    app.state.open_path = lambda path: _open_in_window(api._window, path)
+    app.state.open_path = lambda path: threading.Thread(  # o pedido responde na hora; a aba abre quando der
+        target=_open_in_window, args=(lambda: api._window, path), daemon=True
+    ).start()
     api._window.events.loaded += lambda: _watch_drops(api._window)
     api._window.events.closing += api._on_closing
     api._window.events.shown += close_splash

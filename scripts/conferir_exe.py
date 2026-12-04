@@ -251,10 +251,12 @@ def flow_file(brand: str, data: Path, env: dict[str, str], check: Checks) -> Non
     res = subprocess.run(  # noqa: S603 (executável do pacote, argumentos fixos)
         [str(app / "prodata-cli.exe"), "run", str(wf)], env=env, capture_output=True, timeout=200, check=False
     )
+    err = res.stderr.decode("utf-8", "replace")
+    # Spec 046: um fluxo de fora é recusado até ser confiado na janela; a recusa que cita o nome prova que a CLI leu
+    # o arquivo da marca (uma extensão desconhecida falharia antes, sem o nome do fluxo).
+    refused_by_trust = res.returncode == 2 and "Conferência da extensão" in err and "veio de fora" in err
     check(
-        f"a linha de comando executa um arquivo {b.flow_ext}",
-        res.returncode == 0,
-        res.stderr.decode("utf-8", "replace")[-300:],
+        f"a linha de comando lê um arquivo {b.flow_ext}", res.returncode == 0 or refused_by_trust, err[-300:]
     )
     if sys.platform != "win32" or any(app.glob("unins*.exe")):
         return
