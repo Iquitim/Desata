@@ -10,3 +10,4 @@
 - [x] T06 Prévia depois de escolher as abas e percepção do título com Usar (RF-5731..5734)
 - [x] T07 Testes, conferências de tela e do executável (`conferir_exe` das duas marcas no fechamento da 0.9.7: 40 conferências, tudo certo)
 - [x] T08 Guia, distribuição e LEIA-ME das marcas, prints nas duas marcas (RF-5741) *(no fechamento da 0.9.7, depois de todas as specs)*
+- [ ] T09 Salvar e abrir como JSON, testes, tela nas duas marcas, guia e `contexto-ia.md` (RF-5751..5755) *(pedido de 2026-12-04, antes da publicação)*
