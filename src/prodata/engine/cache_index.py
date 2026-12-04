@@ -9,15 +9,20 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from prodata.nodes.atomic import atomic_path
+from prodata.nodes.atomic import REPLACE_WAITS, atomic_path
 
 log = logging.getLogger(__name__)
 
 INDEX_FILE = "indice.json"
+# Ler, mudar e gravar o índice de uma vez só: com caixas ao mesmo tempo (spec 054), duas gravações juntas perdiam uma
+# das caixas, e uma leitura no meio da troca do arquivo dava "em uso por outro processo" no Windows.
+_LOCK = threading.RLock()
 INDEX_VERSION = 1
 DEFAULT_DISK_BYTES = 4 * 2**30  # 4 GB de limite padrão para o cache em disco
 
@@ -33,13 +38,30 @@ def format_disk_note(saved_at: str) -> str:
         return "do disco"
 
 
-def load_index(folder: Path) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """Lê ``indice.json`` de um fluxo. Se estiver estragado, apaga e devolve o aviso para o Log (RF-5243)."""
+class IndexBusyError(Exception):
+    """O índice continua em uso por outro processo depois das esperas: não é estrago, não se apaga nem se regrava."""
+
+
+def _read_text(path: Path) -> str:
+    """No Windows, a leitura é negada enquanto outro processo troca o arquivo: tenta de novo, como a gravação."""
+    for wait in REPLACE_WAITS:
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(wait)
+    try:
+        return path.read_text(encoding="utf-8")
+    except PermissionError as exc:
+        raise IndexBusyError(str(exc)) from exc
+
+
+def _load(folder: Path) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Como ``load_index``, mas deixa sair ``IndexBusyError``: quem vai regravar o índice não pode partir de um vazio."""
     path = folder / INDEX_FILE
     if not path.is_file():
         return {}, None
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(_read_text(path))
         if (
             not isinstance(raw, dict)
             or raw.get("version") != INDEX_VERSION
@@ -50,11 +72,24 @@ def load_index(folder: Path) -> tuple[dict[str, dict[str, Any]], str | None]:
         return nodes, None
     except (OSError, ValueError, TypeError) as exc:
         log.warning("Índice de cache estragado em %s: %s", path, exc)
-        path.unlink(missing_ok=True)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as gone:  # em uso: fica para a próxima; a execução segue sem ele
+            log.warning("Não foi possível apagar o índice estragado %s: %s", path, gone)
         return (
             {},
             "O índice do cache em disco estava estragado e foi descartado; as caixas serão executadas de novo.",
         )
+
+
+def load_index(folder: Path) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Lê ``indice.json`` de um fluxo. Se estiver estragado, apaga e devolve o aviso para o Log (RF-5243). Em uso por
+    outro processo depois das esperas: vazio, sem apagar (as caixas rodam de novo; o índice continua lá)."""
+    try:
+        return _load(folder)
+    except IndexBusyError as exc:
+        log.warning("Índice de cache em uso em %s; segue sem ele: %s", folder / INDEX_FILE, exc)
+        return {}, None
 
 
 def save_index(folder: Path, nodes: dict[str, dict[str, Any]]) -> None:
@@ -71,33 +106,49 @@ def save_index(folder: Path, nodes: dict[str, dict[str, Any]]) -> None:
         log.warning("Não foi possível gravar o índice de cache %s: %s", path, exc)
 
 
+def _for_update(folder: Path) -> dict[str, dict[str, Any]] | None:
+    """O índice para mudar e regravar; None se continua em uso (a mudança é pulada, nunca grava por cima um vazio)."""
+    try:
+        return _load(folder)[0]
+    except IndexBusyError as exc:
+        log.warning(
+            "Índice de cache em uso em %s; esta atualização fica de fora: %s", folder / INDEX_FILE, exc
+        )
+        return None
+
+
 def upsert_node(folder: Path, node_id: str, record: dict[str, Any]) -> None:
-    nodes, _ = load_index(folder)
-    nodes[node_id] = record
-    save_index(folder, nodes)
+    with _LOCK:
+        nodes = _for_update(folder)
+        if nodes is None:
+            return
+        nodes[node_id] = record
+        save_index(folder, nodes)
 
 
 def remove_node(folder: Path, node_id: str) -> None:
-    path = folder / INDEX_FILE
-    if not path.is_file():
-        return
-    nodes, _ = load_index(folder)
-    if node_id in nodes:
-        del nodes[node_id]
-        save_index(folder, nodes)
+    with _LOCK:
+        path = folder / INDEX_FILE
+        if not path.is_file():
+            return
+        nodes = _for_update(folder)
+        if nodes is not None and node_id in nodes:
+            del nodes[node_id]
+            save_index(folder, nodes)
 
 
 def prune_nodes(folder: Path, keep: set[str], safe_fn: Any) -> None:
     """Remove do índice e do disco caixas que não existem mais no fluxo."""
-    nodes, _ = load_index(folder)
-    removed = [nid for nid in nodes if nid not in keep]
-    if not removed:
-        return
-    for nid in removed:
-        del nodes[nid]
-        for arrow in folder.glob(f"{safe_fn(nid)}__*.arrow") if folder.is_dir() else []:
-            arrow.unlink(missing_ok=True)
-    save_index(folder, nodes)
+    with _LOCK:
+        nodes = _for_update(folder)
+        removed = [nid for nid in nodes or {} if nid not in keep]
+        if nodes is None or not removed:
+            return
+        for nid in removed:
+            del nodes[nid]
+            for arrow in folder.glob(f"{safe_fn(nid)}__*.arrow") if folder.is_dir() else []:
+                arrow.unlink(missing_ok=True)
+        save_index(folder, nodes)
 
 
 def _collect_disk_groups(
@@ -129,15 +180,18 @@ def _drop_evicted_from_indices(cache_dir: Path, evicted: list[tuple[str, str]]) 
         by_wf.setdefault(wf_name, set()).add(node_safe)
     for wf_name, dropped_safe in by_wf.items():
         wf_dir = cache_dir / wf_name
-        nodes, _ = load_index(wf_dir)
-        changed = False
-        for nid in list(nodes):
-            safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in nid)
-            if safe_id in dropped_safe:
-                del nodes[nid]
-                changed = True
-        if changed:
-            save_index(wf_dir, nodes)
+        with _LOCK:
+            nodes = _for_update(wf_dir)
+            if nodes is None:
+                continue
+            changed = False
+            for nid in list(nodes):
+                safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in nid)
+                if safe_id in dropped_safe:
+                    del nodes[nid]
+                    changed = True
+            if changed:
+                save_index(wf_dir, nodes)
 
 
 def enforce_disk_limit(
