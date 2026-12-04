@@ -1,11 +1,118 @@
-# Desata
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/marca-desata/desata-horizontal-fundo-escuro.png">
+    <img src="docs/marca-desata/desata-horizontal.png" alt="Desata" width="360">
+  </picture>
+</p>
 
-*Desate a complexidade. Conecte possibilidades.*
+<p align="center"><em>Desate a complexidade. Conecte possibilidades.</em></p>
 
-Plataforma visual de pipelines de dados: monte fluxos arrastando ferramentas
-em um canvas, conecte entradas e saídas, execute e inspecione o resultado de
-cada etapa. O motor é colunar (Polars + DuckDB + Apache Arrow) e roda
-localmente.
+<p align="center">
+  <strong>Fluxos de dados visuais, no seu computador, sem programar.</strong><br>
+  Arraste caixas, ligue com fios, clique em Executar e veja o resultado de cada etapa.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Iquitim/Desata/releases/latest"><strong>⬇ Baixar para Windows</strong></a>
+  &nbsp;·&nbsp;
+  <a href="docs/guia/Desata-Guia-do-Produto.pdf">📘 Guia do Produto (PDF)</a>
+  &nbsp;·&nbsp;
+  <a href="#início-rápido">⚙ Rodar a partir do código</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/prodata/web/manual/img-escuro/overview.png">
+  <img src="src/prodata/web/manual/img/overview.png" alt="O Designer da Desata: o fluxo no centro, as ferramentas à esquerda, o resultado da caixa à direita e os gráficos embaixo">
+</picture>
+
+## O problema
+
+Todo mês é a mesma coisa. Alguém exporta três planilhas do sistema, cola numa quarta, arruma as colunas na mão,
+arrasta um PROCV, ajusta o filtro e monta o gráfico para a reunião. Na reunião, aparece a pergunta: *"de onde veio
+esse número?"* E ninguém sabe dizer direito, porque a lógica ficou espalhada por abas, fórmulas e na cabeça de quem fez.
+
+O PROCV não avisa quando perde linhas. Um espaço invisível faz o cliente sumir do total. No mês seguinte, tudo de
+novo, do zero. As saídas de costume também têm custo: programar em Python ou SQL exige quem saiba; ferramentas de
+pipeline profissionais são caras e muitas vezes mandam os dados para a nuvem.
+
+## Como a Desata resolve
+
+Em vez de fórmulas espalhadas, você monta um **fluxo**: caixas ligadas por fios, cada uma fazendo uma coisa. Uma lê o
+arquivo, outra limpa, outra cruza, outra resume, outra desenha o gráfico. O fluxo fica salvo e, no mês seguinte, é
+trocar o arquivo e clicar em **Executar**.
+
+| Na planilha | Com a Desata |
+|---|---|
+| Refazer o mesmo relatório todo mês, copiando e colando | Trocar o arquivo e clicar em Executar |
+| PROCV que quebra ou some com linhas sem avisar | Join que mostra o que casou e o que ficou sem par |
+| "De onde veio esse número?" | Clicar na caixa e ver os dados daquela etapa |
+| Espaço invisível e vazio descobertos na reunião | Perfil de qualidade que aponta o problema antes |
+| A lógica fica na cabeça de quem fez | Um desenho que qualquer um lê, e o mesmo processo em SQL para o time de dados |
+| Enviar um print do gráfico | Dashboard em imagem ou em HTML, com filtros que funcionam no arquivo |
+
+<table>
+  <tr>
+    <td align="center" width="25%"><h3>46</h3>ferramentas prontas, da leitura de dados ao Machine Learning</td>
+    <td align="center" width="25%"><h3>0</h3>linhas de código no uso do dia a dia</td>
+    <td align="center" width="25%"><h3>1</h3>clique para refazer o processo inteiro com dados novos</td>
+    <td align="center" width="25%"><h3>100%</h3>do processamento no seu computador, sem nuvem</td>
+  </tr>
+</table>
+
+### 1 · Traga os dados
+
+CSV, Excel, Parquet, JSON, pastas inteiras de arquivos, bancos de dados (só leitura), APIs, Jira, dados públicos do
+Brasil e até PDFs. A vista **Dados** mostra cada fonte com a prévia, a qualidade das colunas e onde ela é usada.
+CSV brasileiro (`;` e vírgula decimal) funciona sem configurar nada.
+
+<img src="src/prodata/web/manual/img/dados-vista.png" alt="A vista Dados: as fontes à esquerda; a prévia e a qualidade das colunas à direita">
+
+**PDF vira tabela:** marque no documento o valor ou a tabela, e a coluna nasce na hora. A Desata aprende onde achar
+o dado ("à direita de 'Total líquido'") e testa nos outros PDFs da pasta.
+
+<img src="src/prodata/web/manual/img/pdf-editor.png" alt="O leitor de PDF: os campos marcados no documento e o resultado em tabela ao lado">
+
+### 2 · Monte o fluxo e entenda cada passo
+
+Cada caixa explica o que faz com os seus dados de verdade. O Join mostra quantas linhas casaram e quantas ficaram
+sem par; nada some em silêncio. E dá para ver onde está o peso: tempo, memória e linhas de cada caixa, com o aviso
+quando um cruzamento multiplica as linhas.
+
+<table>
+  <tr>
+    <td width="30%" valign="top"><img src="src/prodata/web/manual/img/explain-join.png" alt="Como funciona o Join: 40 só na esquerda, 368 casaram, 136 só na direita"></td>
+    <td valign="middle"><img src="src/prodata/web/manual/img/desempenho-caixa.png" alt="Desempenho nas caixas: tempo, memória e linhas de cada etapa, com o ×3 em vermelho onde o Join multiplicou as linhas"></td>
+  </tr>
+</table>
+
+### 3 · Mostre e repita
+
+O resultado vira um **dashboard** com KPIs, gráficos, Pareto e diagramas, exportado em imagem, GIF ou HTML com filtros
+que funcionam no arquivo. O fluxo pode ser agendado no Windows, compartilhado com amostra dos dados (com as colunas
+pessoais mascaradas) ou guardado numa pasta da equipe, com versões e papéis.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/prodata/web/manual/img-escuro/dash-edit.png">
+  <img src="src/prodata/web/manual/img/dash-edit.png" alt="O Dashboard em edição: KPIs, Pareto, rosca, Venn e barras">
+</picture>
+
+### Feito para confiar
+
+- **Tudo local:** os dados não saem do computador; os conectores de banco só leem e as senhas ficam no cofre do Windows.
+- **Nada some sem aviso:** leitura que nunca vira vazio em silêncio, Join com o que ficou sem par, avisos de qualidade.
+- **Aguenta o tamanho:** motor colunar (Polars, DuckDB e Apache Arrow), tabelas maiores que a memória e caixas
+  rodando ao mesmo tempo, com limites de tempo e memória e o **Continuar de onde parou**.
+- **Para quem é:** analistas, controladoria, comercial e operações, gente que quer sair da planilha frágil sem virar
+  programador. E o time de dados recebe o mesmo processo em SQL.
+
+## Tudo o que ele faz
+
+<details>
+<summary><strong>A lista completa de recursos</strong> (clique para abrir)</summary>
+
+A Desata é uma plataforma visual de pipelines de dados: monte fluxos arrastando ferramentas em um canvas, conecte
+entradas e saídas, execute e inspecione o resultado de cada etapa. O motor é colunar (Polars + DuckDB + Apache Arrow)
+e roda localmente.
 
 - **Ingestão** de CSV, Excel (inclusive `.xlsb`), Parquet, JSON/JSON Lines e Arrow, com detecção
   automática de formato, encoding (UTF-8, Windows-1252…), delimitador e
@@ -285,6 +392,8 @@ localmente.
   sem exigir Python na máquina do usuário.
 - **Marca configurável**: nome, cores, fontes e logo vêm de um pacote de marca (veja o fim deste
   arquivo).
+
+</details>
 
 ## Início rápido
 
