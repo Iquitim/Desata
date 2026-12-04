@@ -5,7 +5,7 @@
 - `brand.py`: `FileType` (`extensao`, `descricao`), `Brand.arquivo: FileType | None` com validação (padrão, lista
   de reservadas) e `Brand.flow_ext` (com o padrão do nome curto). `flow_extensions()`: as extensões de todas as
   marcas do pacote e `.prodata.json`, na ordem (a da marca ativa primeiro).
-- `marcas/desata`, `marcas/protege`, `marcas/neutra`: `[arquivo]` no `marca.toml`; `icone-arquivo.png` opcional.
+- `marcas/desata`, a pasta da marca PRO.DATA, `marcas/neutra`: `[arquivo]` no `marca.toml`; `icone-arquivo.png` opcional.
 - `services/workflows.py`: `SUFFIX` vira a extensão da marca ativa para gravar; abrir aceita `flow_extensions()`;
   as rotas de abrir e salvar arquivo (`api/routes/files.py`) validam pela lista (constituição IV atualizada antes).
 - Tela: `save_flow.js`, `desktop.js` e os diálogos nativos (`desktop.py`: `save_file`, `open_file`) recebem as

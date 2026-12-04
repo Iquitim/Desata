@@ -14,7 +14,7 @@
 - Conferência: obrigatórios, cores válidas, arquivos presentes, nome curto válido, contraste 4,5:1 de texto sobre barra, destaque e botão (erro) e 3:1 das séries com o fundo (aviso).
 - `css()` gera as variáveis `--marca-*`, `--accent*`, `--focus`, `--series-*` e `--font` para os dois temas, com os mesmos seletores do tema (`prefers-color-scheme` e `data-theme`).
 
-Marca ativa: `PRODATA_MARCA`, senão o arquivo `marcas/_ativa.txt` que o build grava no pacote, senão a marca padrão do repositório (`protege`, num lugar só).
+Marca ativa: `PRODATA_MARCA`, senão o arquivo `marcas/_ativa.txt` que o build grava no pacote, senão a marca padrão do repositório (a marca PRO.DATA, num lugar só).
 
 ## Servidor e tela
 
@@ -41,6 +41,6 @@ Na abertura do programa instalado, antes de subir o servidor: se a pasta de dado
 
 ## Garantias
 
-- Teste de código: nenhum "Protege", logotipo ou cor da Protege fora de `marcas/`; "PRO.DATA" só em identificadores técnicos (strings Python fora de docstrings e strings de JavaScript fora de comentários).
-- Teste da marca `neutra`: catálogo, página inicial, `cores.css` e textos não citam a Protege.
-- Conferência visual: prints da marca `protege` comparados pixel a pixel com os da 0.7.7.
+- Teste de código: nenhum nome da organização, logotipo ou cor da marca fora de `marcas/`; "PRO.DATA" só em identificadores técnicos (strings Python fora de docstrings e strings de JavaScript fora de comentários).
+- Teste da marca `neutra`: catálogo, página inicial, `cores.css` e textos não citam a marca PRO.DATA.
+- Conferência visual: prints da marca PRO.DATA comparados pixel a pixel com os da 0.7.7.

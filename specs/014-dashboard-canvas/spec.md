@@ -97,7 +97,7 @@ modo de edição em canvas — como o fluxo — onde se decide *onde* e *como* m
 | ID | Requisito |
 |----|-----------|
 | RF-1440 | **Texto**: título ou parágrafo com negrito, itálico, tamanho, cor e alinhamento. |
-| RF-1441 | **Imagem**: PNG, JPG ou SVG de até 1 MB, gravada dentro do fluxo para que o arquivo continue portátil. O logo da Protege está disponível com um clique. |
+| RF-1441 | **Imagem**: PNG, JPG ou SVG de até 1 MB, gravada dentro do fluxo para que o arquivo continue portátil. O logo da marca está disponível com um clique. |
 | RF-1442 | **Formas**: retângulo (fundo de seção) e linha divisória, com cor, borda e cantos. |
 
 ### Exportação
