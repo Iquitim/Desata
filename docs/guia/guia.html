@@ -1793,6 +1793,7 @@
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/progresso-plano.png" alt="Caixas do mesmo plano lendo em partes, com o progresso"></div><figcaption>Três caixas do mesmo plano no meio da leitura de 6 milhões de linhas.</figcaption></figure>
   </div>
   <div class="callout tip"><strong>Filtre e resuma cedo</strong>O que vem depois recebe menos linhas, e as caixas que precisam da tabela inteira cabem na memória. Uma fonte que lê 80 colunas para usar 6 ganha o aviso <em>"Vendas lê 80 colunas, o fluxo usa 6"</em>: um Select logo depois dela já economiza.</div>
+  <div class="callout warn"><strong>Mudou na 0.9.7</strong>A saída <strong>J</strong> do Join sai sempre na ordem da esquerda [L] (antes, seguia a tabela maior), e no Sort as linhas empatadas mantêm a ordem em que chegaram. O conteúdo não muda, mas caixas que dependem da ordem (soma acumulada, Pareto, primeiro/último) podem dar outros números em fluxos assim.</div>
   <h3>Caixas ao mesmo tempo</h3>
   <div class="side">
     <div>
@@ -1821,13 +1822,9 @@
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/perfil-fluxo.png" alt="Perfis em Execução do fluxo"></div><figcaption>O do programa, com o perfil de hoje, e os três perfis.</figcaption></figure>
   </div>
   <h3>Para onde vão o tempo e a memória</h3>
-  <div class="side">
-    <div>
-      <p>Ligue <strong>Exibir → Desempenho nas caixas</strong>: cada caixa ganha um botão no canto que <strong>vira o cartão</strong>. No verso, duas pilhas: a do <strong>tempo</strong>, em relação à caixa mais lenta do fluxo, e a da <strong>memória</strong>, em relação ao maior resultado, com a parte na RAM sólida e a que está só no disco listrada. Ao lado, o tempo, o tamanho, o pico e as linhas que entraram e saíram, em vermelho com o "×3" quando se multiplicaram.</p>
-      <p><strong>Virar todas</strong>, na barra do canvas (<kbd>P</kbd>), vira o fluxo inteiro de uma vez. Virar é só da tela: o fluxo não muda.</p>
-    </div>
-    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/desempenho-caixa.png" alt="Caixas viradas mostrando as pilhas de tempo e memória"></div><figcaption>O Join enche as duas pilhas: é ele que pesa. O ×3 avisa que as linhas se multiplicaram.</figcaption></figure>
-  </div>
+  <p>Ligue <strong>Exibir → Desempenho nas caixas</strong>: cada caixa ganha um botão no canto que <strong>vira o cartão</strong>. No verso, duas pilhas: a do <strong>tempo</strong>, em relação à caixa mais lenta do fluxo, e a da <strong>memória</strong>, em relação ao maior resultado, com a parte na RAM sólida e a que está só no disco listrada. Ao lado, o tempo, o tamanho, o pico e as linhas que entraram e saíram, em vermelho com o "×3" quando se multiplicaram.</p>
+  <p><strong>Virar todas</strong>, na barra do canvas (<kbd>P</kbd>), vira o fluxo inteiro de uma vez. Virar é só da tela: o fluxo não muda.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/desempenho-caixa.png" alt="Caixas viradas mostrando as pilhas de tempo e memória"></div><figcaption>O Join enche as duas pilhas: é ele que pesa. O ×3 avisa que as linhas se multiplicaram.</figcaption></figure>
   <div class="side">
     <div>
       <p>O <strong>Painel de desempenho</strong> (<strong>Exibir</strong> ou <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) é uma janela flutuante que fica aberta ao trocar de vista. Em <strong>Agora</strong>, a memória do programa a cada segundo, separada em RAM e no disco, com o minigráfico dos últimos 2 minutos, e o resumo da última execução com as 5 caixas mais lentas e as 5 que mais ocupam: um clique leva à caixa. Clicar no verso de uma caixa abre o painel nela, com a CPU e cada saída.</p>
@@ -1840,12 +1837,9 @@
     </div>
     <div><figure><div class="frame"><img src="../../src/prodata/web/manual/img/painel-linha-do-tempo.png" alt="Linha do tempo das caixas"></div></figure><figure style="margin-top:6pt"><div class="frame"><img src="../../src/prodata/web/manual/img/painel-historico.png" alt="Histórico das execuções"></div><figcaption>A linha do tempo e o histórico com o detalhe de uma execução.</figcaption></figure></div>
   </div>
-  <div class="side">
-    <div>
-      <p><strong>Exibir → Mapa de calor</strong> pinta as caixas pelo <strong>tempo</strong>, pela <strong>memória</strong> ou pelas <strong>linhas</strong>, relativo ao fluxo: a de maior valor no tom mais forte. A legenda, acima da barra do canvas, troca a métrica e tem o × para desligar; o valor de cada caixa aparece ao passar o mouse.</p>
-    </div>
-    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/mapa-calor.png" alt="Mapa de calor pela memória"></div><figcaption>Pela memória: a caixa que guarda o maior resultado no tom mais forte.</figcaption></figure>
-  </div>
+  <p><strong>Exibir → Mapa de calor</strong> pinta as caixas pelo <strong>tempo</strong>, pela <strong>memória</strong> ou pelas <strong>linhas</strong>, relativo ao fluxo: a de maior valor no tom mais forte. A legenda, acima da barra do canvas, troca a métrica e tem o × para desligar; o valor de cada caixa aparece ao passar o mouse.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/mapa-calor.png" alt="Mapa de calor pela memória"></div><figcaption>Pela memória: a caixa que guarda o maior resultado no tom mais forte.</figcaption></figure>
+  <div style="break-inside: avoid; page-break-inside: avoid">
   <h4>Os avisos de desempenho</h4>
   <table>
     <tr><th style="width:24%">Aviso</th><th style="width:44%">Quando aparece</th><th>O que fazer</th></tr>
@@ -1856,7 +1850,7 @@
     <tr><td class="tool">Mais lenta que de costume</td><td>A execução levou mais de 2× a mediana das últimas 5 e mais de 5 s a mais.</td><td>Ver o que mudou: fonte maior, caixa nova.</td></tr>
     <tr><td class="tool">Colunas lidas sem uso</td><td>Uma fonte de arquivo grande lê muitas colunas que o fluxo não usa.</td><td>Um Select logo depois da fonte, ou o modo grande volume.</td></tr>
   </table>
-  <div class="callout warn"><strong>Mudou na 0.9.7</strong>A saída <strong>J</strong> do Join sai sempre na ordem da esquerda [L] (antes, seguia a tabela maior), e no Sort as linhas empatadas mantêm a ordem em que chegaram. O conteúdo não muda, mas caixas que dependem da ordem (soma acumulada, Pareto, primeiro/último) podem dar outros números em fluxos assim.</div>
+  </div>
 </section>
 <!-- ================================================================ 23. LEVANDO A LÓGICA PARA O BANCO -->
 <section class="chapter">
