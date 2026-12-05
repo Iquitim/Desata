@@ -46,7 +46,7 @@ Situação conferida em 2026-12-04:
 | RF-6001 | No programa de desktop (instalado ou portátil), soltar uma pasta na **vista Dados** abre **Nova pasta de arquivos** já com a pasta, o nome (o da pasta) e o padrão sugerido (RF-6012). |
 | RF-6002 | Soltar uma pasta no **Designer** abre a mesma tela numa janela; ao cadastrar, a caixa Input Data nasce onde a pasta foi solta (no centro, se foi fora do canvas). Em **Um por arquivo**, nasce uma caixa por arquivo vinculado, numa etapa com o nome da pasta. |
 | RF-6003 | Soltar várias pastas abre a tela para a primeira e avisa que as outras ficaram de fora ("uma pasta por vez"). Arquivos e pastas soltos juntos: os arquivos seguem como hoje; a pasta abre a tela. |
-| RF-6004 | No navegador, soltar uma pasta não envia nada e explica: "Soltar uma pasta funciona no programa instalado ou portátil. Aqui, use Nova pasta de arquivos e cole o caminho." A pasta nunca vira um envio vazio. |
+| RF-6004 | No navegador, soltar uma pasta não envia nada e explica: "Soltar uma pasta funciona no programa instalado ou portátil. Aqui, use Dados → Adicionar → Pasta de arquivos e cole o caminho." A pasta nunca vira um envio vazio. |
 | RF-6005 | Uma pasta solta nunca é aberta como fluxo, mesmo com o nome terminado na extensão do fluxo. |
 
 ### B. O que tem na pasta
