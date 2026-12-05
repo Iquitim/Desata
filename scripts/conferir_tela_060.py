@@ -675,7 +675,169 @@ def multiple_join_conta(pg: Page) -> None:
     check("executado, o resultado tem as 33 linhas da conta", rows == 33, rows)
 
 
+def _drag(pg: Page, start: Locator, end: Locator, dx: float = 0) -> None:
+    """Segura o mouse em ``start`` e solta em ``end``, em vários passos, como a pessoa faz."""
+    a, b = start.bounding_box(), end.bounding_box()
+    assert a and b
+    pg.mouse.move(a["x"] + a["width"] / 2 + dx, a["y"] + a["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(a["x"] + a["width"] / 2 + dx, a["y"] + a["height"] / 2 + 12, steps=3)
+    pg.mouse.move(b["x"] + b["width"] / 2 + dx, b["y"] + b["height"] / 2, steps=8)
+    pg.mouse.up()
+    pg.wait_for_timeout(200)
+
+
+def _fontes(pg: Page) -> None:
+    for name, text in FONTES.items():
+        pg.evaluate(base.UPLOAD, [name, text])
+    pg.evaluate("() => import('/static/js/datasets.js').then((m) => m.refreshDatasets())")
+
+
+def _open_picker(pg: Page, node_id: str) -> Locator:
+    base.configure(pg, node_id)
+    pg.locator("#leftPanel .src-card button").first.click()
+    dialog = pg.locator(".dialog", has_text="Escolher a fonte")
+    dialog.wait_for(timeout=5000)
+    dialog.locator('input[aria-label="Buscar fonte"]').fill("mf_")
+    pg.wait_for_timeout(300)
+    return dialog
+
+
+def escolher_varias(pg: Page) -> None:
+    """RF-6027: na janela Escolher a fonte do Input Data, marcar várias; a caixa fica com a #1 e os fios dela saem
+    da caixa que junta."""
+    _fontes(pg)
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const i = A.addNode('io.input_data', 80, 120, {}).id;
+      const s = A.addNode('prep.sort', 520, 120, {}).id;
+      A.connect(i, 'out', s, 'in');
+      return { i, s }; }""")
+    dialog = _open_picker(pg, ids["i"])
+    item = lambda n: dialog.locator(f'.sp-item[data-value="{n}"]')  # noqa: E731
+    item("mf_clientes.csv").click()
+    pick = dialog.locator(".dialog-actions button, .dialog-footer button", has_text="Escolher").last
+    check(
+        "clique simples: uma só, botão Escolher", pick.inner_text().strip() == "Escolher", pick.inner_text()
+    )
+    item("mf_vendas.csv").click(modifiers=["Control"])
+    item("mf_metas.csv").click(modifiers=["Control"])
+    item("mf_clientes.csv").click(modifiers=["Control"])
+    bar = dialog.locator(".sp-marked")
+    check(
+        "Ctrl+clique marca: a faixa e o botão Escolher 3 fontes",
+        "3 fontes marcadas" in bar.inner_text() and "Escolher 3 fontes" in pick.inner_text(),
+        f"{bar.inner_text()} | {pick.inner_text()}",
+    )
+    _shots(pg, "escolher-varias", ".dialog")
+    pick.click()
+    mi = pg.locator(".dialog", has_text="Como colocar")
+    mi.wait_for(timeout=5000)
+    mi.locator('.xb-shape[data-mode="union"]').click()
+    pg.wait_for_function(
+        "() => !document.querySelector('.dialog .xb-result')?.textContent.includes('Lendo')", timeout=10000
+    )
+    note = mi.locator(".mi-from").inner_text()
+    check(
+        "a tela diz quem fica com a #1 e que o fio muda",
+        "fica com a #1" in note and "passa a sair do Union" in note,
+        note,
+    )
+    _shots(pg, "escolher-varias-como", ".dialog")
+    before = len(pg.evaluate(NODES))
+    mi.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    nodes = pg.evaluate(
+        "() => window.__S.store.workflow.nodes.map((n) => [n.id, n.type, n.config.dataset || '', n.label])"
+    )
+    first = next(n for n in nodes if n[0] == ids["i"])
+    check(
+        "a caixa aberta fica com a #1 (marcada primeiro) e o nome dela",
+        first[2] == "mf_vendas.csv" and "mf_vendas" in first[3],
+        first,
+    )
+    check("nascem mais duas caixas e o Union", len(nodes) == before + 3, len(nodes))
+    uid = pg.evaluate("() => window.__S.store.selection.nodeId")
+    got = pg.evaluate(EDGES_TO, uid)
+    check(
+        "Union com as três na ordem marcada",
+        got == [["mf_vendas.csv", "in1"], ["mf_metas.csv", "in2"], ["mf_clientes.csv", "in3"]],
+        got,
+    )
+    into_sort = pg.evaluate(
+        "id => window.__S.store.workflow.edges.filter((e) => e.target === id).map((e) => e.source)", ids["s"]
+    )
+    check("o fio que ia para o Sort sai do Union", into_sort == [uid], into_sort)
+    pg.keyboard.press("Escape")
+    pg.locator("#canvas").click(position={"x": 30, "y": 30})
+    pg.keyboard.press("Control+z")
+    pg.wait_for_timeout(300)
+    back = pg.evaluate(
+        "id => window.__S.store.workflow.nodes.find((n) => n.id === id).config.dataset || ''", ids["i"]
+    )
+    check("Ctrl+Z desfaz tudo de uma vez", len(pg.evaluate(NODES)) == before and back == "", back)
+    dialog = _open_picker(pg, ids["i"])
+    dialog.locator('.sp-item[data-value="mf_metas.csv"]').dblclick()
+    pg.wait_for_timeout(300)
+    one = pg.evaluate(
+        "id => window.__S.store.workflow.nodes.find((n) => n.id === id).config.dataset", ids["i"]
+    )
+    check(
+        "dois cliques continuam escolhendo uma só",
+        one == "mf_metas.csv" and len(pg.evaluate(NODES)) == before,
+        one,
+    )
+
+
+def marcar_arrastando(pg: Page) -> None:
+    """RF-6021 e RF-6027: segurar e arrastar o mouse marca; Shift+↓ marca; o clique continua sendo clique."""
+    _fontes(pg)
+    base.new_flow(pg)
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    pg.locator('#leftPanel input[aria-label="Buscar fonte"]').fill("mf_")
+    pg.wait_for_timeout(300)
+    icon_of = lambda n: _item(pg, n).locator(".dataset-icon")  # noqa: E731
+    _drag(pg, icon_of("mf_clientes.csv"), icon_of("mf_vendas.csv"))
+    marked = pg.locator("#leftPanel .dataset-item.marked").count()
+    check("painel: arrastar pela coluna dos ícones marca as três", marked == 3, marked)
+    check("painel: arrastar não abre a vista Dados", pg.evaluate("() => window.__S.store.view") != "data")
+    _shots(pg, "marcar-arrastando-painel", "#leftPanel")
+    pg.keyboard.press("Escape")
+    pg.locator("#leftPanel .dataset-bar button", has_text="Desmarcar").click() if pg.locator(
+        "#leftPanel .dataset-bar"
+    ).is_visible() else None
+    _item(pg, "mf_clientes.csv").locator(".dataset-main").focus()
+    pg.keyboard.press("Shift+ArrowDown")
+    pg.keyboard.press("Shift+ArrowDown")
+    keys = pg.evaluate(
+        "() => [...document.querySelectorAll('#leftPanel .dataset-item.marked')].map((e) => e.dataset.key)"
+    )
+    check("painel: Shift+↓ duas vezes marca três", len(keys) == 3, keys)
+    pg.keyboard.press("Shift+ArrowUp")
+    keys = pg.evaluate(
+        "() => [...document.querySelectorAll('#leftPanel .dataset-item.marked')].map((e) => e.dataset.key)"
+    )
+    check("painel: Shift+↑ volta e desmarca a última", len(keys) == 2, keys)
+    pg.keyboard.press("Escape")
+    nid = pg.evaluate("() => window.__A.addNode('io.input_data', 80, 120, {}).id")
+    dialog = _open_picker(pg, nid)
+    item = lambda n: dialog.locator(f'.sp-item[data-value="{n}"]')  # noqa: E731
+    _drag(pg, item("mf_clientes.csv"), item("mf_vendas.csv"))
+    n = dialog.locator(".sp-item.marked").count()
+    check("janela: arrastar sobre as fontes marca as três", n == 3, n)
+    check("janela: o arrasto não escolhe nada sozinho", dialog.is_visible())
+    _shots(pg, "marcar-arrastando-janela", ".dialog")
+    dialog.locator(".sp-marked button", has_text="Desmarcar").click()
+    item("mf_clientes.csv").click()
+    pg.keyboard.press("Shift+ArrowDown")
+    n = dialog.locator(".sp-item.marked").count()
+    check("janela: Shift+↓ marca duas", n == 2, n)
+    dialog.locator("button", has_text="Cancelar").click()
+
+
 CHECKS_060 = {
+    "escolher_varias": escolher_varias,
+    "marcar_arrastando": marcar_arrastando,
     "multiple_join_conta": multiple_join_conta,
     "sql_multiplas": sql_multiplas,
     "desempenho_multiplas": desempenho_multiplas,

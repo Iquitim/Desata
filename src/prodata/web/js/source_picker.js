@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { button, fmt, h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
+import { attachLasso, rangeFrom } from './lasso.js';
 import { outputText } from './pdf_labels.js';
 import { API_PREFIX, displayName, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, QUERY_PREFIX, sourceKey, store } from './store.js';
 import { openDialog } from './ui.js';
@@ -69,11 +70,12 @@ function describe(value) {
 
 /**
  * Campo Fonte do Input Data: o cartão com a fonte escolhida e o botão Trocar, que abre o seletor.
- * `extras`: os botões que já existiam ao lado (prévia, nova consulta).
+ * `extras`: os botões que já existiam ao lado (prévia, nova consulta). `onPickMany(fontes)`: escolher várias de uma
+ * vez (spec 060, RF-6027); sem ele, a janela escolhe uma só.
  */
-export function sourceCard(value, set, extras = []) {
+export function sourceCard(value, set, extras = [], { onPickMany = null } = {}) {
   const d = describe(value);
-  const open = () => openSourcePicker({ value, onPick: set });
+  const open = () => openSourcePicker({ value, onPick: set, onPickMany });
   if (!d) {
     return h('div', { class: 'src-card empty' },
       h('span', { class: 'src-card-icon' }, icon('database', 16)),
@@ -95,14 +97,15 @@ export function sourceCard(value, set, extras = []) {
 
 /**
  * Abre o seletor. `onPick(value)` recebe o valor que a caixa grava. `value`: a fonte atual, que já vem selecionada.
- * `kinds`: limitar os tipos (ex.: só arquivos, em "Usar uma fonte daqui").
+ * `kinds`: limitar os tipos (ex.: só arquivos, em "Usar uma fonte daqui"). `onPickMany(fontes)`: com ele, Ctrl+clique,
+ * Shift+clique e a caixa de seleção marcam várias, e "Escolher N fontes" entrega as marcadas na ordem (RF-6027).
  */
-export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, title = 'Escolher a fonte' } = {}) {
+export async function openSourcePicker({ value = '', onPick, onPickMany = null, kinds = PICKABLE, title = 'Escolher a fonte' } = {}) {
   const [{ allSources, KINDS, refreshUsage, usageText, matches }, { folders, colorOf }] = await Promise.all([
     import('./data_sources.js'), import('./organization.js'),
   ]);
   await refreshUsage().catch(() => {});
-  const ui = { scope: 'all', query: '', sort: 'name', view: storage(VIEW_KEY, 'list'), selected: value || null };
+  const ui = { scope: 'all', query: '', sort: 'name', view: storage(VIEW_KEY, 'list'), selected: value || null, marked: [], anchor: null };
   let items = [];
   const reload = () => { items = pickables(allSources()).filter((s) => kinds.includes(s.kind)); };
   reload();
@@ -138,7 +141,8 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
     [['name', 'Nome'], ['kind', 'Tipo'], ['usage', 'Uso']].map(([v, t]) => h('option', { value: v }, `Ordenar por ${t.toLowerCase()}`)));
   const viewBtn = button({ icon: ui.view === 'grid' ? 'list' : 'dashboard', size: 'sm', variant: 'ghost', title: 'Lista ou ícones',
     onClick: () => { ui.view = ui.view === 'grid' ? 'list' : 'grid'; persist(VIEW_KEY, ui.view); viewBtn.replaceChildren(icon(ui.view === 'grid' ? 'list' : 'dashboard', 14)); drawList(); } });
-  const pickBtn = button({ icon: 'check', label: 'Escolher', variant: 'primary', onClick: () => choose(ui.selected) });
+  const pickBtn = button({ icon: 'check', label: 'Escolher', variant: 'primary', onClick: () => (ui.marked.length > 1 ? chooseMany() : choose(ui.selected)) });
+  const markBar = h('div', { class: 'sp-marked', role: 'status', hidden: true });
 
   let dialog = null;
   const choose = (v) => {
@@ -147,6 +151,49 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
     remember(v);
     dialog?.close();
     onPick?.(v);
+  };
+  // Várias de uma vez (RF-6027): as marcadas, na ordem em que foram marcadas, no formato das fontes do painel.
+  const chooseMany = () => {
+    const chosen = ui.marked.map((v) => items.find((x) => x.value === v)).filter((x) => x && !x.blocked);
+    if (chosen.length < 2) return;
+    chosen.forEach((x) => remember(x.value));
+    dialog?.close();
+    onPickMany?.(chosen.map((x) => ({ ...x, key: x.value, dragValue: x.value, sheet: x.sheet || null })));
+  };
+  const drawMarks = () => {
+    const n = ui.marked.length;
+    for (const el of list.querySelectorAll('.sp-item')) {
+      const on = ui.marked.includes(el.dataset.value);
+      el.classList.toggle('marked', on);
+      const box = el.querySelector('.sp-check');
+      if (box) box.checked = on;
+    }
+    list.classList.toggle('marking', n > 0);
+    markBar.hidden = !n;
+    markBar.replaceChildren(h('b', {}, n === 1 ? '1 fonte marcada' : `${n} fontes marcadas`),
+      h('span', { class: 'field-help' }, n === 1 ? 'Marque mais uma para colocar as duas no fluxo de uma vez.' : 'Escolher pergunta como colocar no fluxo.'),
+      button({ label: 'Desmarcar', size: 'sm', variant: 'ghost', onClick: () => { ui.marked = []; drawMarks(); } }));
+    const label = n > 1 ? `Escolher ${n} fontes` : 'Escolher';
+    pickBtn.replaceChildren(icon('check', 16), h('span', {}, label));
+    pickBtn.title = label;
+    pickBtn.setAttribute('aria-label', label);
+    const s = items.find((x) => x.value === ui.selected);
+    pickBtn.disabled = n > 1 ? false : !s || Boolean(s.blocked);
+  };
+  const toggle = (v, range = false) => {
+    const s = items.find((x) => x.value === v);
+    if (!onPickMany || !s || s.blocked) return;
+    if (range && ui.anchor) {
+      const shown = visible();
+      const [a, b] = [shown.findIndex((x) => x.value === ui.anchor), shown.findIndex((x) => x.value === v)].sort((m, n) => m - n);
+      const span = a < 0 ? [s] : shown.slice(a, b + 1);
+      for (const x of span) if (!x.blocked && !ui.marked.includes(x.value)) ui.marked.push(x.value);
+    } else {
+      ui.marked = ui.marked.includes(v) ? ui.marked.filter((x) => x !== v) : [...ui.marked, v];
+    }
+    ui.anchor = v;
+    select(v);
+    drawMarks();
   };
 
   const navItem = (id, text, ic, count, color = null) => h('button', {
@@ -167,9 +214,20 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
   const row = (s) => h('div', {
     class: ['sp-item', ui.selected === s.value && 'selected', s.blocked && 'blocked'], role: 'option', 'aria-selected': String(ui.selected === s.value),
     'aria-disabled': s.blocked ? 'true' : null, dataset: { value: s.value }, title: s.blocked || s.title, style: { '--src-color': KINDS[s.kind].color },
-    onclick: () => select(s.value), ondblclick: () => choose(s.value),
+    onclick: (e) => {
+      if (onPickMany && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); toggle(s.value, e.shiftKey); return; }
+      select(s.value);
+    },
+    ondblclick: (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) choose(s.value); },
   },
-  h('span', { class: 'sp-item-icon' }, icon(KINDS[s.kind].icon, ui.view === 'grid' ? 22 : 15)),
+  h('span', { class: 'sp-item-icon' },
+    onPickMany ? h('input', {
+      type: 'checkbox', class: 'sp-check', checked: ui.marked.includes(s.value), disabled: Boolean(s.blocked), 'aria-label': `Marcar ${s.title}`,
+      title: s.blocked ? s.blocked : 'Marcar para escolher várias de uma vez (ou Ctrl+clique)',
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggle(s.value, e.shiftKey); },
+      ondblclick: (e) => e.stopPropagation(),
+    }) : null,
+    icon(KINDS[s.kind].icon, ui.view === 'grid' ? 22 : 15)),
   // Nos ícones, o nome pode quebrar depois de _ . - (clientes_ | enterprise.csv), não no meio da palavra.
   h('span', { class: 'sp-item-text' }, h('b', { class: 'ellipsis' }, ui.view === 'grid' ? s.title.replace(/([_.\-])/g, '$1​') : s.title), h('small', { class: 'ellipsis' }, s.blocked || s.meta)),
   ui.view === 'list' ? h('span', { class: 'sp-item-kind' }, KINDS[s.kind].one) : null,
@@ -180,6 +238,7 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
     list.className = `sp-list ${ui.view === 'grid' ? 'grid' : ''}`;
     list.replaceChildren(...(shown.length ? shown.map(row) : [h('p', { class: 'sp-empty' }, ui.query ? `Nada encontrado para "${ui.query}".` : 'Nenhuma fonte aqui.')]));
     list.querySelector('.sp-item.selected')?.scrollIntoView({ block: 'nearest' });
+    drawMarks();
   };
 
   let previewSeq = 0;
@@ -192,7 +251,7 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
       if (on) el.scrollIntoView({ block: 'nearest' });
     }
     const s = items.find((x) => x.value === v);
-    pickBtn.disabled = !s || Boolean(s.blocked);
+    pickBtn.disabled = ui.marked.length > 1 ? false : !s || Boolean(s.blocked);
     drawPreview(s);
   };
 
@@ -223,15 +282,26 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
     }
   };
 
-  // Teclado: setas andam na lista, Enter escolhe, digitar vai para a busca.
+  // Teclado: setas andam na lista (com Shift, marcam), espaço marca, Enter escolhe, digitar vai para a busca.
+  const keyboard = { anchor: null, base: [] };
   const onKey = (e) => {
     const shown = visible();
     const at = shown.findIndex((s) => s.value === ui.selected);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const step = ui.view === 'grid' && e.target === list ? 1 : 1;
-      const next = shown[Math.max(0, Math.min(shown.length - 1, at + (e.key === 'ArrowDown' ? step : -step)))];
-      if (next) select(next.value);
+      const next = shown[Math.max(0, Math.min(shown.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (!next) return;
+      if (e.shiftKey && onPickMany) {
+        const keys = shown.filter((s) => !s.blocked).map((s) => s.value);
+        ui.marked = rangeFrom(keyboard, keys, ui.selected, next.value, ui.marked);
+        ui.anchor = next.value;
+      } else keyboard.anchor = null;
+      select(next.value);
+      drawMarks();
+    } else if (e.key === ' ' && e.target === list && onPickMany && ui.selected) {
+      e.preventDefault();
+      keyboard.anchor = null;
+      toggle(ui.selected);
     } else if (e.key === 'Enter' && ui.selected) {
       e.preventDefault();
       choose(ui.selected);
@@ -241,6 +311,14 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
   };
   search.addEventListener('keydown', onKey);
   list.addEventListener('keydown', onKey);
+  // Segurar e arrastar o mouse marca as fontes que o retângulo toca (RF-6027); as bloqueadas ficam de fora.
+  if (onPickMany) {
+    attachLasso(list, {
+      items: () => [...list.querySelectorAll('.sp-item:not(.blocked)')],
+      get: () => ui.marked,
+      set: (values) => { ui.marked = values; keyboard.anchor = null; drawMarks(); },
+    });
+  }
 
   const afterCreate = async (picked) => { reload(); drawNav(); drawList(); if (picked) select(picked); };
   const createButtons = [
@@ -265,7 +343,7 @@ export async function openSourcePicker({ value = '', onPick, kinds = PICKABLE, t
   select(ui.selected);
   const body = h('div', { class: 'sp' },
     nav,
-    h('section', { class: 'sp-main' }, h('div', { class: 'sp-bar' }, search, sort, viewBtn), list,
+    h('section', { class: 'sp-main' }, h('div', { class: 'sp-bar' }, search, sort, viewBtn), list, markBar,
       h('div', { class: 'sp-create' }, h('span', { class: 'field-help' }, 'Não achou?'), ...createButtons)),
     side);
   dialog = openDialog({ title, body, size: 'xl', actions: [button({ label: 'Cancelar', variant: 'ghost', onClick: () => dialog.close() }), pickBtn] });

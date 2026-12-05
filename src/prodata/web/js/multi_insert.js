@@ -2,7 +2,7 @@
 // Caixas separadas numa etapa, um Union com todas no mesmo ponto, ou um Join (duas) / Multiple Join (três ou mais) com
 // a chave sugerida. Tudo entra num passo só do desfazer.
 
-import { addNode, connect, updateContainer, wrapInContainer } from './actions.js';
+import { addNode, connect, nodesInside, updateContainer, wrapInContainer } from './actions.js';
 import { api } from './api.js';
 import { viewportCenter } from './canvas_state.js';
 import { allSources, sheetChildren } from './data_sources.js';
@@ -11,7 +11,7 @@ import { sheetLabel } from './excel_sheets.js';
 import { withHeaderHint } from './header_hint.js';
 import { icon } from './icons.js';
 import { suggestKey } from './join_multi_ui.js';
-import { oneStep, select, sourceLabel } from './store.js';
+import { mutate, node, oneStep, select, sourceLabel, store } from './store.js';
 import { openDialog } from './ui.js';
 
 const NODE_W = 188;
@@ -44,24 +44,59 @@ async function columnsOf(s) {
   return null;
 }
 
-/** Cria as caixas. `mode`: each | union | join. Devolve o id da caixa que junta (ou null). */
-export function placeSources(sources, mode, { at = null, key = '' } = {}) {
-  const c = at || viewportCenter();
-  const x = c.x - NODE_W / 2;
-  const top = c.y - 28 - ((sources.length - 1) * ROW) / 2;
+/** A caixa de onde a janela Escolher a fonte foi aberta fica com a fonte #1, como na troca de uma só (RF-6027). */
+function adopt(base, s) {
+  const automatic = !base.label || base.label === store.tools[base.type]?.name || base.label === sourceLabel(base.config.dataset);
+  mutate((wf) => {
+    const x = wf.nodes.find((k) => k.id === base.id);
+    x.config.dataset = s.dragValue;
+    if (s.sheet) x.config.sheet = s.sheet;
+    if (automatic) x.label = labelOf(s);
+  }, { affects: [base.id], structural: true });
+}
+
+/** Os fios que saem da caixa: no Union e no Join, passam a sair da caixa que junta (RF-6027). */
+export const outgoingOf = (id) => (store.workflow?.edges || []).filter((e) => e.source === id);
+const inStage = (n) => (store.workflow.containers || []).some((c) => nodesInside(c).some((k) => k.id === n.id));
+
+function moveOutgoing(edges, boxId, handle) {
+  if (!edges.length) return;
+  const ids = new Set(edges.map((e) => e.id));
+  mutate((wf) => {
+    for (const e of wf.edges) if (ids.has(e.id)) { e.source = boxId; e.sourceHandle = handle; }
+  }, { affects: edges.map((e) => e.target), structural: true });
+}
+
+/**
+ * Cria as caixas. `mode`: each | union | join. Devolve o id da caixa que junta (ou null).
+ * `from`: a caixa Input Data que já existe e fica com a #1; as demais nascem embaixo dela.
+ */
+export function placeSources(sources, mode, { at = null, key = '', from = null } = {}) {
+  const base = from ? node(from) : null;
+  const c = base ? null : at || viewportCenter();
+  const x = base ? base.x : c.x - NODE_W / 2;
+  const top = base ? base.y : c.y - 28 - ((sources.length - 1) * ROW) / 2;
+  const middle = base ? base.y + ((sources.length - 1) * ROW) / 2 : c.y - 28;
   return oneStep(() => {
-    const ids = sources.map((s, i) => addNode('io.input_data', x, top + i * ROW, configOf(s))?.id).filter(Boolean);
+    const outgoing = base ? outgoingOf(base.id) : [];
+    const ids = sources.map((s, i) => {
+      if (i === 0 && base) { adopt(base, s); return base.id; }
+      return addNode('io.input_data', x, top + i * ROW, configOf(s))?.id;
+    }).filter(Boolean);
     if (mode === 'each') {
-      const stage = ids.length > 1 ? wrapInContainer(ids, { heightOf: () => 56 }) : null;
+      const stage = ids.length > 1 && !(base && inStage(base)) ? wrapInContainer(ids, { heightOf: () => 56 }) : null;
       if (stage) updateContainer(stage.id, { title: `${ids.length} fontes` });
+      if (base) select(base.id);
       return null;
     }
     const type = mode === 'union' ? 'transform.union' : ids.length === 2 ? 'transform.join' : 'transform.join_multi';
     const config = mode === 'union' ? {} : type === 'transform.join'
       ? { keys: [{ left: key, right: key }] }
       : { keys: [{ columns: key ? [key] : [] }] };
-    const box = addNode(type, x + NODE_W + 160, c.y - 28, config);
+    const box = addNode(type, x + NODE_W + 160, middle, config);
     if (!box) return null;
+    const outs = store.tools[type]?.outputs || [];
+    moveOutgoing(outgoing, box.id, (outs.find((o) => o.id === 'J') || outs[0])?.id || 'out');
     ids.forEach((id, i) => connect(id, 'out', box.id, type === 'transform.join' ? ['L', 'R'][i] : 'in'));
     select(box.id);
     return box.id;
@@ -76,11 +111,14 @@ function shapeArt(kind) {
   return h('span', { class: 'xb-art' }, many('thin'), icon('chevron-right', 12), box('mi-join'));
 }
 
-/** Janela "Como colocar no fluxo?". `at`: ponto no canvas (ao arrastar); sem ele, o centro da tela. */
-export function openMultiInsert(start, { at = null } = {}) {
+/**
+ * Janela "Como colocar no fluxo?". `at`: ponto no canvas (ao arrastar); sem ele, o centro da tela. `from`: a caixa
+ * Input Data de onde a janela Escolher a fonte foi aberta, que fica com a #1 (RF-6027).
+ */
+export function openMultiInsert(start, { at = null, from = null } = {}) {
   const sources = [...start];
   if (!sources.length) return;
-  if (sources.length === 1) { placeSources(sources, 'each', { at }); return; }
+  if (sources.length === 1) { placeSources(sources, 'each', { at, from }); return; }
   const joinName = () => (sources.length === 2 ? 'Join' : 'Multiple Join');
   const shapesOf = () => [
     ['each', 'Caixas separadas', 'Uma caixa por fonte, numa etapa'],
@@ -164,10 +202,19 @@ export function openMultiInsert(start, { at = null } = {}) {
       h('p', { class: 'field-help' }, icon('wand', 12), ` Sugerida pela coluna com o mesmo nome em todas${suggested && /^(id|cod|cpf|cnpj)/i.test(suggested) ? ', que parece um identificador' : ''}. Dá para trocar depois, na caixa.`));
   };
 
-  const draw = () => { drawShapes(); drawList(); drawResult(); };
+  const base = from ? node(from) : null;
+  const drawFrom = () => {
+    if (!base) return;
+    const moved = mode !== 'each' ? outgoingOf(base.id).length : 0;
+    const name = mode === 'union' ? 'Union' : joinName();
+    result.append(h('p', { class: 'field-help mi-from' }, icon('info', 12),
+      ` A caixa ${base.label || 'Input Data'} fica com a #1; as outras nascem embaixo dela.`,
+      moved ? ` ${moved === 1 ? 'O fio que saía dela passa' : `Os ${moved} fios que saíam dela passam`} a sair do ${name}.` : ''));
+  };
+  const draw = () => { drawShapes(); drawList(); drawResult(); drawFrom(); };
 
   const create = () => {
-    placeSources(sources, mode, { at, key: mode === 'join' ? key : '' });
+    placeSources(sources, mode, { at, from, key: mode === 'join' ? key : '' });
     close();
   };
 

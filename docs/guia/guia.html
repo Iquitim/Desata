@@ -1004,10 +1004,10 @@
   <h3>Várias fontes de uma vez</h3>
   <div class="side">
     <div>
-      <p>No painel <strong>Fontes</strong>, marque várias fontes e coloque todas no fluxo de uma vez. <kbd>Ctrl</kbd> + clique marca e desmarca, <kbd>Shift</kbd> + clique marca do último clicado até ali, e a caixa de seleção de cada linha marca com o mouse. O clique simples continua abrindo a fonte em Dados, e <kbd>Esc</kbd> desmarca tudo.</p>
-      <p>Com fontes marcadas, aparece a barra <strong>N fontes marcadas</strong>, com <strong>Inserir no fluxo</strong> e <strong>Desmarcar</strong>. Arrastar uma das marcadas para o canvas leva todas, para o ponto onde você soltou. O API Loop, que precisa de uma entrada, não é marcado; de um Excel com várias abas, marque as abas.</p>
+      <p>No painel <strong>Fontes</strong>, marque várias fontes e coloque todas no fluxo de uma vez. <kbd>Ctrl</kbd> + clique marca e desmarca, <kbd>Shift</kbd> + clique marca do último clicado até ali, <kbd>Shift</kbd> + <kbd>↓</kbd> ou <kbd>↑</kbd> marca seguindo as setas, e a caixa de seleção de cada linha marca com o mouse. Para marcar com o mouse de uma vez, <strong>segure e arraste pela coluna dos ícones</strong>: um retângulo, como no Explorer do Windows, marca as fontes que toca (com <kbd>Ctrl</kbd>, soma às já marcadas). Arrastar pelo nome continua levando a fonte para o canvas. O clique simples continua abrindo a fonte em Dados, e <kbd>Esc</kbd> desmarca tudo.</p>
+      <p>Com fontes marcadas, aparece embaixo da lista a barra <strong>N fontes marcadas</strong>, com <strong>Inserir no fluxo</strong> e <strong>Desmarcar</strong>. Arrastar uma das marcadas para o canvas leva todas, para o ponto onde você soltou. O API Loop, que precisa de uma entrada, não é marcado; de um Excel com várias abas, marque as abas.</p>
     </div>
-    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes-painel.png" alt="Painel Fontes com três fontes marcadas e a barra Inserir no fluxo"></div><figcaption>Três fontes marcadas, na ordem dos cliques.</figcaption></figure>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes-painel.png" alt="Painel Fontes com o retângulo do mouse marcando três fontes e a barra Inserir no fluxo embaixo"></div><figcaption>Arrastando pela coluna dos ícones: o retângulo marca as três.</figcaption></figure>
   </div>
   <p>Ao inserir, o {{produto}} pergunta <strong>Como colocar no fluxo?</strong>, com o desenho de cada forma:</p>
   <table class="avoid">
@@ -1018,6 +1018,8 @@
   </table>
   <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes.png" alt="Janela Como colocar no fluxo com as formas Caixas separadas, Union e Multiple Join"></div><figcaption>Três fontes: o Join vira Multiple Join, com a chave comum já escolhida. As setas mudam a ordem e a base.</figcaption></figure>
   <p>Tudo o que a janela cria entra num passo só do desfazer: <kbd>Ctrl</kbd>+<kbd>Z</kbd> tira as fontes, a caixa e os fios de uma vez.</p>
+  <p>O mesmo vale na janela <strong>Escolher a fonte</strong> do Input Data (botão <strong>Escolher</strong> ou <strong>Trocar</strong>): <kbd>Ctrl</kbd> + clique, <kbd>Shift</kbd> + clique, <kbd>Shift</kbd> + <kbd>↓</kbd>, a caixa de seleção ou segurar e arrastar o mouse sobre a lista marcam várias, e o botão vira <strong>Escolher N fontes</strong>, que faz a mesma pergunta. A caixa de onde você abriu a janela fica com a #1 e as outras nascem embaixo dela; no Union e no Join, os fios que saíam dela passam a sair da caixa que junta, e a janela avisa antes de criar. O clique simples e os dois cliques continuam escolhendo uma fonte só.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/escolher-varias.png" alt="Janela Escolher a fonte com três fontes marcadas, a faixa 3 fontes marcadas e o botão Escolher 3 fontes"></div><figcaption>Três fontes marcadas na janela Escolher a fonte: a caixa aberta fica com a #1.</figcaption></figure>
 
   <h3>Editando com agilidade</h3>
   <div style="display:grid; grid-template-columns: 1fr 44%; gap: 14pt; align-items: start">

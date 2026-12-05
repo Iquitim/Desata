@@ -1,6 +1,7 @@
 // Painel "Dados" do Designer (spec 028, RF-2806): só buscar e arrastar fontes ao canvas.
 // Cadastrar, editar e excluir ficam na vista Dados; cada fonte tem o atalho "Abrir em Dados".
-// Spec 060 (RF-6021, RF-6022): marcar várias (Ctrl/Shift+clique ou a caixa de seleção) e colocar todas de uma vez.
+// Spec 060 (RF-6021, RF-6022): marcar várias (Ctrl/Shift+clique, a caixa de seleção, Shift+↓ ou arrastando o mouse pela
+// coluna dos ícones) e colocar todas de uma vez.
 
 import { addApiNode } from './apis.js';
 import { DND_DATASET, DND_SHEET, DND_SOURCES } from './canvas.js';
@@ -13,6 +14,7 @@ import { addFolderNode } from './folder_sources.js';
 import { addPdfNode } from './pdf_sources.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { attachLasso, rangeFrom } from './lasso.js';
 import { colorOf, folders } from './organization.js';
 import { on } from './store.js';
 
@@ -22,6 +24,8 @@ const PANEL_KINDS = ['file', 'folder', 'pdf', 'query', 'api'];
 let marked = [];
 let anchor = null;
 let redraw = () => {};
+let lasso = { pending: () => false };
+const keyboard = { anchor: null, base: [] }; // Shift+↓ / Shift+↑
 
 function setMarked(keys) {
   marked = keys;
@@ -50,7 +54,7 @@ function item(source, openInData, visible) {
     dataset: { key: source.key },
     title: source.draggable ? 'Arraste para o canvas para criar um Input Data' : source.loop ? 'Use o + para criar um API Loop' : source.state.label,
     ondragstart: (e) => {
-      if (!source.draggable) { e.preventDefault(); return; }
+      if (!source.draggable || lasso.pending()) { e.preventDefault(); return; } // pela coluna dos ícones, marca
       e.dataTransfer.setData(DND_DATASET, source.dragValue);
       if (source.sheet) e.dataTransfer.setData(DND_SHEET, source.sheet); // a caixa já lê esta aba (spec 056)
       if (on && marked.length > 1) e.dataTransfer.setData(DND_SOURCES, JSON.stringify(marked)); // leva todas as marcadas
@@ -122,8 +126,36 @@ export function renderSourcesPanel(root, { openInData }) {
     h('div', { class: 'pad stack-sm' },
       h('input', { type: 'search', class: 'input input-search', placeholder: 'Buscar fonte', 'aria-label': 'Buscar fonte', oninput: (e) => { query = e.target.value; draw(); } }),
       button({ icon: 'database', label: 'Gerenciar em Dados', size: 'sm', onClick: () => openInData(null) }),
-      h('p', { class: 'field-help' }, 'Arraste uma fonte para o canvas, ou solte um arquivo do computador direto nele. Ctrl+clique marca várias.')),
-    bar, list);
-  root.onkeydown = (e) => { if (e.key === 'Escape' && marked.length && !e.target.matches?.('input[type=search]')) { e.stopPropagation(); setMarked([]); } };
+      h('p', { class: 'field-help' }, 'Arraste uma fonte para o canvas, ou solte um arquivo do computador direto nele. Para marcar várias: Ctrl+clique, Shift+↓ ou arraste o mouse pela coluna dos ícones.')),
+    list, bar);
+  const markableEls = () => [...list.querySelectorAll('.dataset-item')].filter((el) => sourcesByKey([el.dataset.key]).length);
+  // Arrastar pela coluna dos ícones ou pelo espaço vazio desenha o retângulo; pelo nome, a fonte vai para o canvas.
+  lasso = attachLasso(list, {
+    items: markableEls, field: 'key', get: () => marked, set: (keys) => { keyboard.anchor = null; setMarked(keys); },
+    canStart: (e) => !e.target.closest('.dataset-main, .dataset-actions'),
+    stopNative: true,
+  });
+  const focusKey = (k) => list.querySelector(`.dataset-item[data-key="${CSS.escape(k)}"] .dataset-main`)?.focus();
+  root.onkeydown = (e) => {
+    if (e.key === 'Escape' && marked.length && !e.target.matches?.('input[type=search]')) { e.stopPropagation(); setMarked([]); return; }
+    const here = e.target.closest?.('.dataset-main') && e.target.closest('.dataset-item');
+    if (!here) return;
+    const all = [...list.querySelectorAll('.dataset-item')].map((el) => el.dataset.key);
+    const at = all.indexOf(here.dataset.key);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // as setas andam entre as fontes; com Shift, marcam
+      e.preventDefault();
+      const to = all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (e.shiftKey) {
+        const keys = markableEls().map((el) => el.dataset.key);
+        setMarked(rangeFrom(keyboard, keys, here.dataset.key, to, marked));
+        anchor = to;
+      } else keyboard.anchor = null;
+      focusKey(to);
+    } else if (e.key === ' ') { // espaço marca e desmarca a fonte com o foco
+      e.preventDefault();
+      const [source] = sourcesByKey([here.dataset.key]);
+      if (source) { keyboard.anchor = null; toggle(source); focusKey(source.key); }
+    } else if (e.key !== 'Shift') keyboard.anchor = null;
+  };
   draw();
 }

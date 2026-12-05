@@ -6,7 +6,9 @@
 - ``multiple-join``: a chave do Multiple Join, sugerida, e as colunas que ganham prefixo;
 - ``multiple-join-explica``: "casaram X de Y" por entrada e as tabelas lado a lado;
 - ``multiple-join-conta``: antes de executar, quantas linhas vão sair e a entrada que repete a chave;
-- ``varias-fontes-painel`` e ``varias-fontes``: fontes marcadas no painel e a pergunta "Como colocar no fluxo?".
+- ``varias-fontes-painel`` e ``varias-fontes``: fontes marcadas no painel, arrastando o mouse pela coluna dos ícones, e
+  a pergunta "Como colocar no fluxo?";
+- ``escolher-varias``: três fontes marcadas na janela Escolher a fonte do Input Data (RF-6027).
 
 Os caminhos das pastas ficam na temporária do gerador, que o ``shot`` troca por ``D:\\Dados`` no print.
 """
@@ -270,11 +272,13 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
     pg.locator("#leftPanel .tab[data-tab=data]").click()
     pg.locator('#leftPanel input[aria-label="Buscar fonte"]').fill("2026")
     pg.wait_for_timeout(300)
-    for name in FONTES:
-        pg.locator(f'#leftPanel .dataset-item[data-key="file:{name}"] .dataset-main').click(
-            modifiers=["Control"]
-        )
-    pg.mouse.move(800, 900)
+    # Segurando o mouse na coluna dos ícones e arrastando: o retângulo marca as três (o print sai no meio do arrasto).
+    icons = [pg.locator(f'#leftPanel .dataset-item[data-key="file:{n}"] .dataset-icon').bounding_box() for n in FONTES]
+    top, bottom = min(icons, key=lambda b: b["y"]), max(icons, key=lambda b: b["y"])
+    pg.mouse.move(top["x"] - 2, top["y"] - 4)
+    pg.mouse.down()
+    pg.mouse.move(top["x"] + 4, top["y"] + 10, steps=3)
+    pg.mouse.move(bottom["x"] + bottom["width"] + 40, bottom["y"] + bottom["height"] - 6, steps=10)
     pg.wait_for_timeout(300)
     _quiet(pg)
     panel = pg.locator("#leftPanel").bounding_box()
@@ -283,6 +287,8 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
         "varias-fontes-painel",
         clip={"x": panel["x"], "y": panel["y"], "width": panel["width"], "height": 520},
     )
+    pg.mouse.up()
+    pg.wait_for_timeout(200)
     pg.locator("#leftPanel .dataset-bar button", has_text="Inserir no fluxo").click()
     dlg = pg.locator("dialog[open]", has_text="Como colocar")
     dlg.wait_for(timeout=5000)
@@ -292,4 +298,20 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
     _quiet(pg)
     shot(dlg, "varias-fontes")
     dlg.locator("button", has_text="Cancelar").click()
+    pg.wait_for_timeout(300)
+    # RF-6027: na janela Escolher a fonte do Input Data, as mesmas três marcadas.
+    node = pg.evaluate("() => window.__A.addNode('io.input_data', 200, 200, {}).id")
+    _configure(pg, node)
+    pg.locator("#leftPanel .src-card button").first.click()
+    picker = pg.locator("dialog[open]", has_text="Escolher a fonte")
+    picker.wait_for(timeout=5000)
+    picker.locator('input[aria-label="Buscar fonte"]').fill("2026")
+    pg.wait_for_timeout(300)
+    for name in FONTES:
+        picker.locator(f'.sp-item[data-value="{name}"]').click(modifiers=["Control"])
+    pg.wait_for_timeout(400)  # a prévia da última marcada
+    pg.mouse.move(5, 5)
+    _quiet(pg)
+    shot(picker, "escolher-varias")
+    picker.locator("button", has_text="Cancelar").click()
     pg.wait_for_timeout(300)

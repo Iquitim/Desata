@@ -328,6 +328,8 @@ function sourceContext(n, spec) {
     isQuery,
     fileOptions: !isQuery,
     onNewQuery: () => openQueryEditor({ onSaved: (saved) => setSource(n, `${QUERY_PREFIX}${saved.id}`) }),
+    // Várias fontes na janela Escolher a fonte (spec 060, RF-6027): esta caixa fica com a #1.
+    onPickMany: (sources) => import('./multi_insert.js').then(({ openMultiInsert }) => openMultiInsert(sources, { from: n.id })),
   };
   if (isJira || isFolder) return ctx; // o cadastro fica na vista Dados
   if (isApi) {

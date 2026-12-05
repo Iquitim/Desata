@@ -131,7 +131,7 @@ e roda localmente.
   sozinha os arquivos novos, ou cada arquivo como uma fonte separada. A pasta é lida onde está. Dá para **soltar a
   pasta** do Explorer na vista Dados ou no Designer, e o quadro **Na pasta** mostra os tipos e os nomes parecidos que
   há nela, com o padrão já ajustado e um clique para usar.
-- **Várias fontes de uma vez**: marque fontes no painel (Ctrl e Shift) e insira ou arraste todas juntas; **Como
+- **Várias fontes de uma vez**: marque fontes no painel ou na janela Escolher a fonte do Input Data (Ctrl, Shift, Shift+↓ ou segurando e arrastando o mouse) e insira ou arraste todas juntas; **Como
   colocar no fluxo?** mostra o desenho de cada forma (caixas separadas numa etapa, Union, Join ou Multiple Join), com
   a ordem e a chave sugerida.
 - **Leitor de PDF**: marque no próprio documento o valor ou a tabela e veja a coluna nascer na hora,

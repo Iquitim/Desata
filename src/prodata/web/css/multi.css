@@ -51,9 +51,30 @@
 .dataset-item:hover .dataset-check:not(:disabled) + svg, .dataset-check:checked + svg, .dataset-check:focus-visible + svg,
 .dataset-list.marking .dataset-check:not(:disabled) + svg { visibility: hidden; }
 .dataset-item.marked { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
-.dataset-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 6px 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.dataset-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 6px 0; padding: 6px 8px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
 .dataset-bar[hidden] { display: none; }
 .dataset-bar-count { flex: 1 1 100%; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); }
+
+/* Várias fontes na janela Escolher a fonte (RF-6027): a caixa de seleção aparece no lugar do ícone, como no painel */
+.sp-item-icon { position: relative; }
+.sp-check { position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; opacity: 0; cursor: pointer; accent-color: var(--accent); }
+.sp-item:hover .sp-check:not(:disabled), .sp-check:focus-visible, .sp-check:checked,
+.sp-list.marking .sp-check:not(:disabled) { opacity: 1; }
+.sp-item:hover .sp-check:not(:disabled) + svg, .sp-check:checked + svg, .sp-check:focus-visible + svg,
+.sp-list.marking .sp-check:not(:disabled) + svg { visibility: hidden; }
+.sp-item.marked { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
+.sp-list.grid .sp-item.marked { box-shadow: inset 0 0 0 1px var(--accent); }
+.sp-marked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 12px; border-top: 1px solid var(--accent); background: var(--accent-weak); }
+.sp-marked[hidden] { display: none; }
+.sp-marked b { font-size: var(--fs-sm); color: var(--accent); }
+.sp-marked .field-help { flex: 1; margin: 0; }
+.mi-from { margin-top: 8px; }
+
+/* Arrastar o mouse para marcar (RF-6021, RF-6027): o retângulo, como no Explorer do Windows */
+.sp-list, .dataset-list { position: relative; }
+.lasso { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.lassoing, .lassoing * { user-select: none; cursor: crosshair; }
+.dataset-icon { cursor: crosshair; }
 
 /* Como colocar no fluxo (RF-6023..6025) */
 .mi-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; margin: 0; padding: 2px; overflow: auto; list-style: none; }

@@ -341,7 +341,7 @@ function template(field, value, set, ctx, id) {
 function dataset(field, value, set, ctx) {
   return sourceCard(value, set, [
     ctx.onPreview ? button({ icon: ctx.isQuery ? 'edit' : 'eye', title: ctx.isQuery ? 'Editar a fonte e ver prévia' : 'Pré-visualizar e ajustar leitura', disabled: !value, onClick: ctx.onPreview }) : null,
-  ].filter(Boolean));
+  ].filter(Boolean), { onPickMany: ctx.onPickMany || null });
 }
 
 /** API usada pelo API Loop: só as que pedem {coluna} fazem sentido aqui. */
