@@ -474,10 +474,10 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Segurança | Abertura protegida, conectores só leitura, senhas fora do disco e a API recusando outros sites e endereços | `test_trust.py`, `test_api_protection.py`, `test_connectors.py` |
 | Confiança (0.9.3) | Formato das fontes, troca de coluna, parada sem ninguém olhando, versões anteriores | `test_schema_drift.py`, `test_versions.py` |
 | Equipe (0.9.4) | Assinaturas e papéis (inclusive as tentativas de burlar), marcas de edição, versões com autor, conflito, cópias de conflito, envio adiado, versão oficial e agendamentos do time, com um simulador de sincronização | `test_team_*.py`, `test_sync_sim.py` |
-| Equipe e limpeza (0.9.5) | Definições da equipe sem segredo e assinadas, comentários como eventos assinados, juntar caixa por caixa, recomendações de limpeza e o benchmark | `test_team_definitions.py`, `test_team_comments.py`, `test_team_merge.py`, `test_cleaning.py`, `test_benchmark.py` |
+| Equipe e limpeza (0.9.5) | Definições da equipe sem segredo e assinadas, comentários como eventos assinados, juntar caixa por caixa, recomendações de limpeza (cada Corrigir insere uma caixa que existe e tira o problema) e o benchmark | `test_team_definitions.py`, `test_team_comments.py`, `test_team_merge.py`, `test_cleaning.py`, `test_benchmark.py` |
 | Dados públicos (0.9.6) | Catálogo e hosts fixos, cache e leitura guardada sem rede, download do CNPJ com retomada, extração segura (zip slip, bomba, CRC), filtro na leitura, orçamento de memória, receitas e Join pela data anterior conferidos com o SQL | `test_catalog_*.py`, `test_sql_equivalence.py` |
 | Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
-| Qualidade do código | Nenhum arquivo passa de 800 linhas, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py` |
+| Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 
 - **No dia a dia**, `scripts/testar.py` roda só os testes afetados pela mudança (pytest-testmon), sem os lentos, em
@@ -580,7 +580,7 @@ O projeto segue SDD no formato do [GitHub Spec Kit](https://github.com/github/sp
 | [057](specs/057-arquivo-do-fluxo/spec.md) | Arquivo do fluxo com a marca (extensão, ícone, dois cliques) e acabamentos da leitura |
 | [058](specs/058-cnpj-alfanumerico/spec.md) | CNPJ alfanumérico em todo o programa e leitura que não perde valor em silêncio |
 | [059](specs/059-marca-privada/spec.md) | Marca privada fora do repositório público, publicada só quando pedida |
-| [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas, Union com várias entradas e Multiple Join (com a conta de linhas antes de executar), e o SQL dessas caixas que roda também no Fabric |
+| [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas (no painel e na janela Escolher a fonte, também arrastando o mouse), Union com várias entradas e Multiple Join (com a conta de linhas antes de executar), e o SQL dessas caixas que roda também no Fabric |
 
 Para adicionar uma ferramenta, veja [docs/nova-ferramenta.md](docs/nova-ferramenta.md).
 
