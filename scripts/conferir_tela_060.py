@@ -496,7 +496,26 @@ def varias_fontes(pg: Page) -> None:
     dialog.locator("button", has_text="Cancelar").click()
 
 
+def paleta(pg: Page) -> None:
+    """Na paleta, o ponto de várias entradas aparece como N, numa linha só, como nas outras ferramentas."""
+    base.new_flow(pg)
+    for name, want in (("Union", "N → O"), ("Multiple Join", "N → J")):
+        item = pg.locator(".tool-item").filter(has=pg.get_by_text(name, exact=True)).first
+        item.scroll_into_view_if_needed()
+        sig = item.locator(".tool-sig")
+        text = sig.inner_text().strip()
+        height = (sig.bounding_box() or {"height": 99})["height"]
+        check(f"{name}: assinatura {want} numa linha", text == want and height < 24, (text, height))
+    tip = (
+        pg.locator(".tool-item").filter(has=pg.get_by_text("Union", exact=True)).first.get_attribute("title")
+        or ""
+    )
+    check("a dica explica o N", "N: várias entradas no mesmo ponto" in tip, tip[:120])
+    _shots(pg, "paleta-n", ".palette-list")
+
+
 CHECKS_060 = {
+    "paleta": paleta,
     "varias_fontes": varias_fontes,
     "multiple_join": multiple_join,
     "union_varias": union_varias,

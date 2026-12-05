@@ -8,8 +8,15 @@ import { store } from './store.js';
 
 const collapsed = new Set(storage('prodata.palette.collapsed', []));
 
+// As portas de um ponto de várias entradas (Union, Multiple Join) viram um "N" só: listar 1·2·3…21 estourava a linha.
 function signature(tool) {
-  const ins = tool.inputs.filter((p) => !p.when).map((p) => p.label).join('·');
+  const seen = new Set();
+  const ins = tool.inputs.filter((p) => !p.when).map((p) => {
+    if (!p.group) return p.label;
+    if (seen.has(p.group)) return null;
+    seen.add(p.group);
+    return 'N';
+  }).filter(Boolean).join('·');
   const outs = tool.outputs.map((p) => p.label).join('·');
   return ins ? `${ins} → ${outs}` : `→ ${outs}`;
 }
@@ -20,7 +27,7 @@ function toolItem(tool) {
     class: 'tool-item',
     draggable: 'true',
     dataset: { category: tool.category },
-    title: `${tool.description}\n\nClique para adicionar ou arraste para o canvas (solte sobre um fio para inserir no meio).`,
+    title: `${tool.description}${tool.inputs.some((p) => p.group) ? '\n\nN: várias entradas no mesmo ponto, numeradas #1, #2…' : ''}\n\nClique para adicionar ou arraste para o canvas (solte sobre um fio para inserir no meio).`,
     ondragstart: (e) => {
       e.dataTransfer.setData(DND_TOOL, tool.type);
       e.dataTransfer.effectAllowed = 'copy';
