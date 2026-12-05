@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 import conferir_tela as base
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 
 check = base.check
 
@@ -347,7 +347,157 @@ def multiple_join(pg: Page) -> None:
     )
 
 
+FONTES = {
+    "mf_clientes.csv": "id,nome,uf\n1,Ana,SP\n2,Bia,RJ\n3,Caio,MG\n",
+    "mf_vendas.csv": "id,valor,uf\n1,10,SP\n2,20,RJ\n5,7,BA\n",
+    "mf_metas.csv": "id,meta\n1,100\n3,300\n",
+}
+NODES = "() => window.__S.store.workflow.nodes.map((n) => [n.type, n.config.dataset || '', JSON.stringify(n.config.keys || null)])"
+EDGES_TO = "id => window.__S.store.workflow.edges.filter((e) => e.target === id).map((e) => [window.__S.store.workflow.nodes.find((n) => n.id === e.source).config.dataset, e.targetHandle]).sort((a, b) => a[1].localeCompare(b[1]))"
+
+
+def _item(pg: Page, name: str) -> Locator:
+    return pg.locator(f'#leftPanel .dataset-item[data-key="file:{name}"]')
+
+
+def _mark(pg: Page, *names: str) -> None:
+    for name in names:
+        _item(pg, name).locator(".dataset-main").click(modifiers=["Control"])
+
+
+def _insert(pg: Page, mode: str) -> None:
+    pg.locator("#leftPanel .dataset-bar button", has_text="Inserir no fluxo").click()
+    dialog = pg.locator(".dialog", has_text="Como colocar")
+    dialog.wait_for(timeout=5000)
+    dialog.locator(f'.xb-shape[data-mode="{mode}"]').click()
+    pg.wait_for_function(
+        "() => !document.querySelector('.dialog .xb-result')?.textContent.includes('Lendo')", timeout=10000
+    )
+
+
+def varias_fontes(pg: Page) -> None:
+    """RF-6021..6026: marcar várias fontes no painel e colocar como caixas, Union, Join ou Multiple Join."""
+    for name, text in FONTES.items():
+        pg.evaluate(base.UPLOAD, [name, text])
+    pg.evaluate("() => import('/static/js/datasets.js').then((m) => m.refreshDatasets())")
+    base.new_flow(pg)
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    pg.locator('#leftPanel input[aria-label="Buscar fonte"]').fill("mf_")
+    pg.wait_for_timeout(300)
+    _mark(pg, "mf_vendas.csv", "mf_clientes.csv")
+    bar = pg.locator("#leftPanel .dataset-bar")
+    check(
+        "Ctrl+clique marca e mostra a barra",
+        bar.is_visible() and "2 fontes marcadas" in bar.inner_text(),
+        bar.inner_text(),
+    )
+    check("Ctrl+clique não abre a vista Dados", pg.evaluate("() => window.__S.store.view") != "data")
+    _item(pg, "mf_metas.csv").locator(".dataset-main").click(modifiers=["Shift"])
+    check("Shift+clique marca até a fonte", pg.locator("#leftPanel .dataset-item.marked").count() == 3)
+    _shots(pg, "varias-fontes-painel", "#leftPanel")
+    pg.locator("#leftPanel .dataset-item.marked .dataset-main").first.focus()
+    pg.keyboard.press("Escape")
+    check(
+        "Esc desmarca tudo",
+        pg.locator("#leftPanel .dataset-item.marked").count() == 0 and not bar.is_visible(),
+    )
+    _item(pg, "mf_clientes.csv").hover()
+    _item(pg, "mf_clientes.csv").locator(".dataset-check").click()
+    _mark(pg, "mf_vendas.csv", "mf_metas.csv")
+    before = len(pg.evaluate(NODES))
+    _insert(pg, "join")
+    dialog = pg.locator(".dialog", has_text="Como colocar")
+    check(
+        "três fontes: o Join vira Multiple Join", "Multiple Join" in dialog.locator(".xb-shapes").inner_text()
+    )
+    key = dialog.locator(".mi-key select").input_value()
+    check("a chave comum (id) vem sugerida", key == "id", key)
+    _shots(pg, "varias-fontes-join", ".dialog")
+    dialog.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    nodes = pg.evaluate(NODES)
+    multi = [n for n in nodes if n[0] == "transform.join_multi"]
+    check(
+        "cria as 3 fontes e o Multiple Join com a chave",
+        len(nodes) == before + 4 and multi and multi[0][2] == '[{"columns":["id"]}]',
+        nodes[-4:],
+    )
+    jid = pg.evaluate("() => window.__S.store.selection.nodeId")
+    got = pg.evaluate(EDGES_TO, jid)
+    check(
+        "ligadas na ordem em que foram marcadas",
+        got == [["mf_clientes.csv", "in1"], ["mf_vendas.csv", "in2"], ["mf_metas.csv", "in3"]],
+        got,
+    )
+    pg.keyboard.press("Escape")
+    pg.locator("#canvas").click(position={"x": 30, "y": 30})
+    pg.keyboard.press("Control+z")
+    pg.wait_for_timeout(300)
+    check("Ctrl+Z desfaz a inserção inteira", len(pg.evaluate(NODES)) == before, len(pg.evaluate(NODES)))
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    _mark(pg, "mf_clientes.csv", "mf_vendas.csv")
+    _insert(pg, "join")
+    check("duas fontes: Join de sempre", "Multiple Join" not in dialog.locator(".xb-shapes").inner_text())
+    dialog.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    jid = pg.evaluate("() => window.__S.store.selection.nodeId")
+    join = pg.evaluate("id => window.__S.store.workflow.nodes.find((n) => n.id === id)", jid)
+    check(
+        "Join com L e R e a chave nos dois lados",
+        join["type"] == "transform.join" and join["config"]["keys"] == [{"left": "id", "right": "id"}],
+        join["config"].get("keys"),
+    )
+    check(
+        "#1 em L, #2 em R",
+        pg.evaluate(EDGES_TO, jid) == [["mf_clientes.csv", "L"], ["mf_vendas.csv", "R"]],
+        pg.evaluate(EDGES_TO, jid),
+    )
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    _mark(pg, "mf_clientes.csv", "mf_vendas.csv", "mf_metas.csv")
+    _insert(pg, "union")
+    warn = dialog.locator(".xb-chip.warn").all_inner_texts()
+    check(
+        "Union mostra as colunas que faltam em alguma fonte",
+        set(warn) == {"nome", "valor", "uf", "meta"},
+        warn,
+    )
+    _shots(pg, "varias-fontes-union", ".dialog")
+    dialog.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    uid = pg.evaluate("() => window.__S.store.selection.nodeId")
+    check(
+        "Union com as três no mesmo ponto",
+        [h for _, h in pg.evaluate(EDGES_TO, uid)] == ["in1", "in2", "in3"],
+    )
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    _mark(pg, "mf_clientes.csv", "mf_vendas.csv")
+    _insert(pg, "each")
+    dialog.locator("button", has_text="Criar").click()
+    pg.wait_for_timeout(400)
+    stages = pg.evaluate("() => (window.__S.store.workflow.containers || []).map((c) => c.title)")
+    check("Caixas separadas numa etapa", "2 fontes" in stages, stages)
+    base.run(pg)
+    out = pg.evaluate("id => window.__S.store.execution.node_results[id]?.anchors?.out?.row_count", uid)
+    check("o Union criado executa", out == 8, out)
+    pg.locator("#leftPanel .tab[data-tab=data]").click()
+    _mark(pg, "mf_clientes.csv", "mf_metas.csv")
+    dropped = pg.evaluate("""() => { const dt = new DataTransfer();
+      const item = document.querySelector('#leftPanel .dataset-item.marked');
+      item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const svg = document.querySelector('#canvas'); const r = svg.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + 80 };
+      svg.dispatchEvent(new DragEvent('dragover', at)); svg.dispatchEvent(new DragEvent('drop', at));
+      return dt.types.includes('application/x-prodata-sources'); }""")
+    dialog.wait_for(timeout=5000)
+    check(
+        "arrastar uma marcada leva todas",
+        dropped and "2 fontes" in dialog.locator(".dialog-title, h2").first.inner_text(),
+    )
+    dialog.locator("button", has_text="Cancelar").click()
+
+
 CHECKS_060 = {
+    "varias_fontes": varias_fontes,
     "multiple_join": multiple_join,
     "union_varias": union_varias,
     "na_pasta": na_pasta,

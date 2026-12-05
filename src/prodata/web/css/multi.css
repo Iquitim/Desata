@@ -42,3 +42,26 @@
 .x-mj-bar small { grid-column: 1 / -1; color: var(--text-3); }
 .x-mj-bar .x-mj-mult { color: var(--warn); }
 .x-mj-bar .x-mj-mult.expected { color: var(--text-3); }
+
+/* Fontes marcadas no painel (RF-6021, RF-6022) */
+.dataset-check { position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; opacity: 0; cursor: pointer; accent-color: var(--accent); }
+.dataset-icon { position: relative; }
+.dataset-item:hover .dataset-check:not(:disabled), .dataset-check:focus-visible, .dataset-check:checked,
+.dataset-list.marking .dataset-check:not(:disabled) { opacity: 1; }
+.dataset-item:hover .dataset-check:not(:disabled) + svg, .dataset-check:checked + svg, .dataset-check:focus-visible + svg,
+.dataset-list.marking .dataset-check:not(:disabled) + svg { visibility: hidden; }
+.dataset-item.marked { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
+.dataset-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 6px 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.dataset-bar[hidden] { display: none; }
+.dataset-bar-count { flex: 1 1 100%; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); }
+
+/* Como colocar no fluxo (RF-6023..6025) */
+.mi-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; margin: 0; padding: 2px; overflow: auto; list-style: none; }
+.mi-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; background: var(--surface-2); }
+.mi-text { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-sm); }
+.mi-text b { font-weight: 500; }
+.mi-r { color: var(--text-2); background: var(--surface-3); }
+.mi-key { display: grid; gap: 4px; }
+/* Union empilha linhas (faixas deitadas); Join junta colunas (faixas em pé) */
+.xb-art-box.mi-union { width: 26px; height: 26px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--cat-transform) 70%, var(--surface)) 0 6px, transparent 6px 8px); }
+.xb-art-box.mi-join { width: 38px; height: 18px; background: repeating-linear-gradient(to right, color-mix(in srgb, var(--cat-transform) 70%, var(--surface)) 0 11px, transparent 11px 13.5px); }

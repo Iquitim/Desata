@@ -621,6 +621,7 @@ export const DND_TOOL = 'application/x-prodata-tool';
 export const DND_DATASET = 'application/x-prodata-dataset';
 export const DND_SHEET = 'application/x-prodata-sheet'; // aba do Excel (spec 056), junto com DND_DATASET
 export const DND_CONTAINER = 'application/x-prodata-container';
+export const DND_SOURCES = 'application/x-prodata-sources'; // várias fontes marcadas no painel (spec 060), junto com DND_DATASET
 
 function onDragOver(e) {
   const types = e.dataTransfer.types;
@@ -650,6 +651,11 @@ function onDrop(e) {
   const world = toWorld(e.clientX, e.clientY);
   const x = world.x - NODE_W / 2;
   const y = world.y - NODE_MIN_H / 2;
+  const many = e.dataTransfer.getData(DND_SOURCES);
+  if (many) { // várias fontes marcadas: pergunta como colocar, no ponto solto (RF-6022)
+    import('./multi_insert.js').then((m) => m.openMultiInsert(m.sourcesByKey(JSON.parse(many)), { at: world }));
+    return;
+  }
   if (dataset) {
     // Aba do Excel, ou arquivo com várias abas: a caixa já lê a aba, ou a pessoa escolhe como trazer (spec 056).
     if (!dropSource(dataset, e.dataTransfer.getData(DND_SHEET) || null, x, y)) addNode('io.input_data', x, y, withHeaderHint(dataset, '', { dataset, __label: sourceLabel(dataset) }));
