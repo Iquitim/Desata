@@ -239,7 +239,7 @@ e roda localmente.
   Union.
 - **Várias entradas no mesmo ponto**: o Union recebe até 32 fios num ponto só, numerados #1, #2… (reordenar e
   desligar sem apagar), e o **Multiple Join** junta até 10 tabelas pela mesma chave, com quantas linhas casaram em
-  cada uma e o aviso quando uma chave repetida multiplica as linhas.
+  cada uma, a conta de linhas antes de executar e o aviso de qual entrada repete a chave e multiplica as linhas.
 - **Rank** (top N por grupo, com três jeitos de tratar o empate), **média e soma móvel** na Multi-Row e **Append
   Fields** com a conta de linhas antes de executar. Nove **lições guiadas** no Manual.
 - **Agendador visual no Windows** (Arquivo › Agendar este fluxo…): frequência em botões, frase de resumo com a

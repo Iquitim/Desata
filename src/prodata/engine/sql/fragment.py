@@ -76,6 +76,9 @@ class Fragment:
     visual_sql: str | None = None
     data_warning: str = ""
     export_file: str = ""
+    # O mesmo resultado em SQL padrão, para o T-SQL e o Spark SQL do Fabric, quando o código do DuckDB usa um
+    # comando que só ele tem (spec 060, RF-6060: o ASOF JOIN). Conferido no DuckDB pelos testes.
+    portable_sql: str | None = None
 
 
 SqlFn = Callable[[SqlContext, Any], dict[str, Fragment]]

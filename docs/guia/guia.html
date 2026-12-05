@@ -1176,6 +1176,8 @@
     <div>
       <p>O esquema <strong>Como funciona</strong> mostra, para cada entrada, <strong>quantas linhas casaram</strong> com as outras, as tabelas lado a lado com as chaves que estão em todas em verde, e o resultado com a cor de cada entrada. Clicar numa barra abre os dados que chegam por aquela entrada.</p>
       <p>Os mesmos cuidados do Join valem aqui: chave que repete numa entrada multiplica as linhas, e o aviso diz em qual entrada e quantas linhas viraram quantas (se for esperado, marque em <strong>Avançado</strong>). Chave vazia nunca casa e é contada, e uma entrada sem nenhuma chave em comum com as outras é apontada pelo nome. O resultado é o mesmo de Joins em corrente, na memória, no grande volume e no banco.</p>
+      <p>Antes de executar, com as entradas já executadas, o painel faz a conta pela repetição da chave: <em>"Vai sair: 3 linhas"</em>. Quando uma entrada repete a chave e o resultado passa de 2× a maior entrada, o aviso fica amarelo e diz qual entrada e de quantas para quantas linhas, com <strong>Ver os dados</strong> dela. A mesma conta abre espaço na memória antes de a caixa rodar.</p>
+      <figure style="margin:6pt 0 0; max-width:60%"><div class="frame"><img src="../../src/prodata/web/manual/img/multiple-join-conta.png" alt="Conta de linhas do Multiple Join antes de executar, com a entrada que repete a chave"></div></figure>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/multiple-join-explica.png" alt="Esquema do Multiple Join com casaram X de Y por entrada"></div><figcaption>Casaram 2 de 3 clientes. O 102 aparece duas vezes em Vendas, e a linha se repete no resultado.</figcaption></figure>
   </div>
@@ -1198,7 +1200,7 @@
         <li>O Join avisa quantas linhas usaram uma data anterior, e a coluna da data da direita mostra qual foi.</li>
         <li>Data da esquerda antes de qualquer valor da direita sai pela <strong>L</strong>, como em qualquer Join.</li>
       </ul>
-      <p>É o que a receita <strong>Converter para dólar pela PTAX</strong> usa (capítulo 8). Na aba SQL, vira um <code>ASOF JOIN</code>.</p>
+      <p>É o que a receita <strong>Converter para dólar pela PTAX</strong> usa (capítulo 8). Na aba SQL, vira um <code>ASOF JOIN</code> no DuckDB; no Spark SQL e no T-SQL do Fabric, que não têm esse comando, a mesma escolha sai com <code>ROW_NUMBER()</code>.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/join-anterior.png" alt="Join com a opção data anterior mais próxima"></div><figcaption>Venda no sábado com a cotação de sexta, e o aviso de quantas linhas usaram o dia anterior.</figcaption></figure>
   </div>

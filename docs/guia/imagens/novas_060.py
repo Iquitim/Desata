@@ -5,6 +5,7 @@
 - ``union-varias``: três fios no mesmo ponto do Union, com os números, o bloco Entradas e a explicação;
 - ``multiple-join``: a chave do Multiple Join, sugerida, e as colunas que ganham prefixo;
 - ``multiple-join-explica``: "casaram X de Y" por entrada e as tabelas lado a lado;
+- ``multiple-join-conta``: antes de executar, quantas linhas vão sair e a entrada que repete a chave;
 - ``varias-fontes-painel`` e ``varias-fontes``: fontes marcadas no painel e a pergunta "Como colocar no fluxo?".
 
 Os caminhos das pastas ficam na temporária do gerador, que o ``shot`` troca por ``D:\\Dados`` no print.
@@ -121,12 +122,19 @@ def _panel_at(pg: Any, selector: str, shot: Shot, name: str, height: int = 0) ->
         shot(pg.locator("#leftPanel"), name)
         return
     box = pg.locator("#leftPanel").bounding_box()
-    shot(pg, name, clip={"x": box["x"], "y": box["y"], "width": box["width"], "height": min(height, box["height"])})
+    shot(
+        pg,
+        name,
+        clip={"x": box["x"], "y": box["y"], "width": box["width"], "height": min(height, box["height"])},
+    )
 
 
 def _wide_panel(pg: Any, width: int = 0) -> None:
     """Painel da esquerda mais largo, como quem puxa o divisor: as tabelas das entradas cabem lado a lado."""
-    pg.evaluate("w => w ? document.documentElement.style.setProperty('--left-w', w + 'px') : document.documentElement.style.removeProperty('--left-w')", width)
+    pg.evaluate(
+        "w => w ? document.documentElement.style.setProperty('--left-w', w + 'px') : document.documentElement.style.removeProperty('--left-w')",
+        width,
+    )
     pg.wait_for_timeout(300)
 
 
@@ -232,6 +240,22 @@ def _multiple_join(pg: Any, shot: Shot) -> None:
     _panel_at(pg, ".field:has(.mk-wrap)", shot, "multiple-join", 400)
     pg.locator("#leftPanel .x-mj-bar").first.wait_for(timeout=10000)
     _panel_at(pg, "details:has(> .x-head)", shot, "multiple-join-explica", 720)
+    # RF-6059: a conta antes de executar. Uma quarta tabela repete a chave; trocar o modo deixa a caixa por executar.
+    contatos = _tables(pg, [("Contatos", ["id_cliente", "telefone"],
+                             [["101", "1111"], *[["102", f"22{k}"] for k in range(6)]], 80, 480)])  # fmt: skip
+    _fit(pg)
+    _wire(pg, contatos[0], j)
+    _run(pg)
+    _configure(pg, j)
+    keep = pg.locator("#leftPanel select").filter(has=pg.locator("option", has_text="Tudo de todas"))
+    keep.select_option(label=keep.locator("option", has_text="Tudo de todas").inner_text())
+    pg.locator("#leftPanel .mj-estimate .banner-warn").wait_for(timeout=10000)
+    banner = pg.locator("#leftPanel .mj-estimate .banner")
+    banner.scroll_into_view_if_needed()
+    _quiet(pg)
+    box, panel = banner.bounding_box(), pg.locator("#leftPanel").bounding_box()
+    clip = {"x": panel["x"], "y": box["y"] - 10, "width": panel["width"], "height": box["height"] + 20}
+    shot(pg, "multiple-join-conta", clip=clip)
     _wide_panel(pg)
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 import duckdb
@@ -31,6 +32,8 @@ from prodata.nodes.combine import (
     multiplication_warning,
     type_clash,
 )
+from prodata.nodes.join_previous_sql import indent as _indent
+from prodata.nodes.join_previous_sql import previous_portable, previous_sql
 from prodata.nodes.prep import SelectField, apply_select
 from prodata.nodes.prep_sql import ORDER_NOTE, select_items, selected_names
 
@@ -577,15 +580,21 @@ def join_sql(ctx: SqlContext, cfg: JoinConfig) -> dict[str, Fragment]:
     only_right = "SELECT r.*\nFROM {b} AS r\nWHERE NOT EXISTS (\n  SELECT 1 FROM {a} AS l WHERE {c}\n)"
     names = {"a": q(left.block), "b": q(right.block), "c": condition}
     explain = f"Junta por {label} e mantém as linhas que casaram" + (f"; {', '.join(what)}" if what else "")
+    portable: dict[str, str] = {}
     if cfg.match == "previous":  # data anterior mais próxima (spec 049): ASOF JOIN do DuckDB
-        sides, only_right, names = _previous_sql(left.block, right.block, keys)
+        sides, only_right, names = previous_sql(left.block, right.block, keys)
+        portable = previous_portable(left.block, right, keys, items)
         explain = f"Junta pela data anterior mais próxima ({label})" + (
             f"; {', '.join(what)}" if what else ""
         )
     out = {
         "L": Fragment(only.format(**names), f"Linhas da esquerda sem par em {label}"),
-        "J": Fragment(f"SELECT\n  {join_list(items)}\n{sides}", explain),
-        "R": Fragment(only_right.format(**names), f"Linhas da direita sem par em {label}"),
+        "J": Fragment(f"SELECT\n  {join_list(items)}\n{sides}", explain, portable_sql=portable.get("J")),
+        "R": Fragment(
+            only_right.format(**names),
+            f"Linhas da direita sem par em {label}",
+            portable_sql=portable.get("R"),
+        ),
     }
     if cfg.stack != "none":
         stacked = {
@@ -597,36 +606,31 @@ def join_sql(ctx: SqlContext, cfg: JoinConfig) -> dict[str, Fragment]:
     return out
 
 
-def _previous_sql(left: str, right: str, keys: list[JoinKey]) -> tuple[str, str, dict[str, str]]:
-    """A junção pela data anterior mais próxima em SQL: o J com ASOF JOIN; o L, quem não tem data anterior; o R,
-    as linhas da direita que nenhuma da esquerda escolheu."""
-    same = [f"l.{q(k.left)} = r.{q(k.right)}" for k in keys[:-1]]
-    last = keys[-1]
-    condition = " AND ".join([*same, f"r.{q(last.right)} <= l.{q(last.left)}"])
-    newer = " AND ".join([*(f"r2.{q(k.right)} = r.{q(k.right)}" for k in keys[:-1]),
-                          f"r2.{q(last.right)} > r.{q(last.right)}", f"r2.{q(last.right)} <= l.{q(last.left)}"])  # fmt: skip
-    on = " AND ".join([*same, f"l.{q(last.left)} >= r.{q(last.right)}"])
-    sides = f"FROM {q(left)} AS l\nASOF JOIN {q(right)} AS r\n  ON {on}"
-    only_right = (
-        "SELECT r.*\nFROM {b} AS r\nWHERE NOT EXISTS (\n  SELECT 1 FROM {a} AS l WHERE {c}\n"
-        "    AND NOT EXISTS (SELECT 1 FROM {b} AS r2 WHERE "
-        + newer.replace("{", "{{").replace("}", "}}")
-        + ")\n)"
-    )
-    return sides, only_right, {"a": q(left), "b": q(right), "c": condition}
-
-
 def stack_sql(
     parts: dict[str, Fragment], chosen: str, column: str, columns: dict[str, list[str]]
 ) -> Fragment:
     """Saída U em SQL: cada saída escolhida vira uma consulta, empilhadas pelo nome com as colunas escritas
-    (``columns``: as de cada saída), para rodar também no Fabric."""
-    pieces = [
-        (columns[p], {column: f"'{p}'"} if column else {}, f"(\n{_indent(parts[p].sql)}\n) AS {q('u_' + p)}")
-        for p in chosen
-    ]
+    (``columns``: as de cada saída), para rodar também no Fabric. Se alguma parte tem a versão portátil (a data
+    anterior mais próxima), a U também ganha a dela."""
+
+    def stack(pick: Callable[[Fragment], str]) -> str:
+        pieces = [
+            (
+                columns[p],
+                {column: f"'{p}'"} if column else {},
+                f"(\n{_indent(pick(parts[p]))}\n) AS {q('u_' + p)}",
+            )
+            for p in chosen
+        ]
+        return union_all_by_name(pieces)
+
+    portable = (
+        stack(lambda f: f.portable_sql or f.sql) if any(parts[p].portable_sql for p in chosen) else None
+    )
     return Fragment(
-        union_all_by_name(pieces), f"Empilha as saídas {' + '.join(chosen)} pelo nome das colunas"
+        stack(lambda f: f.sql),
+        f"Empilha as saídas {' + '.join(chosen)} pelo nome das colunas",
+        portable_sql=portable,
     )
 
 
@@ -735,7 +739,3 @@ def sql_query_sql(ctx: SqlContext, cfg: SqlConfig) -> dict[str, Fragment]:
             ["A consulta foi escrita à mão: revise se ela depende de algo do DuckDB."],
         )
     }
-
-
-def _indent(sql: str) -> str:
-    return "\n".join(f"  {line}" for line in sql.splitlines())

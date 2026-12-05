@@ -231,6 +231,7 @@ export const api = {
   sqlGenerate: (workflow, selection = [], temporaryNode = null, dialect = 'duckdb') =>
     request('POST', '/api/sql/generate', { workflow, selection, temporary_node: temporaryNode, dialect }),
   sqlVerify: (workflow) => request('POST', '/api/sql/verify', { workflow }),
+  joinMultiEstimate: (workflow, nodeId) => request('POST', '/api/join-multi/estimate', { workflow, node_id: nodeId }),
   trustState: (workflow) => request('POST', '/api/trust/state', { workflow }),
   usage: () => request('GET', '/api/usage'),
   organization: () => request('GET', '/api/organization'),

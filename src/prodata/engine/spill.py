@@ -13,13 +13,15 @@ Só sai da memória o que está gravado no disco: dali ele volta quando alguém 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 import polars as pl
 
 from prodata.domain.execution import NodeResult
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine.metrics import process_memory
+from prodata.nodes.base import in_group
+from prodata.nodes.join_multi import estimate
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +42,8 @@ def _estimate(spec_type: str, cfg: Any, inputs: dict[str, pl.DataFrame]) -> int:
     try:
         if spec_type == "transform.join" and "L" in inputs and "R" in inputs and cfg.match == "exact":
             return _join_bytes(inputs["L"], inputs["R"], cfg) + sizes["L"] + sizes["R"]
+        if spec_type == "transform.join_multi":
+            return _join_multi_bytes(inputs, cfg)
         if spec_type == "transform.summarize" and "in" in inputs:
             return _summary_bytes(inputs["in"], cfg)
     except (pl.exceptions.PolarsError, KeyError, ValueError) as exc:  # a caixa dá o erro dela ao executar
@@ -59,6 +63,16 @@ def _join_bytes(left: pl.DataFrame, right: pl.DataFrame, cfg: Any) -> int:
     rc = right.lazy().group_by(right_on).len("r")
     rows = lc.join(rc, left_on=left_on, right_on=right_on).select((pl.col("l") * pl.col("r")).sum()).collect()
     return int((rows.item() or 0) * (_width(left) + _width(right)))
+
+
+def _join_multi_bytes(inputs: dict[str, pl.DataFrame], cfg: Any) -> int:
+    """As linhas do Multiple Join pela repetição da chave em corrente (spec 060, RF-6059) × a largura de todas."""
+    ports = in_group(inputs, "in")
+    if len(ports) < 2:
+        return sum(int(df.estimated_size()) for df in inputs.values())
+    tables = [inputs[p] for p in ports]
+    rows = cast(int, estimate(tables, ports, cfg)["rows"])
+    return int(rows * sum(_width(t) for t in tables)) + sum(int(t.estimated_size()) for t in tables)
 
 
 def _summary_bytes(table: pl.DataFrame, cfg: Any) -> int:

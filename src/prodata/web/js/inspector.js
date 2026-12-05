@@ -13,7 +13,7 @@ import { chooseDataFile, chooseFolder, isDesktop, reveal } from './desktop.js';
 import { button, debounce, fmt, h } from './dom.js';
 import { explainerEl } from './explainers.js';
 import { groupInputsBlock } from './group_inputs.js';
-import { multiEntries, multiJoinColumns } from './join_multi_ui.js';
+import { multiEntries, multiJoinColumns, multiJoinEstimate } from './join_multi_ui.js';
 import { APPEND_MAX, appendEstimate } from './explainers_window.js';
 import { isGuided, recipeOf, recipePatch } from './multirow_recipes.js';
 import { renderFields } from './fields.js';
@@ -478,6 +478,8 @@ function nodePanel(n) {
   // Esquema visual (Cross Tab, Transpose, Join): redesenha quando a configuração muda (spec 015).
   const explainer = spec.explainer ? explainerEl(n, spec) : null;
   const refreshExplainer = debounce(() => explainer?.refresh(), 200);
+  const estimate = n.type === 'transform.join_multi' ? multiJoinEstimate(n, banner) : null; // RF-6059
+  const refreshEstimate = debounce(() => estimate?.refresh(), 400);
   const recipeFormula = multirow ? formulaBox(n, () => onChange(['recipe'], 'custom')) : null;
   const onChange = (path, value) => {
     if (n.type === 'io.input_data' && path.length === 1 && path[0] === 'dataset') {
@@ -494,6 +496,7 @@ function nodePanel(n) {
       if (path[0] === 'base' && nodeContext(n).columns()?.length) { render(); return; }
     }
     refreshExplainer();
+    refreshEstimate();
     const nested = path.length > 1 && path.some((k) => typeof k === 'string' && controlling.has(k) && k !== path[0]);
     const redraw = nested || path.length === 1
       && (controlling.has(path[0]) || (Array.isArray(value) && !['grid'].includes(spec.config_fields.find((f) => f.name === path[0])?.widget)));
@@ -538,6 +541,7 @@ function nodePanel(n) {
     sourceBanner(n),
     titleHint(n, spec),
     n.type === 'transform.append_fields' ? appendBanner(n) : null,
+    estimate,
     groupInputsBlock(n, { base: n.type === 'transform.join_multi' }), // ponto de várias entradas (spec 060)
     lead.length ? roFields(h('div', { class: 'pad' }, renderFields(lead, n.config, onChange, leadContext(n, multirow)))) : null,
     recipeFormula,

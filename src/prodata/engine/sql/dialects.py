@@ -56,7 +56,14 @@ def _step(plan: SqlPlan, part: Part, dialect: str) -> Part:
     block = plan.blocks[part.block]
     cte = not part.text.lstrip().upper().startswith("CREATE")
     try:
-        sql, notes = _convert(block.sql, dialect)
+        fragment = getattr(block, "fragment", None)
+        portable = fragment.portable_sql if fragment else None
+        sql, notes = _convert(portable or block.sql, dialect)
+        if portable:
+            notes.append(
+                "a data anterior mais próxima sai com ROW_NUMBER(), sem o ASOF JOIN do DuckDB; no empate de datas "
+                "fica a última linha que chegou, e o Fabric não garante a ordem de chegada"
+            )
         name = _name(block.name, dialect)
     except SqlglotError as exc:
         reason = " ".join(str(exc).split())[:160]

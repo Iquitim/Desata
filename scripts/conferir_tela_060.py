@@ -631,7 +631,52 @@ def sql_multiplas(pg: Page) -> None:
         )
 
 
+def multiple_join_conta(pg: Page) -> None:
+    """RF-6059: antes de executar, o painel do Multiple Join diz quantas linhas vão sair e qual entrada multiplica;
+    depois de executar, o número bate."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const t = (label, column, keys, y) => A.addNode('io.text_input', 80, y, { table: { columns: [column], rows: keys.map((k) => [k]) }, __label: label }).id;
+      const a = t('Clientes', 'id', ['1', '2', '3', '4'], 60);
+      const b = t('Vendas', 'id', ['1', '1', '1', '1', '1', '2', '3', '4'], 220);
+      const c = t('Metas', 'id', ['1', '1', '1', '1', '1', '1', '2'], 380);
+      const m = A.addNode('transform.join_multi', 420, 220, { keys: [{ columns: ['id'] }], __label: 'Juntar' }).id;
+      for (const s of [a, b, c]) A.connect(s, 'out', m, 'in');
+      return { a, b, c, m }; }""")
+    pg.evaluate("() => window.__CV.fitView()")
+    base.configure(pg, ids["m"])
+    panel = pg.locator("#leftPanel .mj-estimate")
+    check(
+        "sem executar as entradas: a conta vem depois",
+        "depois de executar" in panel.inner_text(),
+        panel.inner_text(),
+    )
+    base.run(pg)
+    base.configure(pg, ids["m"])
+    check(
+        "executada a caixa, o aviso sai (quem fala é o resultado)",
+        panel.inner_text().strip() == "",
+        panel.inner_text(),
+    )
+    keep = pg.locator("#leftPanel select").filter(has=pg.locator("option", has_text="Tudo da base"))
+    keep.select_option(label=keep.locator("option", has_text="Tudo da base").inner_text())
+    pg.wait_for_function("() => document.querySelector('#leftPanel .mj-estimate .banner-warn')", timeout=8000)
+    text = panel.inner_text()
+    check(
+        "mudou o modo: vai sair 33 linhas, e a #3 (Metas) repete a chave, de 8 para 33",
+        "33 linhas" in text and "#3 (Metas)" in text and "de 8 para 33" in text and "4 → 8 → 33" in text,
+        text,
+    )
+    _shots(pg, "multiple-join-conta", "#leftPanel")
+    panel.locator("button", has_text="Ver os dados da #3").click()
+    pg.wait_for_timeout(500)
+    base.run(pg)
+    rows = pg.evaluate("(id) => window.__S.store.execution.node_results[id].anchors.out.row_count", ids["m"])
+    check("executado, o resultado tem as 33 linhas da conta", rows == 33, rows)
+
+
 CHECKS_060 = {
+    "multiple_join_conta": multiple_join_conta,
     "sql_multiplas": sql_multiplas,
     "desempenho_multiplas": desempenho_multiplas,
     "paleta": paleta,

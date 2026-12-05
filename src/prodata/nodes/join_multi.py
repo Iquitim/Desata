@@ -286,6 +286,64 @@ def _inputs(ctx: NodeContext, lazy: bool) -> tuple[list[pl.LazyFrame], list[str]
     return frames, labels, [list(f.collect_schema()) for f in frames]
 
 
+MULTIPLY = 2  # mais de 2× a maior entrada: o mesmo limite do aviso de desempenho (perf_warnings)
+
+
+def count_steps(aligned: list[pl.LazyFrame], keys: list[str], keep: str) -> list[int]:
+    """As linhas depois de cada junção, pela repetição da chave e sem fazer a junção (RF-6059): [#1, #1+#2, …].
+    Cada valor da chave conta as linhas dele em cada entrada; quem não casa conta 1 no "tudo da base" e no "tudo de
+    todas"; chave vazia nunca casa (no "tudo de todas" ela entra sozinha, uma linha por linha)."""
+
+    def counts(frame: pl.LazyFrame) -> tuple[pl.LazyFrame, int]:
+        key_frame = frame.select(keys)
+        empty = _rows(key_frame.filter(pl.any_horizontal(pl.col(k).is_null() for k in keys)))
+        return key_frame.drop_nulls().group_by(keys).len("n"), empty
+
+    acc, empty = counts(aligned[0])
+    extra = 0 if keep == "all" else empty
+    steps = [_rows(aligned[0])]
+    for frame in aligned[1:]:
+        mine, empty = counts(frame)
+        mine = mine.rename({"n": "c"})
+        if keep == "all":
+            acc = acc.join(mine, on=keys, how="inner").select(*keys, n=pl.col("n") * pl.col("c"))
+        elif keep == "base":
+            acc = acc.join(mine, on=keys, how="left").select(*keys, n=pl.col("n") * pl.col("c").fill_null(1))
+        else:
+            acc = acc.join(mine, on=keys, how="full", coalesce=True).select(
+                *keys, n=pl.col("n").fill_null(1) * pl.col("c").fill_null(1)
+            )
+            extra += empty
+        steps.append(int(acc.select(pl.col("n").sum()).collect().item() or 0) + extra)
+    return steps
+
+
+def estimate(
+    tables: list[pl.DataFrame] | list[pl.LazyFrame], labels: list[str], cfg: MultiJoinConfig
+) -> dict[str, object]:
+    """Quantas linhas vão sair e qual entrada multiplica, antes de executar (RF-6059). ``tables`` na ordem #1, #2…;
+    como plano, a tabela que está no disco é lida aos poucos, sem vir inteira para a memória."""
+    frames = [t.lazy() for t in tables]
+    plan = plan_names([list(f.collect_schema()) for f in frames], labels, cfg)
+    aligned = _aligned(frames, plan, labels)
+    steps = count_steps(aligned, plan.canonical, cfg.keep)
+    sizes = [_rows(f) for f in frames]
+    # a entrada que multiplica: a que mais aumenta o resultado em relação ao passo anterior e à própria entrada
+    worst = None
+    for i in range(1, len(steps)):
+        before, after = steps[i - 1], steps[i]
+        if after > MULTIPLY * max(before, sizes[i]) and (worst is None or after / max(before, 1) > worst[2]):
+            worst = (i + 1, before, after / max(before, 1), after)
+    return {
+        "rows": steps[-1],
+        "steps": steps,
+        "sizes": sizes,
+        "biggest": max(sizes),
+        "multiplied": steps[-1] > MULTIPLY * max(sizes),
+        "culprit": {"k": worst[0], "before": worst[1], "after": worst[3]} if worst else None,
+    }
+
+
 def _labels_fingerprint(ctx: NodeContext, cfg: MultiJoinConfig) -> str:
     """O prefixo padrão vem do nome da caixa ligada: renomear a caixa muda o resultado."""
     return "|".join(f"{p}={ctx.label_of(p)}" for p in in_group(ctx.input_labels, "in"))

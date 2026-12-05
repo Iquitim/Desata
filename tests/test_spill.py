@@ -127,6 +127,24 @@ def test_join_estimate_follows_the_key_multiplication() -> None:
     assert spill._join_bytes(left, right, cfg) == int(rows * width)
 
 
+def test_multiple_join_estimate_follows_the_key_multiplication() -> None:
+    """Spec 060, RF-6059: o Multiple Join também abre espaço pela repetição da chave, em corrente, e não pela soma."""
+    from prodata.nodes import REGISTRY
+
+    a = pl.DataFrame({"k": [1, 2, 3, 4], "a": [1.0] * 4})
+    b = pl.DataFrame({"k": [1] * 5 + [2], "b": [1.0] * 6})
+    c = pl.DataFrame({"k": [1] * 6 + [2], "c": [1.0] * 7})
+    cfg = REGISTRY["transform.join_multi"].config.model_validate({"keys": [{"columns": ["k", "k", "k"]}]})
+    inputs = {"in1": a, "in2": b, "in3": c}
+    rows = 5 * 6 + 1  # chave 1: 1 × 5 × 6; chave 2: 1 × 1 × 1; 3 e 4 não estão em todas (o padrão)
+    width = sum(t.estimated_size() / t.height for t in inputs.values())
+    got = spill._estimate("transform.join_multi", cfg, inputs)
+    assert got == int(rows * width) + sum(int(t.estimated_size()) for t in inputs.values())
+    assert got > 4 * sum(
+        int(t.estimated_size()) for t in inputs.values()
+    )  # a soma das entradas ficava muito abaixo
+
+
 def test_pressure_between_boxes_releases_down_to_60_percent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

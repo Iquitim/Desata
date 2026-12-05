@@ -9,11 +9,12 @@ import duckdb
 import polars as pl
 import pytest
 import sqlglot
+from fastapi.testclient import TestClient
 from polars.testing import assert_frame_equal
 
 from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, kind_of
 from prodata.engine.sql.macros import install_all
-from prodata.nodes import REGISTRY, NodeContext
+from prodata.nodes import REGISTRY, NodeContext, join_multi
 from prodata.nodes.join_multi import MultiJoinConfig, plan_names, short_prefix
 
 CLIENTES = pl.DataFrame(
@@ -253,3 +254,88 @@ def test_composite_key_same_in_memory_and_sql(keep: str) -> None:
     assert sql.columns == eager.columns
     key = lambda r: tuple("" if v is None else str(v) for v in r)  # noqa: E731
     assert sorted(sql.rows(), key=key) == sorted(eager.rows(), key=key)
+
+
+REPEATS = {
+    "in1": pl.DataFrame({"id": [1, 1, 2, None, 7], "a": [1, 2, 3, 4, 5]}),
+    "in2": pl.DataFrame({"cliente": [1, 1, 1, 3, None], "b": [1, 2, 3, 4, 5]}),
+    "in3": pl.DataFrame({"id": [1, 2, 2, 9], "c": [1, 2, 3, 4]}),
+}
+
+
+@pytest.mark.parametrize("tables", [THREE, REPEATS], ids=["sem_repeticao", "com_repeticao_e_vazios"])
+@pytest.mark.parametrize("keep", ["all", "base", "any"])
+def test_estimate_matches_the_real_rows_at_each_step(tables: dict[str, pl.DataFrame], keep: str) -> None:
+    """RF-6059: a conta pela repetição da chave bate com as linhas reais, em cada passo e nos três modos."""
+    spec = REGISTRY["transform.join_multi"]
+    labels = [LABELS[p] for p in tables]
+    got = join_multi.estimate(
+        list(tables.values()), labels, spec.config.model_validate({"keys": KEY, "keep": keep})
+    )
+    for n in range(2, len(tables) + 1):
+        part = dict(list(tables.items())[:n])
+        out, _ = _run(part, keep=keep)
+        assert got["steps"][n - 1] == out.height, (n, got["steps"])
+    assert got["rows"] == got["steps"][-1]
+
+
+def test_estimate_names_the_entry_that_multiplies() -> None:
+    """A #2 repete a chave 1 três vezes e a #3 repete a 1 de novo: quem multiplica é dita com o antes e o depois."""
+    spec = REGISTRY["transform.join_multi"]
+    many = {
+        "in1": pl.DataFrame({"id": [1, 2, 3, 4]}),
+        "in2": pl.DataFrame({"cliente": [1] * 5 + [2, 3, 4]}),
+        "in3": pl.DataFrame({"id": [1, 2, 3, 4]}),
+    }
+    got = join_multi.estimate(
+        list(many.values()), list(LABELS.values()), spec.config.model_validate({"keys": KEY})
+    )
+    assert got["rows"] == 8 and got["multiplied"] is False  # 8 não passa de 2× a maior entrada (8)
+    many["in3"] = pl.DataFrame({"id": [1] * 6 + [2]})
+    got = join_multi.estimate(
+        list(many.values()), list(LABELS.values()), spec.config.model_validate({"keys": KEY})
+    )
+    assert got["rows"] == 31 and got["multiplied"] is True  # 5 × 6 + 1
+    assert got["culprit"] == {"k": 3, "before": 8, "after": 31}
+
+
+def test_estimate_with_a_composite_key_and_number_widths() -> None:
+    a = pl.DataFrame({"loja": [1, 1, 2], "mes": ["01", "01", "02"]})
+    b = pl.DataFrame({"filial": [1.0, 1.0, 2.0], "competencia": ["01", "01", "02"]})
+    keys = [{"columns": ["loja", "filial"]}, {"columns": ["mes", "competencia"]}]
+    cfg = REGISTRY["transform.join_multi"].config.model_validate({"keys": keys})
+    assert join_multi.estimate([a, b], ["A", "B"], cfg)["steps"] == [3, 5]
+
+
+def _estimate_flow(keep: str = "all") -> dict[str, Any]:
+    def text(i: str, label: str, column: str, keys: list[str]) -> dict[str, Any]:
+        table = {"columns": [column], "rows": [[k] for k in keys]}
+        return {"id": i, "type": "io.text_input", "label": label, "config": {"table": table}}
+
+    return {
+        "id": "conta_mj", "name": "Conta",
+        "nodes": [
+            text("a", "Clientes", "id", ["1", "2", "3"]),
+            text("b", "Vendas", "cliente", ["1", "1", "1", "2"]),
+            text("c", "Metas", "id", ["1", "1", "9"]),
+            {"id": "m", "type": "transform.join_multi", "config": {"keys": KEY, "keep": keep}},
+        ],
+        "edges": [{"id": f"e{k}", "source": s, "sourceHandle": "out", "target": "m", "targetHandle": f"in{k}"}
+                  for k, s in ((1, "a"), (2, "b"), (3, "c"))],
+    }  # fmt: skip
+
+
+def test_estimate_route_with_the_entries_executed(client: TestClient) -> None:
+    """RF-6059: depois de executar as entradas, a conta do Multiple Join chega antes de executá-lo, e bate."""
+    wf = _estimate_flow()
+    route = "/api/join-multi/estimate"
+    assert client.post(route, json={"workflow": wf, "node_id": "m"}).json() == {"ready": False}
+    for source in ("a", "b", "c"):
+        client.post("/api/execute", json={"workflow": wf, "target_node_id": source})
+    got = client.post(route, json={"workflow": wf, "node_id": "m"}).json()
+    assert got["ready"] is True and got["steps"] == [3, 4, 6] and got["rows"] == 6  # 1: 1 × 3 × 2
+    assert got["culprit"] is None and got["multiplied"] is False  # 6 não passa de 2× a maior entrada (4)
+    report = client.post("/api/execute", json={"workflow": wf}).json()
+    assert report["node_results"]["m"]["anchors"]["out"]["row_count"] == got["rows"]
+    wrong = client.post(route, json={"workflow": wf, "node_id": "a"})
+    assert wrong.status_code == 400

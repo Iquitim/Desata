@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
+import polars as pl
 from fastapi import APIRouter, Path, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -12,10 +13,13 @@ from prodata.domain.execution_settings import ExecutionMode
 from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.engine import graph, large_mode, loops, results
 from prodata.engine.loop_run import namespace
+from prodata.engine.node_context import input_labels
 from prodata.engine.perf_warnings import slower_than_usual
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.ingestion.datasets import resolve_inside
+from prodata.nodes.base import in_group
 from prodata.nodes.io import OutputDataConfig, export_path
+from prodata.nodes.join_multi import MultiJoinConfig, estimate
 from prodata.team.runtime import runner_for
 
 router = APIRouter(prefix="/api", tags=["execução"])
@@ -127,6 +131,36 @@ def get_results(
         sort_desc=sort_desc,
         filters=_parse_filters(filters),
     )
+
+
+class MultiJoinEstimateRequest(BaseModel):
+    workflow: Workflow
+    node_id: str = Field(pattern=ID_PATTERN)
+
+
+@router.post("/join-multi/estimate")
+def join_multi_estimate(req: MultiJoinEstimateRequest, services: ServicesDep) -> dict[str, Any]:
+    """Spec 060, RF-6059: quantas linhas o Multiple Join vai dar, com as entradas já executadas, antes de executá-lo.
+    Sem todas as entradas no cache, responde ``ready: false``; a tela diz que a conta vem depois de executá-las."""
+    wf = req.workflow
+    try:
+        node = wf.node(req.node_id)
+    except KeyError as exc:
+        raise NotFoundError("Caixa não encontrada no fluxo.") from exc
+    if node.type != "transform.join_multi":
+        raise InvalidInputError("A conta de linhas antes de executar é do Multiple Join.")
+    edges = {e.target_handle: e for e in wf.edges if e.target == node.id}
+    ports = in_group(edges, "in")
+    frames = [services.cache.frame(wf.id, edges[p].source, edges[p].source_handle) for p in ports]
+    if len(ports) < 2 or any(f is None for f in frames):
+        return {"ready": False}
+    names = input_labels(wf, node.id)
+    try:
+        cfg = MultiJoinConfig.model_validate(node.config)
+        found = estimate([f for f in frames if f is not None], [names.get(p, p) for p in ports], cfg)
+    except (ValueError, ValidationError, pl.exceptions.PolarsError) as exc:
+        return {"ready": False, "reason": str(exc).splitlines()[0] if str(exc) else ""}
+    return {"ready": True, **found}
 
 
 @router.post("/exports/pending")

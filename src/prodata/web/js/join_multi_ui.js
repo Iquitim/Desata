@@ -3,9 +3,10 @@
 // chave vai aparecer e o que vai ser renomeado. O resultado de verdade é o do motor.
 
 import { columnOptions, registerWidget } from './fields.js';
-import { button, h } from './dom.js';
+import { api } from './api.js';
+import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
-import { groupEdges, node, toolOf, upstreamColumns } from './store.js';
+import { groupEdges, inspect, node, nodeResult, store, toolOf, upstreamColumns } from './store.js';
 
 const ID_LIKE = /^(id|cod|codigo|código|cpf|cnpj|chave|key|matricula|matrícula)$|^(id|cod)_|_(id|cod|codigo)$/i;
 
@@ -148,3 +149,38 @@ export function multiJoinColumns(nodeId, values) {
 
 registerWidget('multi_keys', multiKeys);
 registerWidget('group_prefixes', groupPrefixes);
+
+const WAIT = 'A conta de linhas aparece aqui depois de executar as tabelas ligadas no ponto de entrada.';
+
+/** Quantas linhas vão sair, antes de executar (spec 060, RF-6059): a conta vem do servidor, pela repetição da chave
+ * nas entradas já executadas, e aponta a entrada que multiplica. Executada a caixa, quem fala é o resultado. */
+export function multiJoinEstimate(n, banner) {
+  const host = h('div', { class: 'mj-estimate' });
+  let ticket = 0;
+  host.refresh = async () => {
+    const mine = ++ticket;
+    const res = nodeResult(n.id);
+    if (res && !store.pending.has(n.id) && res.status !== 'error') { host.replaceChildren(); return; }
+    const edges = groupEdges(n.id, 'in');
+    const ran = edges.length >= 2 && edges.every((e) => nodeResult(e.source) && !store.pending.has(e.source));
+    if (!ran) { host.replaceChildren(banner('muted', 'info', WAIT)); return; }
+    let got;
+    try { got = await api.joinMultiEstimate(store.workflow, n.id); } catch { got = { ready: false }; }
+    if (mine !== ticket) return; // outra conta já foi pedida
+    if (!got.ready) { host.replaceChildren(banner('muted', 'info', got.reason ? `Sem a conta de linhas: ${got.reason}` : WAIT)); return; }
+    const chain = got.steps.map((v) => fmt.int(v)).join(' → ');
+    const sum = `Vai sair: ${fmt.int(got.rows)} linhas`;
+    if (!got.multiplied) { host.replaceChildren(banner('muted', 'info', `${sum}.`, `Juntando na ordem #1, #2…: ${chain}.`)); return; }
+    const c = got.culprit;
+    const entry = c ? multiEntries(n.id)[c.k - 1] : null;
+    const edge = c ? edges[c.k - 1] : null;
+    const title = c
+      ? `${sum}: a #${c.k} (${entry?.label || 'entrada'}) repete a chave e leva de ${fmt.int(c.before)} para ${fmt.int(c.after)} linhas.`
+      : `${sum}, mais de 2× a maior entrada (${fmt.int(got.biggest)}).`;
+    host.replaceChildren(banner('warn', 'alert', title,
+      'Confira a chave dessa entrada, ou tire os repetidos antes, com Unique. Juntando na ordem #1, #2…: ' + chain + '.',
+      edge ? button({ icon: 'table', label: `Ver os dados da #${c.k}`, size: 'sm', onClick: () => inspect(edge.source, edge.sourceHandle, { nodeId: n.id, port: edge.targetHandle }) }) : null));
+  };
+  host.refresh();
+  return host;
+}

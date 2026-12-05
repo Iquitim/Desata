@@ -11,6 +11,8 @@ from typing import Any
 import duckdb
 import polars as pl
 import pytest
+import sqlglot
+from fastapi.testclient import TestClient
 
 from prodata.engine import formula
 from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, kind_of, q
@@ -744,3 +746,83 @@ def test_join_data_anterior_mais_proxima(store: DatasetStore, tmp_path: Path) ->
     ]  # sem data anterior
     assert results["L"][1].height == 2  # e a data vazia
     assert results["R"][1]["data"].to_list() == [date(2026, 1, 1)]  # a cotação que ninguém usou
+
+
+def run_portable(
+    tables: dict[str, pl.DataFrame], store: DatasetStore, tmp_path: Path, **config: Any
+) -> tuple[dict[str, tuple[pl.DataFrame, pl.DataFrame]], dict[str, str]]:
+    """A versão em SQL padrão (a do Fabric) rodada no DuckDB, ao lado do motor: spec 060, RF-6060."""
+    spec = REGISTRY["transform.join"]
+    cfg = spec.config.model_validate(config)
+    engine = spec.run(NodeContext(tables, {}, store, tmp_path), cfg).tables
+    con = duckdb.connect(":memory:")
+    install_all(con)
+    try:
+        ctx = SqlContext(_inputs(con, tables), sample=lambda port: tables.get(port))
+        texts = {
+            port: f.portable_sql or f.sql for port, f in SQL_REGISTRY["transform.join"](ctx, cfg).items()
+        }
+        return {port: (con.sql(t).pl(), engine[port]) for port, t in texts.items()}, texts
+    finally:
+        con.close()
+
+
+PREVIOUS = {"keys": [{"left": "moeda", "right": "moeda"}, {"left": "dia", "right": "data"}], "match": "previous",
+            "keys_mode": "both"}  # fmt: skip
+
+
+@pytest.mark.parametrize("stack", ["none", "LJR"])
+def test_join_previous_portable_matches_engine(stack: str, store: DatasetStore, tmp_path: Path) -> None:
+    """RF-6060: sem ASOF JOIN (o Fabric não tem), o J, o L, o R e a U dão o mesmo que o programa."""
+    results, texts = run_portable({"L": SALES, "R": PTAX}, store, tmp_path, **PREVIOUS, stack=stack)
+    assert_same(results)
+    assert not any("ASOF" in t for t in texts.values())
+    for t in texts.values():
+        for dialect in ("tsql", "spark"):
+            sqlglot.transpile(t, read="duckdb", write=dialect)  # o SQLGlot entende o texto
+
+
+def test_join_previous_portable_tie_keeps_the_last_row_like_the_engine(
+    store: DatasetStore, tmp_path: Path
+) -> None:
+    """Duas cotações na mesma data: o programa fica com a última que chegou; a versão portátil também, e a outra vai
+    para o R."""
+    sales = pl.DataFrame(
+        {"dia": [date(2026, 1, 3), date(2026, 1, 3)], "moeda": ["USD", "USD"], "valor": [1.0, 2.0]}
+    )
+    ptax = pl.DataFrame({"data": [date(2026, 1, 2), date(2026, 1, 2), date(2026, 1, 1)], "moeda": ["USD"] * 3,
+                         "venda": [5.1, 5.2, 4.0]})  # fmt: skip
+    results, _ = run_portable({"L": sales, "R": ptax}, store, tmp_path, **PREVIOUS)
+    assert_same(results)
+    assert results["J"][0]["venda"].to_list() == [5.2, 5.2]
+    assert sorted(results["R"][0]["venda"].to_list()) == [4.0, 5.1]
+
+
+def test_previous_join_script_for_the_fabric_has_no_asof(client: TestClient) -> None:
+    """RF-6060 pelo caminho da tela: o script do DuckDB usa o ASOF JOIN; o do T-SQL e o do Spark SQL, o ROW_NUMBER(),
+    com a nota do empate."""
+
+    def text(i: str, columns: list[str], rows: list[list[str]]) -> dict[str, Any]:
+        return {"id": i, "type": "io.text_input", "config": {"table": {"columns": columns, "rows": rows}}}
+
+    wf = {"id": "cambio", "name": "Câmbio", "nodes": [
+        text("v", ["dia", "moeda", "valor"], [["2026-01-03", "USD", "100"], ["2026-01-05", "USD", "400"]]),
+        text("p", ["data", "moeda", "venda"], [["2026-01-02", "USD", "5.5"], ["2026-01-05", "USD", "5.6"]]),
+        {"id": "j", "type": "transform.join", "config": {**PREVIOUS, "keys": [
+            {"left": "moeda", "right": "moeda"}, {"left": "dia", "right": "data"}]}},
+    ], "edges": [
+        {"id": "e1", "source": "v", "sourceHandle": "out", "target": "j", "targetHandle": "L"},
+        {"id": "e2", "source": "p", "sourceHandle": "out", "target": "j", "targetHandle": "R"},
+    ]}  # fmt: skip
+    client.post("/api/execute", json={"workflow": wf})
+    scripts = {
+        d: client.post("/api/sql/generate", json={"workflow": wf, "selection": ["j|J"], "dialect": d}).json()[
+            "text"
+        ]
+        for d in ("duckdb", "tsql", "spark")
+    }
+    assert "ASOF JOIN" in scripts["duckdb"]
+    for d in ("tsql", "spark"):
+        code = "\n".join(ln for ln in scripts[d].splitlines() if not ln.lstrip().startswith("--"))
+        assert "ASOF" not in code and "ROW_NUMBER()" in code, code[-600:]
+        assert "empate de datas" in scripts[d]
