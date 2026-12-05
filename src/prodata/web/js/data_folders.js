@@ -1,11 +1,14 @@
 // Lista organizada da vista Dados (spec 034, RF-3401..3407 e RF-3430..3432): pastas por assunto, fixadas,
-// filtros com contagem e ordem. Arrastar um cartão até a pasta move a fonte; Ctrl+clique marca várias.
+// filtros com contagem e ordem. Arrastar um cartão até a pasta move a fonte. Várias de uma vez (spec 061, RF-6111):
+// Ctrl+clique, Shift+clique, Shift+↓/↑, espaço, Ctrl+A, a caixa de seleção no ícone e o retângulo do mouse.
 
 import { allSources, hasProblem, isUnused, KINDS, matches, sheetChildren, usageText, usesOf } from './data_sources.js';
+import { removeSourcesDialog } from './data_remove.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { attachLasso, rangeFrom } from './lasso.js';
 import { changeSources, colorOf, deleteFolder, folderDialog, folderOf, folders, moveFolder, moveItems } from './organization.js';
-import { confirmDialog, showMenu } from './ui.js';
+import { showMenu } from './ui.js';
 
 const DND_KEYS = 'application/x-prodata-sources';
 const PREFS = 'prodata.dados.lista';
@@ -29,7 +32,8 @@ function keep(key, value) {
 // Preferências de quem usa este computador: modo, ordem, pastas recolhidas, dica dispensada.
 const prefs = load(PREFS, { mode: 'folders', sort: 'name', collapsed: [], tipDone: false });
 const opened = load(OPENED, {});
-const state = { filter: 'all', picked: new Set() };
+const state = { filter: 'all', picked: new Set(), anchor: null };
+const keyboard = { anchor: null, base: [] }; // Shift+↓ / Shift+↑
 const savePrefs = () => keep(PREFS, prefs);
 
 /** Lembra quando a fonte foi aberta, para "Mais recentes". */
@@ -56,13 +60,49 @@ const keysFor = (source) => (state.picked.has(source.key) ? [...state.picked] : 
 /** Depois de agir sobre as marcadas, a marcação acaba: a próxima ação vale só para a fonte clicada. */
 const unpick = () => state.picked.clear();
 
+const sourcesOf = (keys) => { const all = allSources(); return keys.map((k) => all.find((s) => s.key === k)).filter(Boolean); };
+
 /**
- * `ctx`: selectedKey, onOpen(key, opts), redraw() (redesenha a lista com a busca atual).
+ * `ctx`: selectedKey, onOpen(key, opts), refresh() (atualiza as fontes depois de excluir).
  * Devolve o elemento da lista e `draw(search)`.
  */
 export function organizedList(ctx) {
   const el = h('div', { class: 'org-list' });
   let search = '';
+  const cards = () => [...el.querySelectorAll('.dv-card-item:not(.dv-sheet-item)')]; // as que podem ser marcadas, na ordem da tela
+  const keysOnScreen = () => cards().map((c) => c.dataset.key);
+
+  /** Marcar só repinta os cartões e a barra: a lista não é refeita, o foco e a rolagem ficam onde estão. */
+  function setPicked(keys) {
+    state.picked = new Set(keys);
+    for (const c of el.querySelectorAll('.dv-card-item')) {
+      const on = state.picked.has(c.dataset.key);
+      c.classList.toggle('picked', on);
+      c.setAttribute('aria-pressed', String(on));
+      const box = c.querySelector('.dv-card-check');
+      if (box) box.checked = on;
+    }
+    el.classList.toggle('marking', state.picked.size > 0);
+    el.querySelector('.org-picked')?.remove();
+    if (state.picked.size) el.append(pickedBar());
+  }
+  const togglePick = (key) => {
+    const next = new Set(state.picked);
+    next.has(key) ? next.delete(key) : next.add(key);
+    state.anchor = key;
+    keyboard.anchor = null;
+    setPicked([...next]);
+  };
+  /** Shift+clique: da última marcada (ou da aberta) até aqui, na ordem da tela; com Ctrl, soma às marcadas. */
+  const pickRange = (key, add) => {
+    const keys = keysOnScreen();
+    const from = keys.includes(state.anchor) ? state.anchor : keys.includes(ctx.selectedKey) ? ctx.selectedKey : key;
+    const [a, b] = [keys.indexOf(from), keys.indexOf(key)].sort((x, y) => x - y);
+    const range = keys.slice(a, b + 1);
+    keyboard.anchor = null;
+    setPicked(add ? [...state.picked, ...range.filter((k) => !state.picked.has(k))] : range);
+  };
+  const focusCard = (key) => el.querySelector(`.dv-card-item[data-key="${CSS.escape(key)}"]`)?.focus();
 
   const redraw = () => draw(search);
   const toggle = (id) => {
@@ -75,22 +115,22 @@ export function organizedList(ctx) {
     const kind = KINDS[source.kind];
     const n = usesOf(source).length;
     const folder = prefs.mode === 'kinds' ? folderOf(source.info.folder) : null;
-    return h('button', {
-      type: 'button', draggable: 'true', dataset: { key: source.key },
-      class: ['dv-card-item', ctx.selectedKey === source.key && 'active', state.picked.has(source.key) && 'picked'],
-      title: source.info.label ? `${source.title}\nNome original: ${source.name}` : source.name,
-      'aria-pressed': state.picked.has(source.key) ? 'true' : null,
+    const on = state.picked.has(source.key);
+    return h('div', {
+      role: 'button', tabindex: '0', draggable: 'true', dataset: { key: source.key },
+      class: ['dv-card-item', ctx.selectedKey === source.key && 'active', on && 'picked'],
+      title: `${source.info.label ? `${source.title}\nNome original: ${source.name}` : source.name}\nCtrl+clique ou espaço marca; Shift+clique marca até aqui`,
+      'aria-pressed': String(on),
       onclick: (e) => {
-        if (e.ctrlKey || e.metaKey) {
-          state.picked.has(source.key) ? state.picked.delete(source.key) : state.picked.add(source.key);
-          redraw();
-          return;
-        }
+        if (e.shiftKey) { pickRange(source.key, e.ctrlKey || e.metaKey); return; }
+        if (e.ctrlKey || e.metaKey) { togglePick(source.key); return; }
         state.picked.clear();
+        state.anchor = source.key;
         ctx.onOpen(source.key);
       },
       oncontextmenu: (e) => { e.preventDefault(); cardMenu(source, e.clientX, e.clientY); },
       ondragstart: (e) => {
+        if (lasso.pending()) { e.preventDefault(); return; } // pela coluna dos ícones, marca
         const keys = keysFor(source);
         e.dataTransfer.setData(DND_KEYS, JSON.stringify(keys));
         e.dataTransfer.effectAllowed = 'move';
@@ -102,7 +142,11 @@ export function organizedList(ctx) {
       },
       ondragend: () => el.classList.remove('dragging'),
     },
-    h('span', { class: 'dv-card-icon', style: { '--kind': kind.color } }, icon(kind.icon, 17)),
+    h('span', { class: 'dv-card-icon', style: { '--kind': kind.color } },
+      h('input', { type: 'checkbox', class: 'dv-card-check', checked: on, tabindex: '-1', 'aria-hidden': 'true',
+        title: 'Marcar (para mover, fixar ou excluir várias de uma vez)',
+        onclick: (e) => { e.stopPropagation(); if (e.shiftKey) pickRange(source.key, true); else togglePick(source.key); } }),
+      icon(kind.icon, 17)),
     h('span', { class: 'dv-card-name' },
       h('strong', { class: 'ellipsis' }, source.title),
       source.info.pinned ? h('span', { class: 'org-star', title: 'Fixada no topo' }, icon('star', 12)) : null),
@@ -138,8 +182,9 @@ export function organizedList(ctx) {
       { label: pinned ? 'Desafixar' : 'Fixar no topo', icon: 'star', onSelect: () => { unpick(); changeSources(keys, { pinned: !pinned }); } },
       { label: 'Mover para…', icon: 'folder-closed', onSelect: () => showMenu(x, y, moveItems(keys, keys.length > 1 ? null : source.info.folder, unpick)) },
       keys.length > 1 ? null : { label: 'Dar um nome de exibição', icon: 'edit', onSelect: () => ctx.onOpen(source.key, { rename: true }) },
-      keys.length > 1 ? null : { label: state.picked.has(source.key) ? 'Desmarcar' : 'Marcar para mover junto', icon: 'check',
-        onSelect: () => { state.picked.has(source.key) ? state.picked.delete(source.key) : state.picked.add(source.key); redraw(); } },
+      keys.length > 1 ? null : { label: state.picked.has(source.key) ? 'Desmarcar' : 'Marcar', icon: 'check', onSelect: () => togglePick(source.key) },
+      'separator',
+      { label: keys.length > 1 ? `Excluir as ${keys.length} marcadas…` : 'Excluir…', icon: 'trash', danger: true, onSelect: () => removePicked(keys) },
     ].filter(Boolean));
   }
 
@@ -176,14 +221,16 @@ export function organizedList(ctx) {
 
   const countIn = (id) => allSources().filter((s) => s.info.folder === id).length;
 
+  /** Excluir pasta (RF-6101): vazia sai sem pergunta; com fontes, a escolha Só a pasta / A pasta e as fontes. */
   async function removeFolder(folder) {
-    const n = countIn(folder.id);
-    const ok = !n || await confirmDialog({
-      title: `Excluir a pasta ${folder.name}?`,
-      message: `As ${n} fonte(s) dela voltam para "Sem pasta". Nenhuma fonte é apagada e nenhum fluxo muda.`,
-      confirm: 'Excluir pasta', danger: true,
-    });
-    if (ok) await deleteFolder(folder.id);
+    const inside = allSources().filter((s) => s.info.folder === folder.id);
+    if (!inside.length) { await deleteFolder(folder.id); return; }
+    await removeSourcesDialog(inside, { folder, deleteFolder: () => deleteFolder(folder.id), refresh: () => ctx.refresh?.() });
+  }
+
+  /** Excluir as marcadas (RF-6112): a mesma janela, com o que acontece com cada tipo e os fluxos afetados. */
+  async function removePicked(keys) {
+    if (await removeSourcesDialog(sourcesOf(keys), { refresh: () => ctx.refresh?.() })) unpick();
   }
 
   /** Um grupo da lista. `folder`: pasta de verdade (tem menu e cor); `drop`: o que soltar aqui faz. */
@@ -243,14 +290,18 @@ export function organizedList(ctx) {
     }));
   }
 
+  /** A barra das marcadas, embaixo da lista (aparecer em cima empurraria os cartões no meio do retângulo). */
   function pickedBar() {
     const keys = [...state.picked];
+    const linked = sourcesOf(keys).some((s) => (s.kind === 'file' && s.raw.linked_path) || s.kind === 'folder');
     return h('div', { class: 'org-picked', role: 'status' },
       h('strong', {}, `${keys.length} marcada${keys.length > 1 ? 's' : ''}`),
       button({ icon: 'folder-closed', label: 'Mover para', size: 'sm',
-        onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.bottom + 4, moveItems(keys, null, unpick)); } }),
+        onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.top - 4, moveItems(keys, null, unpick)); } }),
       button({ icon: 'star', label: 'Fixar', size: 'sm', onClick: () => { unpick(); changeSources(keys, { pinned: true }); } }),
-      button({ icon: 'x', title: 'Desmarcar todas (Esc)', size: 'sm', variant: 'ghost', onClick: () => { state.picked.clear(); redraw(); } }));
+      button({ icon: 'trash', label: linked ? 'Excluir / remover vínculo' : 'Excluir', size: 'sm', variant: 'ghost', dataset: { action: 'remove' },
+        onClick: () => removePicked(keys) }),
+      button({ icon: 'x', title: 'Desmarcar todas (Esc)', size: 'sm', variant: 'ghost', onClick: () => setPicked([]) }));
   }
 
   function groups(sources, narrowed) {
@@ -306,14 +357,48 @@ export function organizedList(ctx) {
     el.replaceChildren(...[
       toolbar(),
       chips(base),
-      state.picked.size ? pickedBar() : null,
       showTip ? tip() : null,
       h('div', { class: 'dv-groups' }, sources.length ? groups(sources, narrowed) : h('p', { class: 'muted pad' }, 'Nenhuma fonte encontrada.')),
+      state.picked.size ? pickedBar() : null,
     ].filter(Boolean));
+    el.classList.toggle('marking', state.picked.size > 0);
   }
 
+  // Segurar e arrastar pela coluna dos ícones ou pelo espaço entre os cartões desenha o retângulo; pelo nome, a fonte
+  // vai para uma pasta, como antes.
+  const lasso = attachLasso(el, {
+    items: cards, field: 'key', get: () => [...state.picked], set: (keys) => { keyboard.anchor = null; setPicked(keys); },
+    canStart: (e) => Boolean(e.target.closest('.dv-card-icon')) || (Boolean(e.target.closest('.dv-groups'))
+      && !e.target.closest('.dv-card-item, .org-folder-title, .org-new-folder, .org-tip, button, input, select')),
+    stopNative: true,
+  });
+
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.picked.size) { state.picked.clear(); redraw(); }
+    if (e.target.matches?.('input, select, textarea')) return;
+    if (e.key === 'Escape' && state.picked.size) { e.stopPropagation(); setPicked([]); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { // todas as que aparecem, com a busca e o filtro
+      e.preventDefault();
+      keyboard.anchor = null;
+      setPicked(keysOnScreen());
+      return;
+    }
+    const here = e.target.closest?.('.dv-card-item');
+    if (!here) return;
+    const all = [...el.querySelectorAll('.dv-card-item')].map((c) => c.dataset.key);
+    const at = all.indexOf(here.dataset.key);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // as setas andam entre as fontes; com Shift, marcam
+      e.preventDefault();
+      const to = all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (e.shiftKey) setPicked(rangeFrom(keyboard, keysOnScreen(), here.dataset.key, to, [...state.picked]));
+      else keyboard.anchor = null;
+      focusCard(to);
+    } else if (e.key === ' ' && !here.classList.contains('dv-sheet-item')) { // espaço marca e desmarca
+      e.preventDefault();
+      togglePick(here.dataset.key);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      here.click();
+    } else if (e.key !== 'Shift') keyboard.anchor = null;
   });
   return { el, draw };
 }

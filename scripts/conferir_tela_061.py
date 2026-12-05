@@ -137,7 +137,269 @@ def resumo(pg: Page) -> None:
     check("a escolha fica guardada", pg.locator("#statusbar .ps-sum").is_visible())
 
 
-CHECKS_061 = {"memoria": memoria, "limpar": limpar, "resumo": resumo}
+def _upload(pg: Page, *names: str) -> None:
+    for n in names:
+        pg.evaluate(base.UPLOAD, [n, "uf,valor\nSP,1\nRJ,2\n"])
+    pg.evaluate("() => import('/static/js/datasets.js').then((D) => D.refreshDatasets())")
+
+
+def _data_view(pg: Page, search: str = "") -> None:
+    pg.locator("#viewSwitch .segment[data-view=data]").click()
+    pg.locator(".org-list .dv-card-item").first.wait_for(timeout=10000)
+    box = pg.locator(".dv-list input[type=search]")
+    box.fill(search)
+    pg.wait_for_timeout(300)
+
+
+def _picked(pg: Page) -> list[str]:
+    return list(
+        pg.evaluate(
+            "() => [...document.querySelectorAll('.org-list .dv-card-item.picked')].map((c) => c.dataset.key)"
+        )
+    )
+
+
+def _card(pg: Page, key: str):
+    return pg.locator(f'.org-list .dv-card-item[data-key="{key}"]')
+
+
+def marcar(pg: Page) -> None:
+    """RF-6111: Shift+clique, Ctrl+A, Esc, o retângulo pela coluna dos ícones, Shift+↓ e espaço na vista Dados."""
+    names = [f"m061_{i}.csv" for i in range(1, 6)]
+    _upload(pg, *names)
+    _data_view(pg, "m061_")
+    keys = [f"file:{n}" for n in names]
+    _card(pg, keys[0]).click()
+    pg.wait_for_timeout(300)
+    _card(pg, keys[3]).click(modifiers=["Shift"])
+    check("Shift+clique marca do aberto até ali, na ordem da tela", _picked(pg) == keys[:4], _picked(pg))
+    bar = pg.locator(".org-picked")
+    check(
+        "a barra das marcadas fica embaixo da lista, com Excluir",
+        bar.is_visible() and "Excluir" in bar.inner_text(),
+        bar.inner_text(),
+    )
+    _card(pg, keys[1]).focus()
+    pg.keyboard.press("Control+a")
+    check("Ctrl+A marca todas as que aparecem (com a busca)", sorted(_picked(pg)) == keys, _picked(pg))
+    pg.keyboard.press("Escape")
+    check("Esc desmarca", _picked(pg) == [])
+    a = _card(pg, keys[0]).locator(".dv-card-icon").bounding_box()
+    c = _card(pg, keys[2]).locator(".dv-card-icon").bounding_box()
+    assert a and c
+    pg.mouse.move(a["x"] + 6, a["y"] + 6)
+    pg.mouse.down()
+    pg.mouse.move(a["x"] + 12, a["y"] + 30, steps=4)
+    pg.mouse.move(c["x"] + 10, c["y"] + 10, steps=8)
+    pg.mouse.up()
+    check(
+        "segurar e arrastar pela coluna dos ícones marca as que o retângulo toca",
+        sorted(_picked(pg)) == keys[:3],
+        _picked(pg),
+    )
+    check("o retângulo não abre a fonte nem a leva para uma pasta", pg.locator(".lasso").count() == 0)
+    pg.keyboard.press("Escape")
+    _card(pg, keys[1]).focus()
+    pg.keyboard.press("Shift+ArrowDown")
+    pg.keyboard.press("Shift+ArrowDown")
+    check("Shift+↓ marca do ponto de partida até onde o foco chegou", _picked(pg) == keys[1:4], _picked(pg))
+    pg.keyboard.press("Space")
+    check("espaço desmarca a fonte com o foco", _picked(pg) == keys[1:3], _picked(pg))
+    _card(pg, keys[4]).locator(".dv-card-check").click(force=True)
+    check(
+        "a caixa de seleção no ícone marca e fica marcada",
+        keys[4] in _picked(pg) and _card(pg, keys[4]).locator(".dv-card-check").is_checked(),
+        _picked(pg),
+    )
+    _shots(pg, "061-marcar", ".dv-list")
+    pg.keyboard.press("Escape")
+
+
+def excluir(pg: Page) -> None:
+    """RF-6103, RF-6112: Excluir as marcadas: o que acontece com cada tipo, falha no meio, o vinculado fica no disco."""
+    _upload(pg, "x061_1.csv", "x061_2.csv", "x061_3.csv")
+    linked = Path(tempfile.mkdtemp(prefix="x061-")) / "x061_vinculado.csv"
+    linked.write_text("uf,valor\nSP,1\n", encoding="utf-8")
+    pg.evaluate(base.POST, ["/api/datasets/link", {"path": str(linked)}])
+    pg.evaluate(
+        base.POST, ["/api/constants", {"constant": {"name": "x061_meta", "type": "number", "value": "5"}}]
+    )
+    pg.evaluate("() => import('/static/js/datasets.js').then((D) => D.refreshDatasets())")
+    pg.evaluate("() => import('/static/js/constants.js').then((C) => C.refreshConstants())")
+    _data_view(pg, "x061")
+    pg.locator(".org-list .dv-card-item").first.focus()
+    pg.keyboard.press("Control+a")
+    check("as 5 fontes marcadas", len(_picked(pg)) == 5, _picked(pg))
+    pg.locator('.org-picked [data-action="remove"]').click()
+    dialog = pg.locator("dialog", has_text="Excluir 5 fontes?")
+    dialog.wait_for(timeout=5000)
+    groups = dialog.locator(".rm-kind").evaluate_all("(els) => els.map((e) => e.dataset.group)")
+    check(
+        "a janela agrupa por tipo: enviados, vinculados, constantes",
+        groups == ["uploaded", "linked", "const"],
+        groups,
+    )
+    text = dialog.inner_text()
+    check(
+        "o vinculado só perde o vínculo; o arquivo continua no computador",
+        "continuam no computador" in text,
+        text,
+    )
+    go = dialog.locator(".dialog-footer .btn-danger")
+    check(
+        "o botão diz o que faz",
+        go.inner_text().strip() == "Excluir / remover vínculo de 5 fontes",
+        go.inner_text(),
+    )
+    _shots(pg, "061-excluir", "dialog")
+    pg.route(
+        "**/api/datasets/x061_2.csv",
+        lambda route: route.fulfill(status=500, json={"detail": "arquivo em uso por outro programa"}),
+    )
+    go.click()
+    dialog.locator(".rm-failed").wait_for(timeout=15000)
+    result = dialog.inner_text()
+    check(
+        "segue nas outras e diz qual não saiu, com o motivo",
+        "4 fontes saíram" in result
+        and "x061_2.csv" in result
+        and "arquivo em uso" in result
+        and "null" not in result,
+        result,
+    )
+    pg.unroute("**/api/datasets/x061_2.csv")
+    _shots(pg, "061-excluir-falha", "dialog")
+    dialog.locator(".dialog-footer button", has_text="Fechar").click()
+    left = pg.evaluate(
+        "() => fetch('/api/datasets').then((r) => r.json()).then((l) => l.map((d) => d.name).filter((n) => n.startsWith('x061')))"
+    )
+    check("só a que falhou ficou", left == ["x061_2.csv"], left)
+    check("o arquivo vinculado continua no computador", linked.exists())
+
+
+def pasta(pg: Page) -> None:
+    """RF-6101..6103: Excluir pasta com fontes: Só a pasta (padrão) ou A pasta e as fontes, com os fluxos afetados."""
+    _upload(pg, "p061_1.csv", "p061_2.csv", "p061_3.csv")
+    org = pg.evaluate(base.POST, ["/api/organization/folders", {"name": "Lote 061", "color": "azul"}])
+    folder = next(f["id"] for f in org["folders"] if f["name"] == "Lote 061")
+    keys = ["file:p061_1.csv", "file:p061_2.csv", "file:p061_3.csv"]
+    pg.evaluate(base.PUT, ["/api/organization/sources", {"keys": keys, "changes": {"folder": folder}}])
+    wf = {"id": "fluxo061", "name": "Fechamento 061", "nodes": [
+        {"id": "i", "type": "io.input_data", "label": "Entrada", "config": {"dataset": "p061_1.csv"}}], "edges": []}  # fmt: skip
+    pg.evaluate(base.PUT, ["/api/workflows/fluxo061", wf])
+    pg.evaluate("() => import('/static/js/organization.js').then((O) => O.refreshOrganization?.())")
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    _data_view(pg, "")
+    pg.locator(".dv-list input[type=search]").fill("")
+    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title.wait_for(timeout=10000)
+
+    def open_dialog():
+        title.locator('button[title^="Opções da pasta"]').click()
+        pg.locator(".menu .menu-item", has_text="Excluir pasta").click()
+        d = pg.locator("dialog", has_text="Excluir a pasta Lote 061?")
+        d.wait_for(timeout=5000)
+        return d
+
+    dialog = open_dialog()
+    go = dialog.locator(".dialog-footer .btn-danger")
+    check(
+        "Só a pasta vem marcada, e os detalhes ficam escondidos",
+        dialog.locator('input[value="folder"]').is_checked() and dialog.locator(".rm-details").is_hidden()
+        and go.inner_text().strip() == "Excluir só a pasta",
+        go.inner_text(),
+    )  # fmt: skip
+    dialog.locator('.rm-choice[data-choice="all"]').click()
+    text = dialog.inner_text()
+    check(
+        "A pasta e as 3 fontes: o botão muda",
+        go.inner_text().strip() == "Excluir a pasta e 3 fontes",
+        go.inner_text(),
+    )
+    check(
+        "os fluxos que deixam de funcionar aparecem, com o nome",
+        "Fechamento 061" in text and "1 fluxo deixa" in text,
+        text,
+    )
+    _shots(pg, "061-pasta", "dialog")
+    dialog.locator(".dialog-footer button", has_text="Cancelar").click()
+    dialog = open_dialog()
+    dialog.locator(".dialog-footer .btn-danger").click()
+    pg.wait_for_timeout(800)
+    names = pg.evaluate(
+        "() => fetch('/api/datasets').then((r) => r.json()).then((l) => l.map((d) => d.name).filter((n) => n.startsWith('p061')))"
+    )
+    check(
+        "Só a pasta: a pasta sai e as fontes ficam",
+        pg.locator(f'.org-group[data-group="{folder}"]').count() == 0 and len(names) == 3,
+        names,
+    )
+    org = pg.evaluate(base.POST, ["/api/organization/folders", {"name": "Lote 061 b", "color": "verde"}])
+    folder = next(f["id"] for f in org["folders"] if f["name"] == "Lote 061 b")
+    pg.evaluate(base.PUT, ["/api/organization/sources", {"keys": keys[1:], "changes": {"folder": folder}}])
+    pg.evaluate("() => import('/static/js/organization.js').then((O) => O.refreshOrganization())")
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    _data_view(pg, "")
+    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title.locator('button[title^="Opções da pasta"]').click()
+    pg.locator(".menu .menu-item", has_text="Excluir pasta").click()
+    dialog = pg.locator("dialog", has_text="Excluir a pasta Lote 061 b?")
+    dialog.locator('.rm-choice[data-choice="all"]').click()
+    dialog.locator(".dialog-footer .btn-danger").click()
+    pg.locator(".toast", has_text="Pasta Lote 061 b e 2 fontes excluídas").wait_for(timeout=10000)
+    names = pg.evaluate(
+        "() => fetch('/api/datasets').then((r) => r.json()).then((l) => l.map((d) => d.name).filter((n) => n.startsWith('p061')))"
+    )
+    check(
+        "A pasta e as fontes: as duas saem e a pasta também",
+        names == ["p061_1.csv"] and pg.locator(f'.org-group[data-group="{folder}"]').count() == 0,
+        names,
+    )
+    # Uma fonte não sai: a pasta fica, com as que sobraram (RF-6103).
+    _upload(pg, "p061_4.csv")
+    org = pg.evaluate(base.POST, ["/api/organization/folders", {"name": "Lote 061 c", "color": "roxo"}])
+    folder = next(f["id"] for f in org["folders"] if f["name"] == "Lote 061 c")
+    pg.evaluate(
+        base.PUT,
+        [
+            "/api/organization/sources",
+            {"keys": ["file:p061_1.csv", "file:p061_4.csv"], "changes": {"folder": folder}},
+        ],
+    )
+    pg.evaluate("() => import('/static/js/organization.js').then((O) => O.refreshOrganization())")
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    _data_view(pg, "")
+    pg.route("**/api/datasets/p061_1.csv", lambda route: route.fulfill(status=500, json={"detail": "em uso"}))
+    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title.locator('button[title^="Opções da pasta"]').click()
+    pg.locator(".menu .menu-item", has_text="Excluir pasta").click()
+    dialog = pg.locator("dialog", has_text="Excluir a pasta Lote 061 c?")
+    dialog.locator('.rm-choice[data-choice="all"]').click()
+    dialog.locator(".dialog-footer .btn-danger").click()
+    dialog.locator(".rm-failed").wait_for(timeout=15000)
+    pg.unroute("**/api/datasets/p061_1.csv")
+    check(
+        "uma falha: a janela diz que a pasta fica",
+        "A pasta Lote 061 c fica" in dialog.inner_text(),
+        dialog.inner_text(),
+    )
+    dialog.locator(".dialog-footer button", has_text="Fechar").click()
+    group = pg.locator(f'.org-group[data-group="{folder}"]')
+    check(
+        "a pasta fica com a que sobrou",
+        group.count() == 1 and group.locator(".dv-card-item").all_inner_texts()[0].startswith("p061_1.csv"),
+        group.all_inner_texts(),
+    )
+
+
+CHECKS_061 = {
+    "memoria": memoria,
+    "limpar": limpar,
+    "resumo": resumo,
+    "marcar": marcar,
+    "excluir": excluir,
+    "pasta": pasta,
+}
 
 
 def main() -> int:

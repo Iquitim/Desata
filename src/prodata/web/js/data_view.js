@@ -97,7 +97,7 @@ function openFromList(key, opts = {}) {
 }
 
 function listPane() {
-  const list = organizedList({ selectedKey: ui.key, onOpen: openFromList });
+  const list = organizedList({ selectedKey: ui.key, onOpen: openFromList, refresh: afterChange });
   const search = h('input', {
     type: 'search', class: 'input input-search', placeholder: 'Buscar fonte, pasta, responsável ou fluxo', 'aria-label': 'Buscar fontes', value: ui.search,
     oninput: (e) => { ui.search = e.target.value; list.draw(ui.search); },
