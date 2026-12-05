@@ -208,7 +208,7 @@ e roda localmente.
 - **Receitas no menu da coluna**: Corrigir pelo IPCA, Converter pela PTAX e Juntar com municípios do IBGE (com a
   conferência de quantas linhas casam antes de inserir), cada uma numa etapa nomeada, com um Desfazer.
 - **Join pela data anterior mais próxima**: a venda do sábado pega a cotação de sexta, com o aviso de quantas linhas
-  usaram a data anterior (na aba SQL, um `ASOF JOIN`).
+  usaram a data anterior (na aba SQL, um `ASOF JOIN`; no Spark SQL e no T-SQL do Fabric, `ROW_NUMBER()`).
 - **Rótulo com curinga no PDF**: `[mês]`, `[ano]`, `[data]`, `[número]` e `[*]` fazem o mesmo rótulo valer no
   relatório de qualquer mês, e a regra pega só as palavras marcadas do valor.
 - **Laços**: o Loop cria o Início e o Fim do loop, e as caixas entre eles repetem para cada valor de uma coluna,
@@ -363,7 +363,9 @@ e roda localmente.
   sem repetir etapas. Cada etapa é rodada e comparada com o resultado do fluxo:
   o estado da saída diz se o código deu o mesmo resultado, e caixas sem tradução
   ficam em vermelho. Copie ou baixe `.sql` ou `.zip` para o time de dados. O código também
-  sai em Spark SQL e T-SQL (Microsoft Fabric), marcado como não conferido. Fontes de banco, API,
+  sai em Spark SQL e T-SQL (Microsoft Fabric), marcado como não conferido: o Union, o Multiple Join, a saída U
+  do Join e o laço escrevem as colunas em vez do `UNION ALL BY NAME` e do `USING`, que só o DuckDB tem, e o Join
+  pela data anterior usa `ROW_NUMBER()` no lugar do `ASOF JOIN`. Fontes de banco, API,
   Jira, pasta e PDF viram uma tabela de origem, com a ressalva de criá-la no destino. Regex e Generate
   Rows também têm tradução. A Multi-Row Formula, inclusive as receitas de média e soma móvel, e o Rank viram
   funções de janela (`LAG` e `LEAD` na Multi-Row; `ROW_NUMBER`, `RANK` e `DENSE_RANK` no Rank), conferidas com o resultado; a
@@ -578,7 +580,7 @@ O projeto segue SDD no formato do [GitHub Spec Kit](https://github.com/github/sp
 | [057](specs/057-arquivo-do-fluxo/spec.md) | Arquivo do fluxo com a marca (extensão, ícone, dois cliques) e acabamentos da leitura |
 | [058](specs/058-cnpj-alfanumerico/spec.md) | CNPJ alfanumérico em todo o programa e leitura que não perde valor em silêncio |
 | [059](specs/059-marca-privada/spec.md) | Marca privada fora do repositório público, publicada só quando pedida |
-| [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas, Union com várias entradas e Multiple Join |
+| [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas, Union com várias entradas e Multiple Join (com a conta de linhas antes de executar), e o SQL dessas caixas que roda também no Fabric |
 
 Para adicionar uma ferramenta, veja [docs/nova-ferramenta.md](docs/nova-ferramenta.md).
 
