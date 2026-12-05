@@ -67,7 +67,7 @@ _equipe/
 - `recommend(df, ignored) -> list[Recommendation]` sobre o resultado da caixa (amostra limitada, como o Perfil):
   espaços nas pontas, número como texto (com os valores que impedem), data como texto, caixa diferente no mesmo valor,
   texto vazio e linhas repetidas. Cada recomendação traz contagem, até 5 exemplos, a prévia "antes → depois" e a
-  correção: tipo de ferramenta e configuração já pronta (`prep.data_cleansing`, `prep.select` com troca de tipo,
+  correção: tipo de ferramenta e configuração já pronta (`prep.cleanse`, `prep.select` com troca de tipo,
   `prep.formula`, `prep.unique`).
 - Reaproveita o que a spec 046 criou para o "tipo mudou" (`schema_drift`: exemplos dos valores que mudam o tipo) e a
   inserção de caixa depois de outra com religação dos fios (`actions.js`).
