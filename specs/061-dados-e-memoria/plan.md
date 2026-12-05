@@ -25,8 +25,8 @@
 - `routes/performance.py`: `GET /api/performance/breakdown` → os fluxos, com nome e nomes das caixas quando o fluxo
   está salvo na biblioteca (`services.workflows.get`), sem ler resultados; `POST /api/performance/clear
   {keep_frozen}` → recusa com 409 durante execução (`services.cache._active_runs` via método público
-  `running()`); devolve RAM do programa antes/depois (`process_memory`, depois de `gc.collect()` e, no Windows,
-  `EmptyWorkingSet` do próprio processo via `ctypes`, sem privilégio extra) e o que saiu (RAM e disco).
+  `running()`); devolve RAM do programa antes/depois (`process_memory`, depois de `gc.collect()`; a RAM do programa é a memória
+  privada, que o EmptyWorkingSet não reduz, então não se usa) e o que saiu (RAM e disco).
 - `perf_memory.js` (novo, para o painel não passar de 800 linhas): seção **Onde está a memória** (RF-6121..6124): junta
   a resposta com as abas (`tabStates`, `tabInfo`) para classificar Este fluxo / Outra aba / Fechado e achar os nomes
   das caixas no fluxo da aba; ações ir à caixa, trocar de aba (`switchTab`) e abrir da biblioteca. `clearAll()`
