@@ -12,5 +12,5 @@
 - [x] T10 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6061, RF-6062)
 - [x] T11 Guia e prints nas duas marcas; PDFs; conferência do usuário com arrasto real (RF-6062, RF-6063): conferido pelo usuário no instalado e no portátil em 2026-12-04
 - [x] T12 SQL do Union e do Multiple Join (e da saída U e do laço) que roda no Fabric; mapa com vários fios no mesmo ponto; verso das caixas de várias entradas (RF-6058)
-- [ ] T13 Multiple Join: conta de linhas antes de executar, na memória e no painel (RF-6059)
-- [ ] T14 Join pela data anterior mais próxima no SQL do Fabric, com ROW_NUMBER e conferido no DuckDB (RF-6060)
+- [x] T13 Multiple Join: conta de linhas antes de executar, na memória e no painel (RF-6059)
+- [x] T14 Join pela data anterior mais próxima no SQL do Fabric, com ROW_NUMBER e conferido no DuckDB (RF-6060)
