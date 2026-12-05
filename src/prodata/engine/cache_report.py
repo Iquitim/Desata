@@ -13,6 +13,7 @@ from typing import Any
 from prodata.engine.cache import ResultCache
 
 ISOLATED = "_isolada"
+SCHEDULED = "agendado"  # o cache das execuções agendadas (cli.py), outro processo: só para ver (RF-6134)
 
 
 def _safe(part: str) -> str:
@@ -61,8 +62,18 @@ def breakdown(cache: ResultCache) -> list[dict[str, Any]]:
         item["nodes"][f"{node}#frozen"]["frozen"] = True
     root = cache.cache_dir
     folders = [p for p in root.iterdir() if p.is_dir()] if root.is_dir() else []
-    mains = [p.name for p in folders if (p / "indice.json").is_file()] + list(set(known.values()))
+    mains = [p.name for p in folders if (p / "indice.json").is_file() and p.name != SCHEDULED] + list(
+        set(known.values())
+    )
     for folder in folders:
+        if folder.name == SCHEDULED:
+            item = flow(SCHEDULED)
+            for sub in folder.rglob("*.arrow"):
+                try:
+                    item["disk"] += sub.stat().st_size
+                except OSError:
+                    continue
+            continue
         wid = known.get(folder.name) or (ISOLATED if folder.name == ISOLATED else _owner(folder.name, mains))
         item = flow(wid)
         for node, size in _arrow_sizes(folder).items():

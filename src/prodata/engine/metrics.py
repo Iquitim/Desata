@@ -61,6 +61,30 @@ def process_memory() -> int:
         return 0
 
 
+def available_memory() -> int:
+    """Memória livre do computador agora, em bytes (spec 061: o resumo da barra avisa quando falta); 0 se o sistema
+    não disser."""
+    try:
+        if sys.platform == "win32":
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                    (name, ctypes.c_ulonglong)
+                    for name in ("total", "free", "page", "page_free", "virtual", "virtual_free", "extended")
+                ]
+
+            status = Status()
+            status.length = ctypes.sizeof(Status)
+            windll = getattr(ctypes, "windll")  # noqa: B009 (só existe no Windows, e o mypy do CI roda no Linux)
+            return int(status.free) if windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else 0
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+        return 0
+    except OSError, ValueError, AttributeError, IndexError:
+        return 0
+
+
 def cpu_seconds() -> float:
     """Tempo de CPU do processo (todas as threads), em segundos."""
     return time.process_time()

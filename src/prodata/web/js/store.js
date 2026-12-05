@@ -336,6 +336,13 @@ export function liveWidgets() {
   return (store.execution?.bi_widgets || []).filter((w) => alive.has(w.node_id));
 }
 
+/** Os resultados guardados foram apagados (spec 061, RF-6132): as caixas voltam a "não executadas". */
+export function forgetExecution() {
+  store.execution = null;
+  store.pending = new Set((store.workflow?.nodes || []).map((n) => n.id));
+  emit('execution');
+}
+
 export function setExecution(report, ranIds) {
   store.execution = mergeExecution(store.execution, report);
   for (const id of ranIds) store.pending.delete(id);

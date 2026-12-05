@@ -1,5 +1,6 @@
 // Painel de desempenho (spec 051, RF-5121..5127): a janela flutuante com a memória do programa, o fluxo aberto, a
-// linha do tempo, os avisos e o histórico. Só lê: aberto ou fechado, não muda a execução.
+// linha do tempo, os avisos e o histórico. Só lê: aberto ou fechado, não muda a execução. Spec 061: de onde vem cada
+// resultado guardado (Onde está a memória), Limpar e o resumo na barra de status.
 
 import { api } from './api.js';
 import { fmt, h, persist, storage } from './dom.js';
@@ -66,6 +67,10 @@ function build() {
   content = h('div', { class: 'pp-body', role: 'tabpanel' });
   const header = h('div', { class: 'pp-head' },
     h('span', { class: 'pp-title' }, icon('gauge', 15), 'Desempenho'),
+    h('button', { type: 'button', class: 'pp-btn pp-clear', title: 'Limpar: apagar os resultados guardados de todos os fluxos', 'aria-label': 'Limpar a memória',
+      onclick: () => import('./perf_memory.js').then((m) => m.clearAll()) }, icon('trash', 14), h('span', {}, 'Limpar')),
+    h('button', { type: 'button', class: 'pp-btn', title: 'Pôr o resumo na barra de status', 'aria-label': 'Pôr o resumo do desempenho na barra de status',
+      onclick: () => import('./perf_status.js').then((m) => m.showStatusSummary(true)) }, icon('panel', 14)),
     h('button', { type: 'button', class: 'pp-btn', title: 'Minimizar', 'aria-label': 'Minimizar o painel de desempenho', onclick: minimize }, icon('minimize', 14)),
     h('button', { type: 'button', class: 'pp-btn', title: 'Fechar (Ctrl+Shift+P)', 'aria-label': 'Fechar o painel de desempenho', onclick: closePanel }, icon('x', 14)));
   win = h('section', { class: 'pp-window', role: 'dialog', 'aria-label': 'Painel de desempenho', style: { width: `${prefs.w}px`, height: `${prefs.h}px` } },
@@ -125,7 +130,10 @@ function startPolling() {
       if (samples.length > SAMPLES) samples.shift();
     } catch { return; }
     if (minimized) drawPill();
-    else if (prefs.tab === 'now') drawProgram();
+    else if (prefs.tab === 'now') {
+      drawProgram();
+      if (samples.length % 5 === 0) content?.querySelector('.pp-mem')?.refresh?.();
+    }
   };
   tick();
   timer = setInterval(tick, 1000);
@@ -154,7 +162,11 @@ function draw() {
   if (prefs.tab === 'timeline') content.replaceChildren(timelineTab());
   else if (prefs.tab === 'warnings') content.replaceChildren(warningsTab());
   else if (prefs.tab === 'history') content.replaceChildren(historyTab());
-  else content.replaceChildren(...[nodeCard(), h('div', { class: 'pp-program' }), flowSection()].filter(Boolean));
+  else {
+    const memory = h('div', { class: 'pp-mem' });
+    content.replaceChildren(...[nodeCard(), h('div', { class: 'pp-program' }), flowSection(), memory].filter(Boolean));
+    import('./perf_memory.js').then((m) => { if (memory.isConnected) memory.replaceWith(m.memorySection()); });
+  }
   if (prefs.tab === 'now') drawProgram();
 }
 
@@ -213,7 +225,7 @@ function stat(label, value, title = '') {
 
 /** O fluxo aberto, da última execução (RF-5123). */
 function flowSection() {
-  const report = store.execution;
+  const report = store.execution?.workflow_id && store.execution.workflow_id !== store.workflow?.id ? null : store.execution;
   const results = Object.entries(report?.node_results || {});
   if (!results.length) {
     return h('div', { class: 'pp-flow' }, h('h3', { class: 'pp-h' }, 'Fluxo'), h('p', { class: 'pp-muted' }, 'Execute o fluxo para ver o tempo e a memória de cada caixa.'));
@@ -235,7 +247,7 @@ function flowSection() {
     h('span', { class: 'pp-mini' }, h('span', { style: { width: `${(value(r) / (max || 1)) * 100}%`, background: catColor(id) } })),
     h('b', {}, label === 'Mais lentas' ? fmt.ms(r.elapsed_ms) : fmt.bytes(sizeOf(r))))));
   return h('div', { class: 'pp-flow' },
-    h('h3', { class: 'pp-h' }, 'Fluxo', h('span', { class: 'pp-muted' }, 'última execução')),
+    h('h3', { class: 'pp-h' }, 'Fluxo', h('span', { class: 'pp-muted ellipsis' }, `última execução de ${store.workflow?.name || 'este fluxo'}`)),
     h('div', { class: 'pp-stats' },
       stat('Tempo total', fmt.ms(report.total_elapsed_ms)),
       stat('Pico do programa', `${exact ? '' : '~ '}${fmt.bytes(peak)}`, exact ? '' : APPROX),
@@ -276,6 +288,7 @@ function nodeCard() {
 // ------------------------------------------------------------------ ligações
 
 on('execution', () => { if (win && !minimized) draw(); });
+on('memory:cleared', () => { if (win && !minimized && prefs.tab === 'now') draw(); });
 on('running', () => { if (win && !minimized && prefs.tab === 'now') drawProgram(); });
 on('workflow:loaded', () => { focusId = null; if (win && !minimized) draw(); });
 window.addEventListener('resize', () => { if (win && !win.hidden) place(); });

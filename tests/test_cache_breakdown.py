@@ -98,3 +98,16 @@ def test_clear_waits_for_a_running_flow(client: TestClient) -> None:
         assert res.status_code == 409 and "Espere a execução terminar" in res.json()["detail"]
     finally:
         cache.end_run("rodando")
+
+
+def test_clear_never_touches_the_scheduled_runs_cache(tmp_path: Path) -> None:
+    """RF-6134: o cache das execuções agendadas (outro processo, que pode estar rodando) só aparece, nunca é apagado."""
+    cache = filled(tmp_path)
+    scheduled = ResultCache(cache.cache_dir / "agendado")  # o mesmo que a execução agendada usa (cli.py)
+    scheduled.put("noturno", "carga", entry(400))
+    flows = {f["workflow_id"]: f for f in breakdown(cache)}
+    assert flows["agendado"]["disk"] == arrow_bytes(cache.cache_dir / "agendado") > 0
+    assert "noturno" not in flows, "o fluxo agendado conta dentro de Execuções agendadas"
+    cache.clear_results(keep_frozen=False)
+    assert arrow_bytes(cache.cache_dir / "agendado") > 0
+    assert [f["workflow_id"] for f in breakdown(cache)] == ["agendado"]

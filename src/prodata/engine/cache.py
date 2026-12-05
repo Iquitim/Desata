@@ -281,7 +281,7 @@ class ResultCache:
         if not self.cache_dir.is_dir():
             return
         for child in self.cache_dir.iterdir():
-            if child.name == "_isolada":
+            if child.name in ("_isolada", "agendado"):  # agendado: o cache das execuções agendadas (cli.py)
                 continue
             if not child.is_dir():
                 child.unlink(missing_ok=True)

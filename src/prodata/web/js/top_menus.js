@@ -29,6 +29,7 @@ import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
 import { HEAT_METRICS, flipAll, flipOn, heatMetric, setFlipOn, setHeatMetric } from './perf_state.js';
 import { panelOpen, togglePanel } from './perf_panel.js';
+import { showStatusSummary, statusSummaryOn } from './perf_status.js';
 
 export { slowestNote } from './node_timing.js';
 
@@ -104,6 +105,7 @@ const viewItems = (a) => {
     })) },
     'separator',
     { label: 'Painel de desempenho', icon: 'gauge', checked: panelOpen(), shortcut: 'Ctrl+Shift+P', title: 'Janela flutuante com a memória do programa (RAM e disco), o tempo de cada caixa, a linha do tempo, os avisos e o histórico', onSelect: togglePanel },
+    { label: 'Resumo do desempenho na barra de status', checked: statusSummaryOn(), title: 'No rodapé da janela: a RAM do programa, os resultados em relação ao limite e o botão Limpar', onSelect: () => showStatusSummary(!statusSummaryOn()) },
     { label: 'Desempenho do programa…', icon: 'gauge', title: 'O perfil do programa e a memória para os resultados', onSelect: () => openProgramPerformance() },
     { label: 'Atalhos do teclado', icon: 'keyboard', shortcut: '?', onSelect: a.shortcuts },
   ];

@@ -325,6 +325,8 @@ export const api = {
   performance: () => request('GET', '/api/desempenho'),
   // Painel de desempenho (spec 051): a memória do programa agora e o histórico das execuções (só neste computador).
   programMemory: () => request('GET', '/api/performance'),
+  memoryBreakdown: () => request('GET', '/api/performance/breakdown'), // de onde vem cada resultado (spec 061)
+  clearMemory: (keepCachePoints = true) => request('POST', '/api/performance/clear', { manter_pontos_de_cache: keepCachePoints }),
   history: (workflowId) => request('GET', `/api/workflows/${encodeURIComponent(workflowId)}/historico`),
   clearHistory: (workflowId) => request('DELETE', `/api/workflows/${encodeURIComponent(workflowId)}/historico`),
   historyExport: async (workflowId, format) => {

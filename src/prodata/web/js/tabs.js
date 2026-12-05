@@ -124,6 +124,16 @@ export function setTabExecution(workflowId, report) {
   return false;
 }
 
+/** As abas de fundo esquecem a execução (spec 061): de um fluxo só, ou de todos (`workflowId` nulo). */
+export function forgetTabExecutions(workflowId = null) {
+  tabs.forEach((tab, i) => {
+    const frozen = tab.frozen;
+    if (i === active || !frozen?.workflow || (workflowId && frozen.workflow.id !== workflowId)) return;
+    frozen.execution = null;
+    frozen.pending = new Set(frozen.workflow.nodes.map((n) => n.id));
+  });
+}
+
 export const savedTabs = () => storage(TABS_KEY, null);
 
 function changed() {

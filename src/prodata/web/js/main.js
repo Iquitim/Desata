@@ -62,6 +62,7 @@ import { dropSessionCopies } from './recovery.js';
 import { startSession } from './session_start.js';
 import { flipToolbarButton } from './canvas_flip.js';
 import { flipAll, flipOn } from './perf_state.js';
+import { mountStatusSummary } from './perf_status.js';
 
 const LAST_WORKFLOW = 'prodata.lastWorkflow'; // versões anteriores (antes das abas)
 
@@ -456,6 +457,7 @@ function buildStatusbar() {
   const zoom = h('span', {});
   const right = h('div', { class: 'status-right' }, zoom, h('span', {}, `v${store.catalog.version}`));
   $('#statusbar').replaceChildren(left, right);
+  mountStatusSummary(right); // o resumo do desempenho (spec 061, RF-6141)
   const draw = () => {
     const ex = store.execution;
     const results = Object.values(ex?.node_results || {});
@@ -719,17 +721,17 @@ async function boot() {
   initSqlView($('#sqlView'));
   initDataView($('#dataView'), {
     showDesigner: () => setView('designer'),
-    // Do mapa de uso: abre o fluxo (ou a aba onde ele já está) com a caixa escolhida.
-    openFlow: async (workflowId, nodeId) => {
-      try {
-        if (store.workflow?.id !== workflowId) await open(await api.workflow(workflowId), { autorun: false });
-        setView('designer');
-        if (nodeId) { select(nodeId); inspect(nodeId); }
-      } catch (err) {
-        toastError(err, 'Não foi possível abrir o fluxo');
-      }
-    },
+    openFlow: /* do mapa de uso: o fluxo (ou a aba onde ele já está) com a caixa */ (workflowId, nodeId) => openFlow(workflowId, nodeId),
   });
+  // O painel de desempenho e o agrupamento por fluxo também abrem fluxos da biblioteca (spec 061).
+  on('open:flow', ({ workflowId, nodeId = null }) => openFlow(workflowId, nodeId));
+  async function openFlow(workflowId, nodeId) {
+    try {
+      if (store.workflow?.id !== workflowId) await open(await api.workflow(workflowId), { autorun: false });
+      setView('designer');
+      if (nodeId) { select(nodeId); inspect(nodeId); }
+    } catch (err) { toastError(err, 'Não foi possível abrir o fluxo'); }
+  }
 
   setupShortcuts();
   setView('designer');

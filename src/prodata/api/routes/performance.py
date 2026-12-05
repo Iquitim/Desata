@@ -12,7 +12,7 @@ from prodata.api.deps import ServicesDep
 from prodata.domain.workflow import ID_PATTERN
 from prodata.engine.cache import total_memory
 from prodata.engine.cache_report import breakdown
-from prodata.engine.metrics import process_memory
+from prodata.engine.metrics import available_memory, process_memory
 from prodata.errors import NotFoundError
 from prodata.nodes import REGISTRY
 
@@ -40,6 +40,7 @@ def performance(services: ServicesDep) -> dict[str, int]:
         "resultados_disco": _folder_size(services),
         "limite_resultados": services.cache.memory_limit,
         "memoria_computador": total_memory(),
+        "memoria_livre": available_memory(),
     }
 
 
