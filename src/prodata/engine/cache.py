@@ -248,6 +248,53 @@ class ResultCache:
         with self._lock:
             return self._used
 
+    def ram_by_node(self) -> dict[tuple[str, str], int]:
+        """A RAM de cada resultado guardado (spec 061): a mesma conta de ``memory_used``, caixa por caixa."""
+        with self._lock:
+            return dict(self._sizes)
+
+    def frozen_ram_by_node(self) -> dict[tuple[str, str], int]:
+        """Os pontos de cache na memória (spec 012), à parte: ficam guardados de propósito."""
+        with self._lock:
+            items = list(self._frozen.items())
+        return {key: self._size_of(f.entry) for key, f in items}
+
+    def running(self) -> bool:
+        """Algum fluxo está executando agora (spec 061: Limpar espera terminar)."""
+        with self._lock:
+            return bool(self._active_runs)
+
+    def clear_results(self, keep_frozen: bool = True) -> None:
+        """Apaga os resultados guardados de todos os fluxos, na memória e no disco (spec 061, RF-6131). Com
+        ``keep_frozen``, os pontos de cache ficam (memória e pasta ``frozen`` de cada fluxo)."""
+        with self._lock:
+            self._entries.clear()
+            self._order.clear()
+            self._profiles.clear()
+            self._sizes.clear()
+            self._spilled.clear()
+            self._used = 0
+            self._restored.clear()
+            self._corrupt.clear()
+            if not keep_frozen:
+                self._frozen.clear()
+        if not self.cache_dir.is_dir():
+            return
+        for child in self.cache_dir.iterdir():
+            if child.name == "_isolada":
+                continue
+            if not child.is_dir():
+                child.unlink(missing_ok=True)
+                continue
+            for item in child.iterdir():
+                if item.is_dir():
+                    if not (keep_frozen and item.name == "frozen"):
+                        shutil.rmtree(item, ignore_errors=True)
+                else:
+                    item.unlink(missing_ok=True)
+            if not any(child.iterdir()):
+                child.rmdir()
+
     def _shrink(self, keep: tuple[str, str]) -> None:
         """Acima do limite, as tabelas usadas há mais tempo ficam só no disco."""
         with self._lock:
