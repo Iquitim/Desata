@@ -20,7 +20,8 @@
 
 - `engine/cache.py`: `breakdown() -> list[dict]`: por fluxo (id antes do `~`, que é laço/subfluxo), a RAM de cada
   caixa (`_sizes`), o disco (os `.arrow` da pasta do fluxo, por caixa, e a pasta `frozen` à parte) e se é ponto de
-  cache. Lê o disco sem carregar tabelas (só `stat`). `clear_results(keep_frozen: bool) -> dict` apaga RAM e disco
+  cache. Lê o disco sem carregar tabelas (só `stat`). A pasta `agendado` (cache das execuções agendadas, outro processo) vira o item `agendado`, só
+  para ver, e `clear_results` não a toca (RF-6134). `clear_results(keep_frozen: bool) -> dict` apaga RAM e disco
   de todos os fluxos (mantendo `frozen` se pedido) e devolve o que liberou; `clear_all` continua para a API antiga.
 - `routes/performance.py`: `GET /api/performance/breakdown` → os fluxos, com nome e nomes das caixas quando o fluxo
   está salvo na biblioteca (`services.workflows.get`), sem ler resultados; `POST /api/performance/clear
@@ -30,7 +31,8 @@
 - `perf_memory.js` (novo, para o painel não passar de 800 linhas): seção **Onde está a memória** (RF-6121..6124): junta
   a resposta com as abas (`tabStates`, `tabInfo`) para classificar Este fluxo / Outra aba / Fechado e achar os nomes
   das caixas no fluxo da aba; ações ir à caixa, trocar de aba (`switchTab`) e abrir da biblioteca. `clearAll()`
-  (RF-6131..6133) com a confirmação e a caixa dos pontos de cache; depois, `store.execution = null` e o mesmo das
+  (RF-6131..6134) com a confirmação, a caixa dos pontos de cache, a linha do que não muda e o aviso das abas
+  com `canResume` (run_settings.js); depois, `store.execution = null` e o mesmo das
   abas (`setTabExecution`), e a mensagem com o liberado.
 - `perf_panel.js`: botão Limpar no cabeçalho do "Programa", seção nova, títulos com o nome do fluxo (RF-6123),
   **Pôr na barra de status**.
