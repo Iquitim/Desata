@@ -164,6 +164,10 @@ def test_stats_matched_nulls_and_multiplication_warning() -> None:
         (3, 4, 2, 0),
     ]
     assert entries[1]["multiplied"]["repeated_keys"] == 1
+    # 2 clientes casaram com Vendas (1 e 2) e viraram 3 linhas, também quando ficam as linhas sem par.
+    for keep in ("all", "base", "any"):
+        stats = _run({"in1": CLIENTES, "in2": vendas, "in3": METAS}, keep=keep)[1]["multi_join"]["entries"][1]
+        assert (stats["multiplied"]["left_rows"], stats["multiplied"]["joined_rows"]) == (2, 3), keep
     warnings = " | ".join(extra["warnings"])
     assert "A chave repete em #2 (Vendas do mês)" in warnings
     assert "1 linha(s) de #2 (Vendas do mês) com a chave vazia" in warnings

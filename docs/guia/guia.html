@@ -547,6 +547,16 @@
     <div class="frame"><img src="../../src/prodata/web/manual/img/dados-pasta.png" alt="Pasta de arquivos aberta na vista Dados"></div>
     <figcaption>A pasta aberta: os arquivos que entram, o que tem colunas diferentes, a qualidade das colunas e a prévia já empilhada.</figcaption>
   </figure>
+  <h3>Soltar uma pasta e ver o que tem nela</h3>
+  <p>No programa instalado ou no portátil, arraste uma pasta do Explorador de Arquivos direto para o {{produto}}. No <strong>Designer</strong>, o cadastro abre numa janela, já com a pasta e o nome dela; ao cadastrar, a caixa nasce onde você soltou. Em <em>Um por arquivo</em>, nasce uma caixa por arquivo, juntas numa etapa com o nome da pasta. Na vista <strong>Dados</strong>, a pasta abre em <strong>Nova pasta de arquivos</strong>.</p>
+  <ul>
+    <li>Uma pasta por vez: soltando várias, a primeira abre e um aviso diz quantas ficaram de fora, para soltar depois.</li>
+    <li>No navegador, a página não recebe o caminho de uma pasta: ela não entra, e o aviso mostra o caminho pelo menu, <strong>Dados → Adicionar → Pasta de arquivos</strong>.</li>
+    <li>Nada é criado até você confirmar, e <kbd>Ctrl</kbd>+<kbd>Z</kbd> tira a caixa (ou as caixas e a etapa) de uma vez.</li>
+  </ul>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/pasta-solta.png" alt="Cadastro de pasta aberto no Designer depois de soltar a pasta"></div><figcaption>A pasta Fechamento solta no Designer: o nome, o caminho e o padrão já preenchidos, e a lista dos arquivos que entram.</figcaption></figure>
+  <p><strong>Na pasta.</strong> Assim que a pasta é escolhida, o bloco <strong>Na pasta</strong> mostra o que tem nela antes de você escrever qualquer padrão: os arquivos que o programa lê <strong>por tipo</strong> (<code>*.csv</code>, <code>*.xlsx</code>…) e por <strong>nomes parecidos</strong> (<code>vendas_filial_*.csv</code>), cada um com a contagem. Um clique num grupo vira o padrão, e a lista ao vivo acompanha. Se a pasta só tem um tipo, o padrão já vem ajustado para ele, com uma nota dizendo isso. O que não entra, como documentos do Word e os temporários do Excel (<code>~$</code>), aparece recolhido com o motivo; as subpastas são contadas, mas não lidas.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/na-pasta.png" alt="Bloco Na pasta com os tipos de arquivo e os nomes parecidos"></div><figcaption>Na pasta: os tipos, os nomes parecidos e o que não entra, com o motivo.</figcaption></figure>
   <h3>A pasta do mês, todo mês</h3>
   <p>Cadastre a pasta do mês uma vez, na vista Dados, como <strong>Pasta de arquivos</strong> na opção <em>Uma tabela só</em>, e leia com o <em>Input Data</em>. No mês seguinte, basta os arquivos novos chegarem.</p>
   <ul>
@@ -989,6 +999,24 @@
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/fio-sugeridas.png" alt="Lista de ferramentas com as sugeridas no topo"></div><figcaption>No vazio, a lista começa pelas sugeridas.</figcaption></figure>
   </div>
 
+  <h3>Várias fontes de uma vez</h3>
+  <div class="side">
+    <div>
+      <p>No painel <strong>Fontes</strong>, marque várias fontes e coloque todas no fluxo de uma vez. <kbd>Ctrl</kbd> + clique marca e desmarca, <kbd>Shift</kbd> + clique marca do último clicado até ali, e a caixa de seleção de cada linha marca com o mouse. O clique simples continua abrindo a fonte em Dados, e <kbd>Esc</kbd> desmarca tudo.</p>
+      <p>Com fontes marcadas, aparece a barra <strong>N fontes marcadas</strong>, com <strong>Inserir no fluxo</strong> e <strong>Desmarcar</strong>. Arrastar uma das marcadas para o canvas leva todas, para o ponto onde você soltou. O API Loop, que precisa de uma entrada, não é marcado; de um Excel com várias abas, marque as abas.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes-painel.png" alt="Painel Fontes com três fontes marcadas e a barra Inserir no fluxo"></div><figcaption>Três fontes marcadas, na ordem dos cliques.</figcaption></figure>
+  </div>
+  <p>Ao inserir, o {{produto}} pergunta <strong>Como colocar no fluxo?</strong>, com o desenho de cada forma:</p>
+  <table class="avoid">
+    <tr><th style="width:24%">Forma</th><th>O que cria</th></tr>
+    <tr><td class="tool">Caixas separadas</td><td>Uma caixa por fonte, uma embaixo da outra, numa etapa.</td></tr>
+    <tr><td class="tool">Union</td><td>Uma caixa Union, com todas as fontes ligadas no mesmo ponto, na ordem da lista. Com arquivos e pastas, as colunas aparecem antes, e as que faltam em alguma fonte ficam em destaque.</td></tr>
+    <tr><td class="tool">Join · Multiple Join</td><td>Com duas fontes, o Join de sempre: a #1 entra em L e a #2 em R. Com três ou mais, o <strong>Multiple Join</strong>, e a #1 é a base. A chave vem sugerida pela coluna com o mesmo nome em todas (a primeira que parece um identificador, como <code>id</code>, <code>codigo</code>, <code>cpf</code> ou <code>cnpj</code>); sem coluna comum, ou com banco e API, que só são lidos na execução, a caixa nasce sem chave, selecionada, para escolher nela.</td></tr>
+  </table>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes.png" alt="Janela Como colocar no fluxo com as formas Caixas separadas, Union e Multiple Join"></div><figcaption>Três fontes: o Join vira Multiple Join, com a chave comum já escolhida. As setas mudam a ordem e a base.</figcaption></figure>
+  <p>Tudo o que a janela cria entra num passo só do desfazer: <kbd>Ctrl</kbd>+<kbd>Z</kbd> tira as fontes, a caixa e os fios de uma vez.</p>
+
   <h3>Editando com agilidade</h3>
   <div style="display:grid; grid-template-columns: 1fr 44%; gap: 14pt; align-items: start">
     <ul>
@@ -1095,7 +1123,7 @@
   <div class="eyebrow">14 · Transformar</div>
   <h2>Cruzando tabelas e tratando textos</h2>
   <p class="intro">Juntar duas bases é onde os números mais mudam sem ninguém perceber. Estas caixas mostram, no próprio esquema, o que casou, o que multiplicou e o que foi escondido.</p>
-  <div class="goal"><b>Ao final:</b> <span>você escolhe o que sai de um Join, empilha tabelas, cruza bases sem dobrar somas, casa nomes escritos de jeitos diferentes, separa trechos de um texto e protege dados pessoais.</span></div>
+  <div class="goal"><b>Ao final:</b> <span>você escolhe o que sai de um Join, empilha e junta várias tabelas de uma vez, cruza bases sem dobrar somas, casa nomes escritos de jeitos diferentes, separa trechos de um texto e protege dados pessoais.</span></div>
   <h3>As saídas do Join: L, J, R e U</h3>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-try="empilhar">Experimentar num exemplo</button></div>
   <div class="side feature">
@@ -1114,16 +1142,40 @@
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/join-u.png" alt="Esquema do Join com as saídas L, J, R e U"></div><figcaption>Com L + J ligado, o esquema do Join ganha a parte U e conta as linhas de cada saída.</figcaption></figure>
   </div>
   <h3>Empilhar tabelas: Union</h3>
+  <p>O <strong>Union</strong> põe as tabelas uma embaixo da outra, como colar os meses de um relatório um depois do outro. Ele tem <strong>um ponto de entrada só</strong>, que recebe quantos fios você quiser, até 32: puxe cada fio para o mesmo ponto. Cada fio ganha um número perto da chegada (<strong>#1</strong>, <strong>#2</strong>…), e a ordem dos números é a ordem das linhas no resultado. Ligar a mesma saída duas vezes é recusado, com o motivo.</p>
+  <figure><div class="frame"><img src="../../src/prodata/web/manual/img/union-varias.png" alt="Três fios no mesmo ponto do Union, com os números e o bloco Entradas"></div><figcaption>Três vendas no mesmo ponto: os fios numerados no canvas e o bloco Entradas no Configurar, com as linhas de cada uma.</figcaption></figure>
   <div class="side">
     <div>
-      <p>O <strong>Union</strong> põe uma tabela embaixo da outra, como colar os meses de um relatório um depois do outro. No Configurar, <strong>Alinhar colunas</strong> decide como as colunas se encontram:</p>
+      <p>No Configurar, o bloco <strong>Entradas</strong> lista os fios na ordem. Arraste as linhas, ou use ↑ ↓, para mudar a ordem; o olho mostra os dados que chegam por aquele fio, e o × desliga. Desligar um fio renumera os outros, sem buracos.</p>
+      <p><strong>Alinhar colunas</strong> decide como as colunas se encontram:</p>
       <ul>
-        <li><strong>Pelo nome</strong> (o padrão): colunas com o mesmo nome ficam juntas, em qualquer ordem. A coluna que só existe numa das tabelas continua no resultado e fica vazia nas linhas da outra.</li>
-        <li><strong>Pela posição</strong>: a 1ª coluna vai para baixo da 1ª, e assim por diante, com os nomes da entrada 1. As duas precisam ter o mesmo número de colunas.</li>
+        <li><strong>Pelo nome</strong> (o padrão): colunas com o mesmo nome ficam juntas, em qualquer ordem. A coluna que só existe em algumas entradas continua no resultado e fica vazia nas linhas das outras. O quadro <strong>Colunas por entrada</strong> mostra qual entrada tem qual coluna.</li>
+        <li><strong>Pela posição</strong>: a 1ª coluna de cada entrada vai para baixo da 1ª da #1, e assim por diante, com os nomes da #1. Todas precisam ter o mesmo número de colunas; se não tiverem, o erro diz qual entrada destoa.</li>
       </ul>
-      <p>Em <strong>Coluna de origem</strong>, dê um nome (como <code>origem</code>) para gravar 1 ou 2, a entrada de onde veio cada linha. O esquema <strong>Como funciona</strong> mostra as duas entradas e o resultado, com os seus dados.</p>
+      <p>Em <strong>Coluna de origem</strong>, dê um nome (como <code>origem</code>) para gravar de qual entrada veio cada linha: o número da entrada ou, em <strong>O que gravar na coluna de origem</strong>, o nome da caixa ligada. Fluxos antigos, com o Union de duas entradas, abrem e executam igual.</p>
     </div>
-    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/union-explicacao.png" alt="Esquema do Union com a coluna que falta vazia"></div><figcaption>Clientes e transações empilhados pelo nome: o que só existe de um lado aparece vazio no outro.</figcaption></figure>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/union-varias-explica.png" alt="Esquema do Union com três entradas e a coluna que falta vazia"></div><figcaption>A coluna canal só existe em Vendas MG: fica vazia nas linhas das outras, e a origem traz o nome de cada caixa.</figcaption></figure>
+  </div>
+  <h3>Juntar várias tabelas: Multiple Join</h3>
+  <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="tab_ferramentas">Mostrar onde fica</button></div>
+  <p>Clientes, vendas, metas e devoluções, todos com o código do cliente: em vez de três Joins em corrente, o <strong>Multiple Join</strong> junta até 10 tabelas pela mesma chave. As tabelas ligam no mesmo ponto de entrada, como no Union, e a <strong>#1 é a base</strong>, marcada no bloco Entradas. A chave aparece uma vez só no resultado.</p>
+  <div class="side">
+    <div>
+      <ul>
+        <li><strong>Chave:</strong> ao ligar, a coluna com o mesmo nome em todas as entradas é sugerida. Se o nome muda de uma tabela para outra (<code>id_cliente</code> numa, <code>cliente</code> noutra), escolha a coluna de cada entrada na lista dela. <strong>Outra parte da chave</strong> faz uma chave composta, como loja e mês. Chave de tipos diferentes, como número numa e texto noutra, é avisada antes, com o caminho: converter com o Select.</li>
+        <li><strong>O que fica:</strong> <em>só as chaves que estão em todas</em> (como Joins internos), <em>tudo da base</em> (como joins à esquerda, a partir da #1) ou <em>tudo de todas</em>.</li>
+        <li><strong>Colunas repetidas:</strong> coluna com o mesmo nome em mais de uma entrada ganha o prefixo da entrada, tirado do nome da caixa (<code>uf</code> de Vendas vira <code>vendas_uf</code>). A lista mostra o que vai ser renomeado antes de executar, e em <strong>Avançado</strong> dá para escolher o prefixo de cada uma.</li>
+        <li><strong>Colunas do resultado:</strong> escolher, renomear, converter e reordenar ali mesmo, como no Join.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/multiple-join.png" alt="Chave do Multiple Join sugerida e a coluna que ganha prefixo"></div><figcaption>A chave sugerida em todas as entradas e a coluna uf de Vendas, que ganha o prefixo.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>O esquema <strong>Como funciona</strong> mostra, para cada entrada, <strong>quantas linhas casaram</strong> com as outras, as tabelas lado a lado com as chaves que estão em todas em verde, e o resultado com a cor de cada entrada. Clicar numa barra abre os dados que chegam por aquela entrada.</p>
+      <p>Os mesmos cuidados do Join valem aqui: chave que repete numa entrada multiplica as linhas, e o aviso diz em qual entrada e quantas linhas viraram quantas (se for esperado, marque em <strong>Avançado</strong>). Chave vazia nunca casa e é contada, e uma entrada sem nenhuma chave em comum com as outras é apontada pelo nome. O resultado é o mesmo de Joins em corrente, na memória, no grande volume e no banco.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/multiple-join-explica.png" alt="Esquema do Multiple Join com casaram X de Y por entrada"></div><figcaption>Casaram 2 de 3 clientes. O 102 aparece duas vezes em Vendas, e a linha se repete no resultado.</figcaption></figure>
   </div>
   <h3>Combinar tudo com tudo: Append Fields</h3>
   <div class="side">
@@ -2425,9 +2477,10 @@
     <tr><td class="tool">Mask</td><td>Mascara dados pessoais (LGPD): máscara de CPF, CNPJ e e-mail, só o início ou o fim, texto fixo ou código estável.</td></tr>
     <tr><td colspan="2"><span class="tag">Combinar e transformar</span></td></tr>
     <tr><td class="tool">Join</td><td>Cruza duas tabelas por uma ou mais chaves, com saídas L, J e R. Dá para escolher se o J mantém as chaves dos dois lados, só a da esquerda ou só a da direita, e escolher, renomear, converter e reordenar as colunas do J ali mesmo, como num Select. O Configurar mostra quantas linhas saem em cada uma e avisa quando a chave repetida multiplica linhas. A saída U opcional empilha L + J + R, L + J, J + R ou L + R. Em <strong>Como casar</strong>, a última chave pode procurar a data anterior mais próxima, como a cotação do último dia útil.</td></tr>
+    <tr><td class="tool">Multiple Join</td><td>Junta até 10 tabelas pela mesma chave, ligadas no mesmo ponto de entrada (a #1 é a base): só as chaves em todas, tudo da base ou tudo de todas, com prefixo nas colunas repetidas e "casaram X de Y" por entrada.</td></tr>
     <tr><td class="tool">Fuzzy Match</td><td>Cruza duas tabelas por texto parecido, como razão social e endereço, com nota de 0 a 100.</td></tr>
     <tr><td class="tool">Summarize</td><td>Agrupa e calcula soma, média, mediana, moda, desvio padrão, contagens, mínimo e máximo. Só oferece o que serve para o tipo da coluna: texto não soma. O Configurar mostra um esquema do antes e depois.</td></tr>
-    <tr><td class="tool">Union</td><td>Empilha tabelas, alinhando colunas pelo nome ou posição. Pelo nome, a coluna que só existe numa tabela fica vazia nas linhas da outra.</td></tr>
+    <tr><td class="tool">Union</td><td>Empilha até 32 tabelas, ligadas no mesmo ponto de entrada, alinhando colunas pelo nome ou posição. Pelo nome, a coluna que só existe em algumas fica vazia nas linhas das outras.</td></tr>
     <tr><td class="tool">Estado por período</td><td>Transforma eventos em fotos: uma linha por item e por dia, semana ou mês, com o estado no fim de cada período e há quantos dias está nele. O Configurar desenha o antes e o depois.</td></tr>
     <tr><td class="tool">Cross Tab · Transpose</td><td>Tabela dinâmica (valores de uma coluna viram colunas) e o inverso (colunas viram linhas). O Configurar desenha o antes e o depois com os seus dados.</td></tr>
     <tr><td class="tool">Append Fields</td><td>Combina tudo com tudo (CROSS JOIN): anexa uma tabela pequena (parâmetros, cenários) a todas as linhas, com a conta de linhas antes de executar.</td></tr>

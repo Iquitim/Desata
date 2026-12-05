@@ -256,8 +256,10 @@ def _stats(
                 warnings.append(
                     f"A entrada #{i + 1} ({labels[i]}) não tem nenhuma chave em comum com as outras: confira a chave."
                 )
-            step = steps[i]
-            stats = multiplication(steps[i - 1], frame, keys, keys, lambda: _rows(step))  # noqa: B023 (usado já)
+            # As linhas que casaram e quantas viraram, como no Join: sem as que ficam sem par em "tudo da base/de todas".
+            before = steps[i - 1]
+            inner = before.join(frame, on=keys, how="inner")  # plano: só é contado se a chave repete
+            stats = multiplication(before, frame, keys, keys, lambda: _rows(inner))  # noqa: B023 (usado já)
             if stats:
                 entry["multiplied"] = stats
                 if not cfg.allow_multiply:

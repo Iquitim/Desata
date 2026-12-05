@@ -84,15 +84,15 @@ function multiKeys(field, value, set, ctx) {
     return { columns: cols };
   }));
   const cards = parts.map((k, j) => h('div', { class: 'mk-part' },
-    h('div', { class: 'row space-between' },
-      h('span', { class: 'mk-part-title' }, parts.length > 1 ? `Parte ${j + 1} da chave` : 'Chave'),
-      parts.length > 1 ? button({ icon: 'x', title: 'Tirar esta parte da chave', variant: 'ghost', size: 'sm', onClick: () => set(parts.filter((_, x) => x !== j)) }) : null),
+    parts.length > 1 ? h('div', { class: 'row space-between' }, // chave composta: cada parte com o seu título
+      h('span', { class: 'mk-part-title' }, `Parte ${j + 1} da chave`),
+      button({ icon: 'x', title: 'Tirar esta parte da chave', variant: 'ghost', size: 'sm', onClick: () => set(parts.filter((_, x) => x !== j)) })) : null,
     entries.map((e, i) => {
       const current = k.columns?.[i] || '';
       const base = k.columns?.[0] || '';
       const control = e.columns.length
         ? h('select', { class: 'input input-sm', 'aria-label': `Chave da entrada #${e.k}`, onchange: (ev) => write(j, i, ev.target.value) },
-          columnOptions(e.columns, current, i === 0 ? 'Escolha a coluna…' : base ? `a mesma: ${base}` : 'a mesma da #1'))
+          columnOptions(e.columns, current, i === 0 ? 'Escolha a coluna…' : base ? `${base} (igual à #1)` : 'a mesma da #1'))
         : h('input', { class: 'input input-sm mono', value: current, placeholder: i === 0 ? 'nome_da_coluna' : 'a mesma da #1', oninput: (ev) => write(j, i, ev.target.value) });
       return h('label', { class: 'mk-entry' }, h('span', { class: 'mk-num' }, `#${e.k}`), h('span', { class: 'mk-label ellipsis', title: e.label }, e.label), control);
     })));

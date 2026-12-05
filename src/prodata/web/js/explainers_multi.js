@@ -103,14 +103,20 @@ async function joinMulti(n, cfg, { mini, arrow }) {
   // Cada entrada: a chave (verde quando está em todas) e uma coluna dela, na cor da entrada.
   const tables = shown.map((e, i) => mini(`#${e.k} · ${short(e.label, 14)}${i === 0 ? ' (base)' : ''}`,
     [{ text: short(e.key, 10) }, { text: short(e.other, 10), kind: tone(e.k) }],
-    [...sets[i]].slice(0, 4).map((v) => {
-      const row = e.rows.find((r) => show(r[e.key]) === v);
-      return [{ text: short(v, 9), link: `k:${v}`, kind: inAll(v) ? 'match' : 'alone' }, { text: short(show(row?.[e.other]), 9), link: `k:${v}` }];
+    e.rows.slice(0, 4).map((r) => {
+      const v = show(r[e.key]);
+      return [{ text: short(v, 9), link: `k:${v}`, kind: inAll(v) ? 'match' : 'alone' }, { text: short(show(r[e.other]), 9), link: `k:${v}` }];
     })));
   const keyName = shown[0].key;
+  // Uma linha por combinação, como o motor: chave repetida numa entrada repete a linha (até 6 linhas no desenho).
+  const joined = keys.flatMap((v) => shown.reduce((acc, e) => {
+    const found = e.rows.filter((r) => show(r[e.key]) === v);
+    return acc.flatMap((combo) => (found.length ? found : [null]).map((row) => [...combo, row]));
+  }, [[]]).map((combo) => ({ v, combo }))).slice(0, 6);
+  const repeated = [...new Set(joined.map((j) => j.v))].find((v) => joined.filter((j) => j.v === v).length > 1);
   const result = mini('Depois: uma tabela, a chave uma vez só', [{ text: short(keyName, 10) }, ...shown.map((e) => ({ text: short(e.other, 10), kind: tone(e.k) }))],
-    keys.map((v) => [{ text: short(v, 9), link: `k:${v}`, kind: inAll(v) ? 'match' : null },
-      ...shown.map((e) => { const row = e.rows.find((r) => show(r[e.key]) === v); return row ? { text: short(show(row[e.other]), 9), link: `k:${v}` } : { text: 'vazio', kind: 'alone', link: `k:${v}` }; })]));
+    joined.map(({ v, combo }) => [{ text: short(v, 9), link: `k:${v}`, kind: inAll(v) ? 'match' : null },
+      ...combo.map((row, i) => (row ? { text: short(show(row[shown[i].other]), 9), link: `k:${v}` } : { text: 'vazio', kind: 'alone', link: `k:${v}` }))]));
   // Casaram X de Y linhas, por entrada (da última execução).
   const stats = nodeResult(n.id)?.extra?.multi_join?.entries || null;
   const bars = stats ? h('div', { class: 'x-mj-bars' }, stats.map((e) => {
@@ -126,9 +132,10 @@ async function joinMulti(n, cfg, { mini, arrow }) {
   const more = entries.length > SHOWN ? h('span', { class: 'x-more' }, `+ ${entries.length - SHOWN} entrada(s)`) : null;
   const outside = keys.filter((v) => !inAll(v));
   return {
-    body: [bars, h('div', { class: 'x-pair x-many' }, tables, more), arrow('casa pela chave'), result].filter(Boolean),
+    body: [bars, h('div', { class: 'x-pair x-many x-mj-pair' }, tables, more), arrow('casa pela chave'), result].filter(Boolean),
     caption: `As ${entries.length} tabelas se juntam pela chave [${keyName}], a partir da #1. ${KEEP_TEXT[keep]}`
       + (outside.length && keep !== 'all' ? ` No exemplo, ${outside.slice(0, 2).map((v) => `[${v}]`).join(' e ')} não está em todas.` : '')
+      + (repeated ? ` [${repeated}] aparece mais de uma vez numa entrada, e a linha se repete no resultado.` : '')
       + ' Coluna com o mesmo nome em mais de uma entrada ganha o prefixo da entrada. Passe o mouse numa chave para ver onde ela aparece.',
     sample: live,
   };

@@ -28,6 +28,7 @@ from playwright.sync_api import Page, sync_playwright
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from leitor_pdf import part_pdf_reader as pdf_reader  # noqa: E402
+from novas_060 import part_060 as new_060  # noqa: E402
 from novas_075 import part_new_tools  # noqa: E402
 from novas_086 import part_086 as new_086  # noqa: E402
 from novas_090 import part_090 as new_090  # noqa: E402
@@ -650,9 +651,13 @@ def part_097(pg: Pg, tmp: Path) -> None:
     new_097(pg, tmp, shot)
 
 
+def part_060(pg: Pg, tmp: Path) -> None:
+    new_060(pg, tmp, shot)
+
+
 def PARTS(tmp):  # noqa: N802
     every = ((part_screen, ()), (part_cache_dashboard, ()), (part_sql, ()), (part_tools, ()), (part_quality_lists, ()), (part_data_trust, (tmp,)), (part_manual, ()))
-    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)))
+    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)))
     only = os.environ.get("IMAGENS_SO")
     return [e for e in every if not only or e[0].__name__ in only.split(",")]
 
