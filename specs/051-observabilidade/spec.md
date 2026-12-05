@@ -104,7 +104,7 @@ caixa, no painel e no Log. Nada é heurística escondida.
 
 | ID | Aviso | Critério | Sugestão |
 |----|-------|----------|----------|
-| RF-5141 | **Linhas se multiplicaram** | saída com mais de 2× as linhas da maior entrada e pelo menos 100 mil linhas a mais, em qualquer caixa (o Join já explica a chave repetida) | conferir a chave, tirar repetidos antes |
+| RF-5141 | **Linhas se multiplicaram** | a maior saída com mais de 2× as linhas da maior entrada e pelo menos 100 mil linhas a mais, em qualquer caixa (o Join já explica a chave repetida). No Union, que empilha, a referência é a soma das entradas; a saída U do Join, que repete L, J e R, não dobra a conta (revisto na spec 060) | conferir a chave, tirar repetidos antes |
 | RF-5142 | **Caixa dominante** | uma caixa com mais de 50% do tempo do fluxo e mais de 2 s | ver se dá para filtrar antes, ou usar o ponto de cache |
 | RF-5143 | **Memória perto do limite** | pico do programa acima de 80% do limite de memória dos resultados | modo grande volume (spec 053), filtrar antes |
 | RF-5144 | **Resultado foi para o disco** | resultado solto da memória durante a execução | normal em tabelas grandes; ponto de cache evita refazer |

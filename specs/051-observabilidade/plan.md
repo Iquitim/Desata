@@ -47,7 +47,7 @@
     resultado ÷ o maior do fluxo, a RAM sólida embaixo e o disco listrado em cima), com um mínimo visível quando há
     valor; os máximos do fluxo calculados uma vez por relatório. À direita, três linhas: tempo, a origem quando não foi
     executada agora e o selo de aviso; o tamanho e o pico ("3,1 MB · pico ~2,5 MB"; com disco, "1,2 GB · 0,4 no
-    disco"); linhas que entram → que saem ("×3" em vermelho quando a saída passa de 2× a maior entrada). Caixa
+    disco"); linhas que entram → que saem ("×3" em vermelho quando a maior saída passa de 2× a maior entrada; no Union, da soma das entradas). Caixa
     recolhida: as duas pilhas e o tempo. Não executada: "Ainda não executada"; com erro: o tempo até o erro e o motivo
     curto. Com o mapa de calor, a pilha da métrica escolhida usa o tom dele (RF-5134).
   - O verso fica no DOM com a opção ligada, de costas (`backface-visibility`); virar só troca a classe `flipped` no
