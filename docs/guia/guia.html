@@ -1899,7 +1899,7 @@
   <h4>Os avisos de desempenho</h4>
   <table>
     <tr><th style="width:24%">Aviso</th><th style="width:44%">Quando aparece</th><th>O que fazer</th></tr>
-    <tr><td class="tool">Linhas se multiplicaram</td><td>A saída tem mais de 2× as linhas da maior entrada e pelo menos 100 mil linhas a mais.</td><td>Conferir a chave; tirar repetidos antes, com Unique.</td></tr>
+    <tr><td class="tool">Linhas se multiplicaram</td><td>A maior saída tem mais de 2× as linhas da maior entrada e pelo menos 100 mil linhas a mais. No Union, a conta é com a soma das entradas, porque empilhar não multiplica.</td><td>Conferir a chave; tirar repetidos antes, com Unique.</td></tr>
     <tr><td class="tool">Caixa dominante</td><td>Uma caixa levou mais de 50% do tempo do fluxo e mais de 2 s.</td><td>Filtrar ou resumir antes dela, ou pôr um ponto de cache antes.</td></tr>
     <tr><td class="tool">Memória perto do limite</td><td>O pico do programa passou de 80% da memória para os resultados.</td><td>Modo grande volume; filtrar antes.</td></tr>
     <tr><td class="tool">Resultado foi para o disco</td><td>Um resultado saiu da memória durante a execução.</td><td>Normal em tabelas grandes; o ponto de cache evita refazer.</td></tr>

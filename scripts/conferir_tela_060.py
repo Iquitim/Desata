@@ -514,7 +514,45 @@ def paleta(pg: Page) -> None:
     _shots(pg, "paleta-n", ".palette-list")
 
 
+def desempenho_multiplas(pg: Page) -> None:
+    """O verso das caixas de várias entradas: o Union empilha (não multiplicou); o Multiple Join multiplica pela chave."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const t = (label, keys, y) => A.addNode('io.text_input', 80, y, { table: { columns: ['k'], rows: keys.map((k) => [k]) }, __label: label }).id;
+      const a = t('Lote A', ['1', '1', '1'], 60), b = t('Lote B', ['1', '1', '1'], 200), c = t('Lote C', ['1'], 340);
+      const u = A.addNode('transform.union', 420, 120, { __label: 'Empilhar' }).id;
+      const m = A.addNode('transform.join_multi', 420, 320, { keys: [{ columns: ['k'] }], __label: 'Juntar lotes' }).id;
+      for (const s of [a, b, c]) { A.connect(s, 'out', u, 'in'); A.connect(s, 'out', m, 'in'); }
+      return { u, m }; }""")
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(true))")
+    pg.evaluate("() => window.__CV.fitView()")
+    base.run(pg)
+    pg.locator("#canvasToolbar .flip-all").click()
+    pg.wait_for_timeout(500)
+    union = pg.locator(f'.node[data-id="{ids["u"]}"]')
+    rows = union.locator(".nb-rows")
+    tip = rows.get_attribute("title") or ""
+    check(
+        "Union: 7 → 7, sem o ×, e a dica diz que as 3 entradas foram empilhadas",
+        rows.inner_text().strip() == "7 → 7" and union.locator(".nb-rows.up").count() == 0
+        and "de 3 entradas, empilhadas" in tip,
+        (rows.inner_text(), tip),
+    )  # fmt: skip
+    join = pg.locator(f'.node[data-id="{ids["m"]}"]')
+    rows = join.locator(".nb-rows")
+    check(
+        "Multiple Join: a maior entrada (3) → 9, com o ×3 em vermelho",
+        rows.inner_text().strip() == "3 → 9 ×3" and join.locator(".nb-rows.up").count() == 1,
+        rows.inner_text(),
+    )
+    warns = pg.evaluate("() => (window.__S.store.execution?.perf_warnings || []).map((w) => w.node_id)")
+    check("nenhum aviso de desempenho por empilhar no Union", ids["u"] not in warns, warns)
+    _shots(pg, "desempenho-multiplas", "#canvas")
+    pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
+
+
 CHECKS_060 = {
+    "desempenho_multiplas": desempenho_multiplas,
     "paleta": paleta,
     "varias_fontes": varias_fontes,
     "multiple_join": multiple_join,

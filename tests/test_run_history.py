@@ -113,3 +113,22 @@ def test_program_memory_route(client: TestClient) -> None:
     got = client.get("/api/performance").json()
     assert got["programa_ram"] > 0 and got["memoria_computador"] > got["limite_resultados"] > 0
     assert {"resultados_ram", "resultados_disco"} <= got.keys()
+
+
+def test_rows_out_does_not_count_the_join_stack_twice(runner: WorkflowRunner, tmp_path: Path) -> None:
+    """A saída U do Join repete L, J e R empilhadas: o que saiu é L + J + R; a U não dobra a conta."""
+
+    def table(*keys: str) -> dict[str, object]:
+        return {"columns": ["k"], "rows": [[k] for k in keys]}
+
+    wf = Workflow.model_validate({"id": "hist", "name": "Histórico", "nodes": [
+        {"id": "a", "type": "io.text_input", "config": {"table": table("1", "2", "3")}},
+        {"id": "b", "type": "io.text_input", "config": {"table": table("2", "3", "4")}},
+        {"id": "j", "type": "transform.join", "config": {"keys": [{"left": "k", "right": "k"}], "stack": "LJR"}},
+    ], "edges": [
+        {"id": "e1", "source": "a", "sourceHandle": "out", "target": "j", "targetHandle": "L"},
+        {"id": "e2", "source": "b", "sourceHandle": "out", "target": "j", "targetHandle": "R"},
+    ]})  # fmt: skip
+    entry = RunHistory(tmp_path / "historico").record(runner.run(wf), wf, "manual")
+    join = next(b for b in entry["caixas"] if b["id"] == "j")
+    assert (join["linhas_entrada"], join["linhas_saida"]) == (6, 4)  # L 1 + J 2 + R 1; a U (4) fica fora

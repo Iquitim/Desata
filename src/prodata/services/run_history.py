@@ -64,7 +64,8 @@ def entry_of(
             "pico": m.peak_delta if m else 0,
             "pico_exato": bool(m and m.peak_exact),
             "linhas_entrada": m.input_rows if m else 0,
-            "linhas_saida": sum(p.rows for p in m.ports.values()) if m else 0,
+            # a saída U do Join repete L, J e R empilhadas: contá-la dobraria as linhas que saíram
+            "linhas_saida": sum(p.rows for k, p in m.ports.items() if k != "U") if m else 0,
             "bytes": sum(p.bytes for p in m.ports.values()) if m else 0,
             "origem": m.origin if m else result.status,
             "disco": bool(m and m.spilled),

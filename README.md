@@ -128,7 +128,12 @@ e roda localmente.
 - **Organização das fontes**: pastas por assunto (arrastar, Ctrl+clique), nome de exibição sem quebrar
   os fluxos, descrição e responsável, fixadas no topo e filtros "Com problema" e "Sem uso".
 - **Pasta de arquivos**: todos os arquivos de um padrão (`vendas_*.xlsx`) numa tabela só, que inclui
-  sozinha os arquivos novos, ou cada arquivo como uma fonte separada. A pasta é lida onde está.
+  sozinha os arquivos novos, ou cada arquivo como uma fonte separada. A pasta é lida onde está. Dá para **soltar a
+  pasta** do Explorer na vista Dados ou no Designer, e o quadro **Na pasta** mostra os tipos e os nomes parecidos que
+  há nela, com o padrão já ajustado e um clique para usar.
+- **Várias fontes de uma vez**: marque fontes no painel (Ctrl e Shift) e insira ou arraste todas juntas; **Como
+  colocar no fluxo?** mostra o desenho de cada forma (caixas separadas numa etapa, Union, Join ou Multiple Join), com
+  a ordem e a chave sugerida.
 - **Leitor de PDF**: marque no próprio documento o valor ou a tabela e veja a coluna nascer na hora,
   com o valor convertido e o original ao lado. O Desata aprende onde achar o dado ("à direita de
   'Total líquido'"), testa nos outros PDFs da pasta e mostra o impacto de cada mudança com desfazer.
@@ -232,6 +237,9 @@ e roda localmente.
   barras e pontos acima e abaixo em cores próprias.
 - **Join com a saída U**: L + J + R, L + J, J + R ou L + R empilhadas pelo nome, também em SQL; **Como funciona** no
   Union.
+- **Várias entradas no mesmo ponto**: o Union recebe até 32 fios num ponto só, numerados #1, #2… (reordenar e
+  desligar sem apagar), e o **Multiple Join** junta até 10 tabelas pela mesma chave, com quantas linhas casaram em
+  cada uma e o aviso quando uma chave repetida multiplica as linhas.
 - **Rank** (top N por grupo, com três jeitos de tratar o empate), **média e soma móvel** na Multi-Row e **Append
   Fields** com a conta de linhas antes de executar. Nove **lições guiadas** no Manual.
 - **Agendador visual no Windows** (Arquivo › Agendar este fluxo…): frequência em botões, frase de resumo com a
@@ -296,7 +304,7 @@ e roda localmente.
 - **Lições guiadas** no Manual, cada uma num fluxo próprio.
 - **47 ferramentas** na paleta, em 6 famílias: entrada/saída, preparação (com
   Text To Columns, Record ID, Running Total, Multi-Row Formula, Rank e Data Quality), combinação e transformação (Join
-  com saídas L/J/R, Cross Tab, Transpose, Append Fields, Summarize, Union, SQL via
+  com saídas L/J/R, Multiple Join, Cross Tab, Transpose, Append Fields, Summarize, Union, SQL via
   DuckDB, Fuzzy Match), conferência e reúso (Reconcile, Compare Runs, Subflow), BI (Chart, KPI Card, Venn e Table)
   e Machine Learning (scikit-learn). Entradas sem fonte cadastrada: Text Input e Generate Rows.
 - **Conferência**: Data Quality, Reconcile (linhas, somas e distintos entre duas tabelas) e
@@ -559,6 +567,18 @@ O projeto segue SDD no formato do [GitHub Spec Kit](https://github.com/github/sp
 | [046](specs/046-confianca/spec.md) | Confiança: fonte que muda de formato, erros em português com conserto, versões anteriores, fio inteligente e pílula deslizante |
 | [047](specs/047-espaco-da-equipe/spec.md) | Espaço da equipe: pasta compartilhada com papéis e assinaturas, quem está editando, versões com autor, conflito, versão oficial e agendamentos do time |
 | [048](specs/048-equipe-completa/spec.md) | Equipe completa e dados mais limpos: definições da equipe, comentários, juntar caixa por caixa, recomendações de limpeza e benchmark |
+| [049](specs/049-dados-publicos/spec.md) | Dados públicos do Brasil: catálogo nativo, situação de cada órgão e downloads grandes |
+| [050](specs/050-formato-de-exibicao/spec.md) | Formato de exibição da coluna (moeda, documento, data) |
+| [051](specs/051-observabilidade/spec.md) | Observabilidade do motor: desempenho nas caixas, painel, mapa de calor, avisos e histórico |
+| [052](specs/052-execucao-robusta/spec.md) | Execução robusta: fila, caixa isolada, cancelar no meio, limites, retomar e agendador |
+| [053](specs/053-maior-que-a-memoria/spec.md) | Maior que a memória: estimativa em todas as fontes, modo grande volume e progresso real |
+| [054](specs/054-paralelismo-e-motor/spec.md) | Paralelismo e motor: ramos ao mesmo tempo, cache compartilhado, DuckDB e perfil de execução |
+| [055](specs/055-apoio-na-tela/spec.md) | Apoio na tela: caixa perdida, fios do mapa SQL e recuperação depois de uma queda |
+| [056](specs/056-abas-do-excel/spec.md) | Abas do Excel como tabelas: vista Dados, Input Data e várias abas de uma vez |
+| [057](specs/057-arquivo-do-fluxo/spec.md) | Arquivo do fluxo com a marca (extensão, ícone, dois cliques) e acabamentos da leitura |
+| [058](specs/058-cnpj-alfanumerico/spec.md) | CNPJ alfanumérico em todo o programa e leitura que não perde valor em silêncio |
+| [059](specs/059-marca-privada/spec.md) | Marca privada fora do repositório público, publicada só quando pedida |
+| [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas, Union com várias entradas e Multiple Join |
 
 Para adicionar uma ferramenta, veja [docs/nova-ferramenta.md](docs/nova-ferramenta.md).
 

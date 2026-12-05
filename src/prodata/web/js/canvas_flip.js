@@ -13,16 +13,22 @@ const ORIGINS = {
 const APPROX = 'Aproximado: medido pelo programa inteiro, inclui o que outras partes usaram ao mesmo tempo';
 const EXACT = 'Exato: a caixa rodou num processo separado, só dela';
 
-/** A maior entrada da caixa, em linhas: o mesmo critério do aviso "linhas se multiplicaram" (engine/perf_warnings.py). */
-function biggestInput(id) {
-  let best = 0;
+// Caixas que empilham as entradas: a saída é a soma delas, e isso não é multiplicar (engine/perf_warnings.py, STACKING).
+const STACKING = new Set(['transform.union']);
+
+/** As linhas de cada entrada da caixa (vários fios no mesmo ponto contam um a um). */
+function inputRows(id) {
+  const rows = [];
   for (const e of store.workflow?.edges || []) {
     if (e.target !== id) continue;
     const anchor = nodeResult(e.source)?.anchors?.[e.sourceHandle];
-    if (anchor?.kind === 'data') best = Math.max(best, anchor.row_count || 0);
+    if (anchor?.kind === 'data') rows.push(anchor.row_count || 0);
   }
-  return best;
+  return rows;
 }
+
+/** Com o que comparar a saída: a soma no Union, a maior entrada nas outras. O mesmo critério do aviso. */
+const baselineOf = (type, rows) => (!rows.length ? 0 : STACKING.has(type) ? rows.reduce((a, b) => a + b, 0) : Math.max(...rows));
 
 const sizeOf = (res) => Object.values(res?.metrics?.ports || {}).reduce((s, p) => s + p.bytes, 0);
 const maxima = new WeakMap(); // por relatório: a caixa mais lenta e o maior resultado do fluxo
@@ -54,13 +60,17 @@ export function backNumbers(id) {
   const ram = ports.reduce((s, p) => s + (p.in_memory ? p.bytes : 0), 0);
   const disk = ports.reduce((s, p) => s + (!p.in_memory && p.on_disk ? p.bytes : 0), 0);
   const rowsIn = m.input_rows || 0;
-  const biggest = biggestInput(id) || rowsIn;
-  const rowsOut = ports.reduce((s, p) => s + (p.rows || 0), 0);
+  const type = store.workflow?.nodes?.find((x) => x.id === id)?.type || '';
+  const inputs = inputRows(id);
+  const biggest = baselineOf(type, inputs) || rowsIn;
+  // a saída U do Join repete L, J e R empilhadas: não entra na conta do que saiu, e o "multiplicou" olha a maior porta
+  const rowsOut = Object.entries(m.ports || {}).reduce((s, [k, p]) => s + (k === 'U' ? 0 : p.rows || 0), 0);
+  const topPort = Math.max(0, ...ports.map((p) => p.rows || 0)); // linhas da maior porta de saída
   const top = flowMaxima();
   const executed = res.status === 'executed';
   return {
     state: 'ok', ms: res.elapsed_ms || 0, executed, ram, disk, total: ram + disk, peak: m.peak_delta || 0, exact: !!m.peak_exact,
-    rowsIn, biggest, rowsOut, multiplied: biggest > 0 && rowsOut > 2 * biggest, origin: m.origin || (executed ? 'executed' : 'cache'),
+    rowsIn, biggest, rowsOut, topPort, inputs: inputs.length, stacking: STACKING.has(type), multiplied: biggest > 0 && topPort > 2 * biggest, origin: m.origin || (executed ? 'executed' : 'cache'),
     // as pilhas: esta caixa em relação à mais lenta e ao maior resultado do fluxo
     timeShare: executed && top.ms > 0 ? (res.elapsed_ms || 0) / top.ms : 0,
     memShare: top.bytes > 0 ? (ram + disk) / top.bytes : 0,
@@ -130,9 +140,10 @@ export function nodeBack(n) {
   } else if (compact) {
     body = [stacks(b), h('span', { class: 'nb-time', title: 'Tempo da última execução' }, fmt.ms(b.ms))];
   } else {
-    const ratio = b.biggest > 0 ? b.rowsOut / b.biggest : 0;
+    const ratio = b.biggest > 0 ? b.topPort / b.biggest : 0;
     const several = b.biggest !== b.rowsIn; // mais de uma entrada: a seta compara com a maior, como o aviso
-    const said = `${fmt.int(b.rowsIn)} linhas entraram${several ? ` (a maior entrada: ${fmt.int(b.biggest)})` : ''} e ${fmt.int(b.rowsOut)} saíram`;
+    const from = b.stacking && b.inputs > 1 ? ` de ${b.inputs} entradas, empilhadas` : several ? ` (a maior entrada: ${fmt.int(b.biggest)})` : '';
+    const said = `${fmt.int(b.rowsIn)} linhas entraram${from} e ${fmt.int(b.rowsOut)} saíram`;
     const size = b.total ? (b.disk ? `${fmt.bytes(b.total)} · ${fmt.bytes(b.disk)} no disco` : fmt.bytes(b.total)) : 'sem resultado';
     body = [stacks(b), h('div', { class: 'nb-text' },
       h('div', { class: 'nb-row' }, time(b.executed ? 'Tempo da última execução' : 'Tempo quando executou de verdade'),

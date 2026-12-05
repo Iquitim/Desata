@@ -89,3 +89,57 @@ def test_warnings_reach_the_report(runner) -> None:  # type: ignore[no-untyped-d
     rep = runner.run(wf)
     assert rep.perf_warnings == []
     assert "perf_warnings" in rep.model_dump()
+
+
+def _many(node_type: str, inputs: list[int], outputs: dict[str, int]) -> tuple[ExecutionReport, Workflow]:
+    """Uma caixa com várias entradas no mesmo ponto (Union, Multiple Join) ou com as saídas empilhadas (Join U)."""
+    names = [f"s{k}" for k in range(len(inputs))]
+    handles = ["L", "R"] if node_type == "transform.join" else [f"in{k + 1}" for k in range(len(inputs))]
+    flow = Workflow.model_validate({
+        "id": "w", "name": "W",
+        "nodes": [*({"id": n, "type": "io.text_input"} for n in names), {"id": "m", "type": node_type, "label": "Caixa"}],
+        "edges": [{"id": f"e{k}", "source": n, "sourceHandle": "out", "target": "m", "targetHandle": handles[k]}
+                  for k, n in enumerate(names)],
+    })  # fmt: skip
+    out = NodeResult(
+        status="executed", elapsed_ms=10,
+        anchors={p: AnchorSummary(kind="data", row_count=r, col_count=2) for p, r in outputs.items()},
+        metrics=NodeMetrics(ports={p: PortMetrics(rows=r, bytes=2**20) for p, r in outputs.items()}),
+    )  # fmt: skip
+    results = {n: result(r) for n, r in zip(names, inputs, strict=True)} | {"m": out}
+    rep = ExecutionReport(
+        workflow_id="w",
+        total_elapsed_ms=1000,
+        edge_telemetry={},
+        bi_widgets=[],
+        logs=[],
+        node_results=results,
+    )
+    return rep, flow
+
+
+def test_union_stacking_is_not_multiplying() -> None:
+    """Spec 060: o Union empilha; três entradas de 200 mil dão 600 mil, e isso não é multiplicar."""
+    rep, flow = _many("transform.union", [200_000, 200_000, 200_000], {"out": 600_000})
+    assert pw.check(rep, flow, 0) == []
+    rep, flow = _many(
+        "transform.union", [200_000, 200_000, 200_000], {"out": 1_300_000}
+    )  # mais que a soma: estranho
+    assert kinds(pw.check(rep, flow, 0)) == ["multiplicou"]
+
+
+def test_multiple_join_compares_with_the_biggest_entry() -> None:
+    """Spec 060: no Multiple Join a chave repetida multiplica; a referência é a maior entrada, como no Join."""
+    rep, flow = _many("transform.join_multi", [200_000, 150_000, 100_000], {"out": 700_000})
+    got = pw.check(rep, flow, 0)
+    assert kinds(got) == ["multiplicou"] and "200.000 → 700.000" in got[0].text
+    rep, flow = _many("transform.join_multi", [200_000, 150_000, 100_000], {"out": 200_000})
+    assert pw.check(rep, flow, 0) == []
+
+
+def test_join_stacked_output_is_not_counted_twice() -> None:
+    """A saída U repete L, J e R empilhadas: somar as portas contava as linhas duas vezes."""
+    rep, flow = _many(
+        "transform.join", [200_000, 200_000], {"L": 100_000, "J": 100_000, "R": 100_000, "U": 300_000}
+    )
+    assert pw.check(rep, flow, 0) == []

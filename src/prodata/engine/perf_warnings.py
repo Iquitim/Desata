@@ -21,6 +21,12 @@ SLOWER_FACTOR = 2.0  # execução com mais de 2× a mediana das últimas execuç
 SLOWER_MIN_EXTRA_MS = 5_000  # …e mais de 5 s a mais
 SLOWER_HISTORY = 5  # as últimas 5
 
+_MULTIPLY_HINT = "Confira a chave: valores repetidos nos dois lados multiplicam as linhas. Tire os repetidos antes, com Unique."
+_MULTIPLY_HINTS = {
+    "transform.join_multi": "Confira a chave: um valor repetido em mais de uma entrada multiplica as linhas. Tire os repetidos antes, com Unique.",
+    "transform.union": "Saíram mais linhas do que a soma das entradas: confira o que chega no Union.",
+}
+
 _fmt = lambda n: f"{n:,.0f}".replace(",", ".")  # noqa: E731 (número inteiro no padrão brasileiro)
 
 
@@ -33,14 +39,25 @@ def _mb(n: int) -> str:
     return f"{n / 2**30:.1f} GB".replace(".", ",") if n >= 2**30 else f"{n / 2**20:.0f} MB"
 
 
-def _max_input(workflow: Workflow, report: ExecutionReport, node_id: str) -> int:
-    best = 0
+STACKING = frozenset(
+    {"transform.union"}
+)  # empilham as entradas: a saída é a soma delas, e isso não é multiplicar
+
+
+def _inputs(workflow: Workflow, report: ExecutionReport, node_id: str) -> list[int]:
+    rows = []
     for edge in workflow.edges:
         if edge.target == node_id and (src := report.node_results.get(edge.source)):
             anchor = src.anchors.get(edge.source_handle)
             if anchor is not None and anchor.kind == "data":
-                best = max(best, anchor.row_count)
-    return best
+                rows.append(anchor.row_count)
+    return rows
+
+
+def rows_baseline(node_type: str, inputs: Sequence[int]) -> int:
+    """Com o que comparar a saída para dizer que multiplicou: a soma das entradas no Union (empilha), a maior nas
+    outras (o Join e o Multiple Join multiplicam pela chave repetida)."""
+    return (sum(inputs) if node_type in STACKING else max(inputs, default=0)) if inputs else 0
 
 
 def check(
@@ -49,17 +66,19 @@ def check(
     """Os avisos desta execução. ``previous_totals``: tempo total das execuções anteriores (histórico, RF-5145)."""
     out: list[PerfWarning] = []
     names = {n.id: n.label or n.type for n in workflow.nodes}
+    types = {n.id: n.type for n in workflow.nodes}
     executed = {k: r for k, r in report.node_results.items() if r.status == "executed"}
     total = report.total_elapsed_ms
     for node_id, result in executed.items():
         m = result.metrics
-        rows_out = sum(a.row_count for a in result.anchors.values() if a.kind == "data")
-        biggest = _max_input(workflow, report, node_id)
+        # a maior tabela que saiu, não a soma das portas: a saída U do Join repete L, J e R empilhadas
+        rows_out = max((a.row_count for a in result.anchors.values() if a.kind == "data"), default=0)
+        biggest = rows_baseline(types.get(node_id, ""), _inputs(workflow, report, node_id))
         if biggest and rows_out > MULTIPLY_FACTOR * biggest and rows_out - biggest >= MULTIPLY_MIN_EXTRA:
             out.append(PerfWarning(
                 kind="multiplicou", node_id=node_id, numbers={"entrada": biggest, "saida": rows_out},
                 text=f"{names[node_id]}: as linhas se multiplicaram ({_fmt(biggest)} → {_fmt(rows_out)}, {_dec(rows_out / biggest)}×).",
-                hint="Confira a chave: valores repetidos nos dois lados multiplicam as linhas. Tire os repetidos antes, com Unique.",
+                hint=_MULTIPLY_HINTS.get(types.get(node_id, ""), _MULTIPLY_HINT),
             ))  # fmt: skip
         if total and result.elapsed_ms > DOMINANT_SHARE * total and result.elapsed_ms > DOMINANT_MIN_MS:
             out.append(PerfWarning(
