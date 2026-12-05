@@ -835,7 +835,25 @@ def marcar_arrastando(pg: Page) -> None:
     dialog.locator("button", has_text="Cancelar").click()
 
 
+def busca_sinonimos(pg: Page) -> None:
+    """Na busca de comandos (Ctrl+K), as palavras em português acham a caixa: os sinônimos apontam para nomes que
+    existem (dois apontavam para caixas que não existem e não achavam nada)."""
+    base.new_flow(pg)
+    for word, tool in [("acumulado", "Running Total"), ("acrescentar colunas", "Append Fields"),
+                       ("join múltiplo", "Multiple Join"), ("empilhar", "Union")]:  # fmt: skip
+        pg.evaluate("() => import('/static/js/command_palette.js').then((m) => m.togglePalette())")
+        box = pg.locator("dialog.cmd-dialog[open] .cmd-input")
+        box.wait_for(timeout=5000)
+        box.fill(word)
+        pg.wait_for_timeout(250)
+        names = pg.locator("dialog.cmd-dialog[open] .cmd-row b").all_inner_texts()
+        check(f'"{word}" acha a caixa {tool}', tool in names, names[:5])
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(150)
+
+
 CHECKS_060 = {
+    "busca_sinonimos": busca_sinonimos,
     "escolher_varias": escolher_varias,
     "marcar_arrastando": marcar_arrastando,
     "multiple_join_conta": multiple_join_conta,
