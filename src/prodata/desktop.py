@@ -517,18 +517,45 @@ def _open_in_window(get_window: Any, path: str) -> None:
         log.info("Não foi possível trazer a janela para a frente: %s", exc)
 
 
+def sort_drops(paths: list[str]) -> tuple[list[str], list[str]]:
+    """Itens soltos na janela → (fluxos para abrir, pastas para cadastrar). O resto é dado, que o canvas recebe.
+    Uma pasta nunca abre como fluxo, mesmo com o nome terminado na extensão do fluxo (spec 060, RF-6005)."""
+    flows: list[str] = []
+    folders: list[str] = []
+    for path in paths:
+        if not path:
+            continue
+        target = Path(path)
+        if target.is_dir():
+            folders.append(path)
+        # um .json só abre como fluxo se for um (RF-5752); senão é dado, e o canvas cria o Input Data
+        elif target.is_file() and (
+            is_flow_file(target.name) or (is_flow_path(path) and looks_like_flow_json(target))
+        ):
+            flows.append(path)
+    return flows, folders
+
+
 def _watch_drops(window: Any) -> None:
-    """Arrastar um arquivo de fluxo do Explorer para a janela abre numa aba (RF-5716): só o desktop sabe o caminho."""
+    """Arrastar do Explorer para a janela: o arquivo de fluxo abre numa aba (RF-5716) e a pasta vai para o cadastro
+    de pasta de arquivos (spec 060, RF-6001). Só o desktop sabe o caminho."""
     from webview.dom import DOMEventHandler
 
     def dropped(event: dict[str, Any]) -> None:
-        for item in (event.get("dataTransfer") or {}).get("files") or []:
-            path = item.get("pywebviewFullPath") or ""
-            # um .json só abre como fluxo se for um (RF-5752); senão é dado, e o canvas cria o Input Data
-            if path and (
-                is_flow_file(Path(path).name) or (is_flow_path(path) and looks_like_flow_json(Path(path)))
-            ):
-                threading.Thread(target=_open_in_window, args=(lambda: window, path), daemon=True).start()
+        paths = [
+            item.get("pywebviewFullPath") or ""
+            for item in (event.get("dataTransfer") or {}).get("files") or []
+        ]
+        flows, folders = sort_drops(paths)
+        for path in flows:
+            threading.Thread(target=_open_in_window, args=(lambda: window, path), daemon=True).start()
+        if folders:
+            try:
+                window.evaluate_js(
+                    f"window.prodataDropFolders && window.prodataDropFolders({json.dumps(folders)})"
+                )
+            except Exception as exc:
+                log.info("Pasta solta não chegou à página: %s", exc)
 
     try:
         window.dom.document.events.drop += DOMEventHandler(dropped, prevent_default=False)

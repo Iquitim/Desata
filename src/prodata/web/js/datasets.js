@@ -14,7 +14,7 @@ import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 import { brand } from './brand.js';
 import { askSheetsAfterUpload, dropSource } from './excel_sheets.js';
 import { headerBanner, withHeaderHint } from './header_hint.js';
-import { isFlowName, splitFlowFiles } from './flow_files.js';
+import { droppedFiles, isFlowName, splitFlowFiles } from './flow_files.js';
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
@@ -148,7 +148,7 @@ export function enableFileDropOnCanvas(viewport) {
   });
   viewport.addEventListener('dragleave', () => viewport.classList.remove('file-over'));
   viewport.addEventListener('drop', async (e) => {
-    const dropped = [...e.dataTransfer.files];
+    const dropped = droppedFiles(e.dataTransfer); // sem as pastas (spec 060): o desktop cuida delas
     if (!dropped.length || dropped.every((f) => isFlowName(f.name))) return; // fluxo abre numa aba (spec 057)
     e.preventDefault();
     viewport.classList.remove('file-over');

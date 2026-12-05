@@ -19,6 +19,7 @@ import { openFlowConstants } from './constants_ui.js';
 import { renderSourcesPanel } from './data_panel.js';
 import { initDataView, openInData, showDataView } from './data_view.js';
 import { enableFileDropOnCanvas, refreshDatasets } from './datasets.js';
+import { initFolderDrop } from './folder_drop.js';
 import { basename, chooseOpenFile, dirname } from './desktop.js';
 import {
   activeIndex, anyDirty, dirtyTabs, findTab, openTab, persistTabs, removeTab, savedTabs, setTabExecution, switchTab, tabCount, tabInfo,
@@ -710,6 +711,7 @@ async function boot() {
   initCanvas($('#canvas'), { runTo: (id) => run(id), run: () => run(), refreshCache, viewSql: (id) => setView('sql', { sqlNode: id }) });
   startPills(); // spec 046: o destaque dos controles segmentados desliza
   enableFileDropOnCanvas($('#canvas'));
+  initFolderDrop(); // pasta solta na janela (spec 060)
   buildLeftPanel();
   initResults($('#results'));
   initInsights($('#insights'), { openDashboard: () => setView('dashboard') });

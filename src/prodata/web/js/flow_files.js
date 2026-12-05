@@ -32,3 +32,18 @@ export async function splitFlowFiles(files) {
     jsonFlows: marks.filter((m) => m === 'json').length,
   };
 }
+
+// Pasta solta (spec 060): o navegador entrega a pasta como um "arquivo" vazio; ela nunca vira envio.
+/** Índices (entre os arquivos soltos) que são pastas. Lido na hora do drop: depois o navegador esvazia a lista. */
+export function droppedFolderIndexes(dataTransfer) {
+  const items = [...(dataTransfer?.items || [])].filter((i) => i.kind === 'file');
+  const out = new Set();
+  items.forEach((item, i) => { if (item.webkitGetAsEntry?.()?.isDirectory) out.add(i); });
+  return out;
+}
+
+/** Os arquivos soltos sem as pastas: uma pasta nunca vira um envio vazio (RF-6004). */
+export function droppedFiles(dataTransfer) {
+  const folders = droppedFolderIndexes(dataTransfer);
+  return [...(dataTransfer?.files || [])].filter((_, i) => !folders.has(i));
+}

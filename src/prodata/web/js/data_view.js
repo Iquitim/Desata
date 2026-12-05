@@ -52,6 +52,11 @@ function newSource(kind, opts = {}) {
   renderDataView();
 }
 
+/** Uma pasta solta na vista Dados (spec 060, RF-6001): Nova pasta de arquivos já com a pasta. */
+export function newFolderFrom(folder) {
+  newSource('folder', { initial: { folder } });
+}
+
 /** O catálogo Dados públicos do Brasil, com Adicionar ao fluxo e À vista Dados (spec 049). */
 function openCatalog() {
   openPublicData({
@@ -159,7 +164,7 @@ function creatingPane() {
   const editor = kind === 'api' ? apiEditor({ ...opts, onSaved: done }, host)
     : kind === 'query' ? queryEditor({ ...opts, onSaved: done }, host)
       : kind === 'const' ? constantEditor(null, { onSaved: done }, host)
-        : kind === 'folder' ? folderEditor(null, { onSaved: done, onLinked: afterLinked }, host)
+        : kind === 'folder' ? folderEditor(null, { onSaved: done, onLinked: afterLinked, initial: opts.initial }, host)
         : kind === 'pdf' ? pdfSourceForm(null, { onSaved: (saved) => afterSave('pdf', saved, 'extract') }, host)
         : kind === 'jiraconn' ? jiraConnectionEditor(null, { onSaved: done }, host)
           : kind === 'jira' ? jiraQueryEditor({ ...opts, onSaved: done }, host)

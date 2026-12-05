@@ -78,11 +78,29 @@ export function markSaved() {
  * Aplica uma alteração. `key` agrupa digitação contínua no mesmo campo em um
  * único passo de desfazer. `affects` lista nós cujo resultado fica desatualizado.
  */
+let grouped = false;
+
+/** Várias mudanças num passo só do desfazer (spec 060, RF-6026): criar várias caixas, fios e a etapa de uma vez. */
+export function oneStep(fn) {
+  if (store.readonly) { emit('readonly:blocked'); return undefined; }
+  if (grouped) return fn();
+  history.undo.push(snapshot());
+  if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+  history.redo = [];
+  grouped = true;
+  try {
+    return fn();
+  } finally {
+    grouped = false;
+    history.lastKey = null;
+  }
+}
+
 export function mutate(fn, { key = null, affects = [], structural = false } = {}) {
   if (store.readonly) { emit('readonly:blocked'); return; } // aberto só para ver (spec 047): nada muda
   const now = Date.now();
   const coalesce = key && key === history.lastKey && now - history.lastAt < COALESCE_MS;
-  if (!coalesce) {
+  if (!coalesce && !grouped) {
     history.undo.push(snapshot());
     if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
     history.redo = [];

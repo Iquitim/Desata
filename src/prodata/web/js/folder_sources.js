@@ -7,6 +7,7 @@ import { viewportCenter } from './canvas.js';
 import { layoutFilterSection } from './cnpj_filter.js';
 import { columnQuality, stat } from './data_stats.js';
 import { previewTable, refreshDatasets } from './datasets.js';
+import { folderContents, folderScanner } from './folder_scan.js';
 import { chooseFolder, isDesktop } from './desktop.js';
 import { button, debounce, fmt, h } from './dom.js';
 import { icon } from './icons.js';
@@ -173,13 +174,20 @@ function eachCard(preview) {
     h('p', { class: 'field-help' }, icon('clock', 12), ' Vale para os arquivos de hoje: os que chegarem depois não entram sozinhos. Para isso, use Uma tabela só.'));
 }
 
-/** Formulário para a vista Dados. `existing`: a fonte a editar, ou null para criar (com a escolha entre os dois modos). */
-export function folderEditor(existing = null, { onSaved, onLinked } = {}, host = {}) {
+/** Formulário para a vista Dados. `existing`: a fonte a editar, ou null para criar (com a escolha entre os dois modos).
+ * `initial`: a pasta já escolhida, como numa pasta solta na janela (spec 060). */
+export function folderEditor(existing = null, { onSaved, onLinked, initial = null } = {}, host = {}) {
   const value = { name: '', folder: '', pattern: '*.xlsx', file_column: 'arquivo', sheet: '', ...(existing || {}) };
-  const state = { mode: 'stack', group: true, groupName: '', groupEdited: false, total: 0 };
+  if (!existing && initial?.folder) Object.assign(value, { folder: initial.folder, name: initial.name || baseName(initial.folder) });
+  const state = { mode: 'stack', group: true, groupName: '', groupEdited: false, total: 0, matching: null, adjusted: '' };
   const input = (key, attrs = {}) => h('input', {
     class: 'input', value: value[key] ?? '', ...attrs,
-    oninput: (e) => { value[key] = e.target.value; if (key !== 'name') schedule(); syncSheet(); },
+    oninput: (e) => {
+      value[key] = e.target.value;
+      if (key === 'pattern') { state.adjusted = ''; state.matching = null; drawScan(); }
+      if (key !== 'name') schedule();
+      syncSheet();
+    },
   });
   const name = input('name', { maxlength: 80, placeholder: 'Ex.: Vendas do mês' });
   const folder = input('folder', { class: 'input mono', placeholder: 'D:\\Fechamento\\2026-10' });
@@ -193,6 +201,27 @@ export function folderEditor(existing = null, { onSaved, onLinked } = {}, host =
   const groupCheck = h('input', { type: 'checkbox', checked: true,
     onchange: (e) => { state.group = e.target.checked; groupName.disabled = !state.group; schedule(); } });
   const live = h('div', { class: 'fd-live' });
+  const scanBox = h('div', { class: 'fs-slot' });
+  // Na pasta (spec 060): o padrão que não casa com nada vira o do tipo que mais aparece (só ao cadastrar)
+  const usePattern = (chosen, adjusted = '') => {
+    value.pattern = chosen;
+    pattern.value = chosen;
+    state.adjusted = adjusted;
+    state.matching = null;
+    syncSheet();
+    drawScan();
+    schedule();
+  };
+  const drawScan = () => scanBox.replaceChildren(folderContents(scanner.scan, value.pattern, (p) => usePattern(p),
+    { adjusted: state.adjusted, matching: state.matching }));
+  const scanner = folderScanner((scan, fresh) => {
+    if (fresh) state.adjusted = '';
+    if (fresh && scan && !existing && !value.layout && scan.total && scan.matching === 0 && scan.suggested) {
+      usePattern(scan.suggested, scan.suggested);
+      return;
+    }
+    drawScan();
+  });
   const form = h('div', { class: 'stack-sm fd-form' });
   const modes = h('div', { class: 'fd-modes', role: 'radiogroup', 'aria-label': 'Como ler a pasta' });
   const primary = button({ icon: 'check', label: existing ? 'Salvar' : 'Cadastrar pasta', variant: 'primary', onClick: () => (state.mode === 'each' ? linkEach() : save()) });
@@ -217,7 +246,7 @@ export function folderEditor(existing = null, { onSaved, onLinked } = {}, host =
     modes.replaceChildren(...Object.keys(MODES).map((k) => modeCard(k, state.mode, choose)));
     const where = field('Pasta', h('div', { class: 'row' }, folder, isDesktop() ? button({ icon: 'directory', label: 'Escolher…', onClick: pick }) : null),
       'Caminho completo. Só esta pasta, sem subpastas.');
-    const which = field('Arquivos', pattern, '* vale qualquer trecho e ? um caractere. Ex.: vendas_*.xlsx');
+    const which = h('div', { class: 'stack-sm' }, field('Arquivos', pattern, '* vale qualquer trecho e ? um caractere. Ex.: vendas_*.xlsx'), scanBox);
     form.replaceChildren(...(state.mode === 'stack'
       ? [field('Nome', name), where, which, field('Coluna com o nome do arquivo', column, 'Diz de qual arquivo veio cada linha. Vazio = não criar.'), sheetField,
         value.layout ? layoutFilterSection(value, () => schedule()) : null].filter(Boolean) // CNPJ: filtro na leitura (spec 049)
@@ -231,6 +260,8 @@ export function folderEditor(existing = null, { onSaved, onLinked } = {}, host =
   };
   const draw = (preview) => {
     state.total = preview.total || 0;
+    state.matching = preview.error ? null : state.total;
+    drawScan();
     setLabel();
     const trouble = problem(preview, value.pattern);
     if (state.mode === 'each') {
@@ -253,6 +284,7 @@ export function folderEditor(existing = null, { onSaved, onLinked } = {}, host =
   };
   const refresh = async () => {
     syncGroup();
+    scanner.update(value.folder, value.pattern);
     if (!value.folder.trim()) {
       state.total = 0;
       setLabel();
@@ -261,7 +293,12 @@ export function folderEditor(existing = null, { onSaved, onLinked } = {}, host =
         h('p', { class: 'field-help' }, 'Escolha a pasta para ver os arquivos que entram.'));
       return;
     }
-    try { draw(await api.previewFolder({ ...value, name: value.name || 'pasta' }, 60)); } catch (err) { live.replaceChildren(h('p', { class: 'text-error' }, err.message)); }
+    const asked = `${value.folder}|${value.pattern}`; // resposta de um padrão antigo não desenha por cima
+    if (!live.childElementCount) live.replaceChildren(h('p', { class: 'muted' }, 'Lendo a pasta…'));
+    try {
+      const preview = await api.previewFolder({ ...value, name: value.name || 'pasta' }, 60);
+      if (asked === `${value.folder}|${value.pattern}`) draw(preview);
+    } catch (err) { live.replaceChildren(h('p', { class: 'text-error' }, err.message)); }
   };
   const schedule = debounce(refresh, 350);
 

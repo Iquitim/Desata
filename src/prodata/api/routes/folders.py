@@ -12,6 +12,7 @@ from prodata.api.deps import ServicesDep
 from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError, NotFoundError
+from prodata.ingestion.folder_scan import scan_folder
 from prodata.ingestion.folders import FolderEntry, FolderSource, folder_files, read_folder, status_of
 
 router = APIRouter(prefix="/api/folders", tags=["dados"])
@@ -61,6 +62,22 @@ def link_each(req: LinkEachRequest, services: ServicesDep) -> dict[str, Any]:
         )
     linked, skipped = services.datasets.link_many(files)
     return {"linked": [d.model_dump(mode="json") for d in linked], "skipped": skipped}
+
+
+class ScanRequest(BaseModel):
+    folder: str
+    pattern: str = ""
+
+
+@router.post("/scan")
+def scan(req: ScanRequest) -> dict[str, Any]:
+    """O que tem na pasta (spec 060): tipos, famílias de nomes e o que não entra. Só nomes, tamanhos e datas."""
+    try:
+        return {**scan_folder(req.folder, req.pattern), "error": "", "missing": False}
+    except NotFoundError as exc:
+        return {"total": 0, "error": str(exc), "missing": True}
+    except InvalidInputError as exc:
+        return {"total": 0, "error": str(exc), "missing": False}
 
 
 class PreviewRequest(BaseModel):

@@ -352,6 +352,26 @@ body[data-view="data"] .data-view { display: flex; }
 .fd-known { padding: 1px 6px; font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 999px; }
 .fd-wrap { display: flex; flex-direction: column; gap: 18px; }
 
+/* spec 060: Na pasta, os arquivos que existem e os padrões com um clique */
+.dialog-xl .dialog-body:has(> .fd-wrap) { display: block; padding: 16px 18px; } /* pasta solta no Designer */
+.fs-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.fs-head { align-items: baseline; }
+.fs-total { font-size: var(--fs-xs); color: var(--text-2); }
+.fs-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; align-items: start; }
+.fs-row-label { padding-top: 5px; font-size: var(--fs-xs); color: var(--text-3); }
+.fs-chip { gap: 8px; max-width: 100%; }
+.fs-chip .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.fs-count { padding: 0 6px; font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); background: var(--surface); border-radius: 999px; }
+.fs-chip.on { color: var(--accent); background: var(--accent-weak); border-color: var(--accent); }
+.fs-chip.on .fs-count { color: var(--accent); }
+.fs-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--accent); }
+.fs-note.warn { color: var(--warn); }
+.fs-others summary { font-size: var(--fs-xs); color: var(--text-3); cursor: pointer; }
+.fs-other-list { display: flex; flex-direction: column; gap: 2px; max-height: 160px; margin: 6px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.fs-other { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 2px 4px; font-size: var(--fs-xs); color: var(--text-3); opacity: .8; }
+.fs-other small { font-size: var(--fs-2xs); }
+.fs-other:has(> small:only-child), .fs-other:has(> .icon + small:last-child) { grid-template-columns: 14px minmax(0, 1fr); }
+
 /* spec 040, RF-4019: linhas e máscara por fonte no "Salvar com amostra dos dados" */
 .pt-src { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .pt-src .pt-row { border-bottom: 0; }

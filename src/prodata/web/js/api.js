@@ -268,6 +268,7 @@ export const api = {
   pdfCorrections: (id) => request('GET', `/api/pdfs/${enc(id)}/corrections`),
   addPdfCorrection: (id, doc, field, value) => request('POST', `/api/pdfs/${enc(id)}/corrections`, { doc, field, value }),
   removePdfCorrection: (id, cid) => request('DELETE', `/api/pdfs/${enc(id)}/corrections/${enc(cid)}`),
+  scanFolder: (folder, pattern = '') => request('POST', '/api/folders/scan', { folder, pattern }),
   previewFolder: (source, rows = 100) => {
     const { status, ...body } = source;
     return request('POST', `/api/folders/preview?rows=${rows}`, { source: body });

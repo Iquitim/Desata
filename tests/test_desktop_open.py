@@ -185,3 +185,22 @@ def test_open_in_window_gives_up_at_the_deadline(monkeypatch: pytest.MonkeyPatch
     desktop._open_in_window(lambda: win, "x.desata")
     assert 0 < len(win.calls) <= desktop.OPEN_WAIT_SECONDS // 10
     assert not win.restored
+
+
+def test_dropped_folder_goes_to_the_page_and_never_opens_as_flow(tmp_path: Path) -> None:
+    """Spec 060 (RF-6001, RF-6005): pasta solta vai para o cadastro de pasta, mesmo com o nome do fluxo."""
+    from prodata.brand import marca
+    from prodata.desktop import sort_drops
+
+    ext = marca().flow_ext
+    tricky = tmp_path / f"parece{ext}"
+    tricky.mkdir()
+    plain = tmp_path / "Fechamento"
+    plain.mkdir()
+    flow = tmp_path / f"fluxo{ext}"
+    flow.write_text(json.dumps({"id": "a", "name": "A", "nodes": [], "edges": []}), encoding="utf-8")
+    data = tmp_path / "dados.csv"
+    data.write_text("a\n1\n", encoding="utf-8")
+    flows, folders = sort_drops([str(tricky), str(plain), str(flow), str(data), "", str(tmp_path / "sumiu")])
+    assert flows == [str(flow)]
+    assert folders == [str(tricky), str(plain)]
