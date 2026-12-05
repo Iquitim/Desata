@@ -46,11 +46,14 @@
 
 ## F. Por fluxo
 
-- `flow_usage.js` (novo): `flowGroups(sources)` junta o índice da biblioteca (`usesOf`, que já traz `workflow_id`,
-  `workflow` e `readers`) com as abas abertas: para cada aba, lê as caixas do fluxo da aba (`tabInfo(i).workflow`)
-  com a mesma regra de `source_keys` do servidor (Input Data pelo `dataset`, API Loop pela `source`, abas do Excel e
-  saídas do PDF pela fonte-mãe) e substitui o que o índice dizia daquele fluxo. Ordem: aba ativa, outras abas, depois
-  biblioteca por nome; "Sem uso" no fim.
+- **Rota** `POST /api/usage/workflows` (revisão de 2026-12-05): recebe os fluxos das abas abertas, do jeito que estão,
+  e devolve o uso de cada um com a **mesma função** do índice da biblioteca (`_uses`: Input Data pelo `dataset`, API
+  Loop pela `source`, dados públicos, subfluxos e as constantes `[#nome]` de qualquer configuração). Copiar a regra
+  para o navegador deixaria as constantes de fora ou divergindo; a rota não grava nada.
+- `flow_usage.js` (novo): `flowGroups(sources, query)` junta o índice da biblioteca com o uso das abas (a aba
+  substitui o que o índice dizia daquele fluxo) e usa `usesOf(source, mapa)` para cada fluxo, com a mesma regra de
+  conexões (pelas consultas), abas do Excel e saídas do PDF. Ordem: aba ativa, outras abas, depois biblioteca por
+  nome; "Sem uso" no fim. A busca acha também pelo nome do fluxo.
 - `data_folders.js`: modo `flows` no seletor (Pastas · Tipos · Fluxos); grupos com o nome, as marcas **aberto** /
   **não salvo**, a contagem e **Abrir o fluxo** / **Ir para a aba**; o cartão mostra as caixas que leem (RF-6153).
 
