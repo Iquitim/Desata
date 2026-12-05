@@ -79,3 +79,27 @@ def test_broken_file_is_skipped(client: TestClient, settings: Settings) -> None:
     (Path(settings.workflows_dir) / "quebrado.prodata.json").write_text("{", encoding="utf-8")
     client.put("/api/workflows/f1", json=flow("f1", "Vendas", "clientes.csv"))
     assert "clientes.csv" in client.get("/api/usage").json()
+
+
+def test_usage_of_open_tabs_uses_the_same_rule_and_saves_nothing(client: TestClient) -> None:
+    """Spec 061, RF-6152: uma aba com mudanças não salvas conta como está agora, com as constantes."""
+    tab = flow("aberto", "Aberto sem salvar", "metas.csv")
+    tab["nodes"].append(
+        {"id": "f", "type": "prep.filter", "label": "Filtro", "config": {"expression": "valor > [#meta_mes]"}}
+    )
+    tab["nodes"].append({"id": "l", "type": "io.api_loop", "label": "Laço", "config": {"source": "cep"}})
+    res = client.post(
+        "/api/usage/workflows", json={"workflows": [tab, {"id": "vazio", "nodes": [], "edges": []}]}
+    )
+    assert res.status_code == 200
+    first, empty = res.json()
+    assert first["workflow_id"] == "aberto" and empty == {"workflow_id": "vazio", "uses": {}}
+    uses = first["uses"]
+    assert set(uses) == {"metas.csv", "const:meta_mes", "api:cep"}
+    assert uses["metas.csv"]["workflow"] == "Aberto sem salvar"
+    assert [r["id"] for r in uses["const:meta_mes"]["readers"]] == ["f"]
+    index = client.get("/api/usage").json()
+    assert all(e["workflow_id"] != "aberto" for entries in index.values() for e in entries), (
+        "nada foi gravado"
+    )
+    assert client.get("/api/workflows/aberto").status_code == 404

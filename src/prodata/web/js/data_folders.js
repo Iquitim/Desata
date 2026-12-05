@@ -4,10 +4,12 @@
 
 import { allSources, hasProblem, isUnused, KINDS, matches, sheetChildren, usageText, usesOf } from './data_sources.js';
 import { removeSourcesDialog } from './data_remove.js';
+import { flowGroups, readersText, refreshTabUsage } from './flow_usage.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { attachLasso, rangeFrom } from './lasso.js';
 import { changeSources, colorOf, deleteFolder, folderDialog, folderOf, folders, moveFolder, moveItems } from './organization.js';
+import { store } from './store.js';
 import { showMenu } from './ui.js';
 
 const DND_KEYS = 'application/x-prodata-sources';
@@ -62,15 +64,18 @@ const unpick = () => state.picked.clear();
 
 const sourcesOf = (keys) => { const all = allSources(); return keys.map((k) => all.find((s) => s.key === k)).filter(Boolean); };
 
+const toolName = (type) => store.tools[type]?.name || type;
+
 /**
- * `ctx`: selectedKey, onOpen(key, opts), refresh() (atualiza as fontes depois de excluir).
+ * `ctx`: selectedKey, onOpen(key, opts), refresh() (atualiza as fontes depois de excluir), openFlow(id) e goToTab(i)
+ * (Por fluxo).
  * Devolve o elemento da lista e `draw(search)`.
  */
 export function organizedList(ctx) {
   const el = h('div', { class: 'org-list' });
   let search = '';
   const cards = () => [...el.querySelectorAll('.dv-card-item:not(.dv-sheet-item)')]; // as que podem ser marcadas, na ordem da tela
-  const keysOnScreen = () => cards().map((c) => c.dataset.key);
+  const keysOnScreen = () => [...new Set(cards().map((c) => c.dataset.key))]; // Por fluxo: a mesma fonte em vários grupos
 
   /** Marcar só repinta os cartões e a barra: a lista não é refeita, o foco e a rolagem ficam onde estão. */
   function setPicked(keys) {
@@ -111,7 +116,8 @@ export function organizedList(ctx) {
     redraw();
   };
 
-  function card(source) {
+  /** `readers`: em Por fluxo, as caixas do fluxo que leem a fonte (RF-6153). */
+  function card(source, readers = null) {
     const kind = KINDS[source.kind];
     const n = usesOf(source).length;
     const folder = prefs.mode === 'kinds' ? folderOf(source.info.folder) : null;
@@ -153,8 +159,9 @@ export function organizedList(ctx) {
     h('span', { class: ['dv-state', `tone-${source.state.tone}`] }, source.state.label),
     h('span', { class: 'dv-card-meta ellipsis' },
       source.info.label ? [h('span', { class: 'mono org-original' }, source.name), ' · '] : null, source.meta),
+    readers ? h('span', { class: 'dv-card-readers ellipsis', title: readersText(readers, toolName) }, icon('workflow', 11), readersText(readers, toolName)) : null,
     h('span', { class: 'dv-card-foot' },
-      h('span', { class: ['dv-card-use', !n && 'none'] }, usageText(source)),
+      h('span', { class: ['dv-card-use', !n && 'none'] }, readers && !n ? 'ainda não salva em nenhum fluxo' : usageText(source)),
       folder ? h('span', { class: 'org-folder-pill', style: { '--folder': colorOf(folder) } }, folder.name) : null));
   }
 
@@ -234,7 +241,7 @@ export function organizedList(ctx) {
   }
 
   /** Um grupo da lista. `folder`: pasta de verdade (tem menu e cor); `drop`: o que soltar aqui faz. */
-  function group({ id, title, items, color, iconName, folder = null, index = 0, drop = null, empty = null }) {
+  function group({ id, title, items, color, iconName, folder = null, index = 0, drop = null, empty = null, badges = [], action = null, render = null }) {
     const closed = prefs.collapsed.includes(id);
     const head = h('div', { class: ['org-folder-title', folder && 'is-folder'], style: { '--folder': color } },
       h('button', { type: 'button', class: 'org-toggle', 'aria-expanded': String(!closed), onclick: () => toggle(id),
@@ -242,10 +249,12 @@ export function organizedList(ctx) {
       icon(closed ? 'chevron-right' : 'chevron-down', 14),
       h('span', { class: 'org-folder-icon' }, icon(iconName, 15)),
       h('strong', { class: 'ellipsis' }, title),
+      badges.map(([text, tone]) => h('span', { class: ['org-flow-badge', `tone-${tone}`] }, text)),
       h('span', { class: 'org-count' }, String(items.length))),
+      action,
       folder ? button({ icon: 'more', title: `Opções da pasta ${folder.name}`, size: 'sm', variant: 'ghost',
         onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); folderMenu(folder, r.left, r.bottom + 4, index); } }) : null);
-    const body = closed ? null : items.length ? items.flatMap((s) => [card(s), ...sheetChildren(s).map(sheetCard)]) : empty;
+    const body = closed ? null : items.length ? items.flatMap(render || ((s) => [card(s), ...sheetChildren(s).map(sheetCard)])) : empty;
     const section = h('section', { class: ['org-group', closed && 'closed'], dataset: { group: id } }, head, body);
     return drop ? dropTarget(section, drop) : section;
   }
@@ -269,11 +278,14 @@ export function organizedList(ctx) {
   function toolbar() {
     const seg = (mode, label, iconName) => h('button', {
       type: 'button', role: 'radio', class: 'org-seg', 'aria-checked': String(prefs.mode === mode),
-      onclick: () => { prefs.mode = mode; savePrefs(); redraw(); },
+      onclick: () => {
+        prefs.mode = mode; savePrefs(); redraw();
+        if (mode === 'flows') refreshTabUsage().then(redraw); // as abas como estão agora
+      },
     }, icon(iconName, 13), label);
     return h('div', { class: 'org-toolbar' },
       h('div', { class: 'org-segmented', role: 'radiogroup', 'aria-label': 'Agrupar a lista' },
-        seg('folders', 'Pastas', 'folder-closed'), seg('kinds', 'Tipos', 'stack')),
+        seg('folders', 'Pastas', 'folder-closed'), seg('kinds', 'Tipos', 'stack'), seg('flows', 'Fluxos', 'workflow')),
       h('label', { class: 'org-sort', title: 'Ordenar' }, icon('sort', 13),
         h('select', { 'aria-label': 'Ordenar fontes', onchange: (e) => { prefs.sort = e.target.value; savePrefs(); redraw(); } },
           Object.entries(SORTS).map(([k, label]) => h('option', { value: k, selected: k === prefs.sort }, label)))));
@@ -302,6 +314,25 @@ export function organizedList(ctx) {
       button({ icon: 'trash', label: linked ? 'Excluir / remover vínculo' : 'Excluir', size: 'sm', variant: 'ghost', dataset: { action: 'remove' },
         onClick: () => removePicked(keys) }),
       button({ icon: 'x', title: 'Desmarcar todas (Esc)', size: 'sm', variant: 'ghost', onClick: () => setPicked([]) }));
+  }
+
+  /** Por fluxo (RF-6151..6153): um grupo por fluxo que usa fontes, com as abas abertas primeiro; Sem uso no fim. */
+  function flowView(pool) {
+    const { flows, unused } = flowGroups(pool, search, matches);
+    const out = flows.map((flow) => group({
+      id: `flow:${flow.open ? `tab:${flow.tab}` : flow.workflow_id}`, title: flow.name, items: flow.items,
+      color: flow.open ? 'var(--accent)' : 'var(--text-3)', iconName: 'workflow',
+      badges: [flow.active ? ['aberto', 'info'] : flow.open ? ['em outra aba', 'info'] : null, flow.dirty ? ['não salvo', 'warn'] : null].filter(Boolean),
+      action: flow.active ? null : button({
+        icon: flow.open ? 'arrow' : 'folder', label: flow.open ? 'Ir para a aba' : 'Abrir o fluxo', size: 'sm', variant: 'ghost',
+        dataset: { action: 'open-flow' },
+        onClick: () => (flow.open ? ctx.goToTab?.(flow.tab) : ctx.openFlow?.(flow.workflow_id)),
+      }),
+      render: (it) => [card(it.source, it.readers)],
+    }));
+    if (unused.length) out.push(group({ id: 'flow:unused', title: 'Sem uso', items: unused, color: 'var(--text-3)', iconName: 'clock' }));
+    if (!out.length) out.push(h('p', { class: 'muted pad' }, 'Nenhum fluxo usa as fontes que aparecem.'));
+    return out;
   }
 
   function groups(sources, narrowed) {
@@ -352,13 +383,15 @@ export function organizedList(ctx) {
     const base = all.filter((s) => matches(s, search));
     if (!base.some(TEST[state.filter]) && state.filter !== 'all') state.filter = 'all';
     const sources = base.filter(TEST[state.filter]).sort(ORDER[prefs.sort]);
+    const pool = all.filter(TEST[state.filter]).sort(ORDER[prefs.sort]); // Por fluxo: a busca acha também pelo fluxo
     const narrowed = Boolean(search.trim()) || state.filter !== 'all';
     const showTip = prefs.mode === 'folders' && !folders().length && all.length >= 5 && !prefs.tipDone && !narrowed;
     el.replaceChildren(...[
       toolbar(),
       chips(base),
       showTip ? tip() : null,
-      h('div', { class: 'dv-groups' }, sources.length ? groups(sources, narrowed) : h('p', { class: 'muted pad' }, 'Nenhuma fonte encontrada.')),
+      h('div', { class: 'dv-groups' }, prefs.mode === 'flows' ? flowView(pool)
+        : sources.length ? groups(sources, narrowed) : h('p', { class: 'muted pad' }, 'Nenhuma fonte encontrada.')),
       state.picked.size ? pickedBar() : null,
     ].filter(Boolean));
     el.classList.toggle('marking', state.picked.size > 0);

@@ -234,6 +234,7 @@ export const api = {
   joinMultiEstimate: (workflow, nodeId) => request('POST', '/api/join-multi/estimate', { workflow, node_id: nodeId }),
   trustState: (workflow) => request('POST', '/api/trust/state', { workflow }),
   usage: () => request('GET', '/api/usage'),
+  openUsage: (workflows) => request('POST', '/api/usage/workflows', { workflows }), // as abas abertas (spec 061)
   organization: () => request('GET', '/api/organization'),
   folderSources: () => request('GET', '/api/folders'),
   createFolderSource: (source) => request('POST', '/api/folders', source),

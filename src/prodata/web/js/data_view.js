@@ -16,6 +16,8 @@ import { refreshSaved } from './public_news.js';
 import { PUBLIC_PREFIX, publicSavedDetail, publicSection, savePublic } from './public_saved.js';
 import { sourceDetail } from './data_detail.js';
 import { markOpened, organizedList } from './data_folders.js';
+import { refreshTabUsage } from './flow_usage.js';
+import { switchTab } from './tabs.js';
 import { findSource, KINDS, refreshUsage, usesOf } from './data_sources.js';
 import { accept, linkFile, refreshDatasets, uploadFiles } from './datasets.js';
 import { button, h } from './dom.js';
@@ -97,7 +99,11 @@ function openFromList(key, opts = {}) {
 }
 
 function listPane() {
-  const list = organizedList({ selectedKey: ui.key, onOpen: openFromList, refresh: afterChange });
+  const list = organizedList({
+    selectedKey: ui.key, onOpen: openFromList, refresh: afterChange,
+    openFlow: (workflowId) => handlers.openFlow(workflowId), // Por fluxo (spec 061)
+    goToTab: (i) => { switchTab(i); handlers.showDesigner(); },
+  });
   const search = h('input', {
     type: 'search', class: 'input input-search', placeholder: 'Buscar fonte, pasta, responsável ou fluxo', 'aria-label': 'Buscar fontes', value: ui.search,
     oninput: (e) => { ui.search = e.target.value; list.draw(ui.search); },
@@ -284,6 +290,6 @@ export function initDataView(el, opts) {
 /** Ao entrar na vista: dados de uso frescos, porque outro fluxo pode ter sido salvo. */
 export async function showDataView() {
   renderDataView();
-  await Promise.all([refreshUsage(), refreshTeamDefinitions(), refreshSaved()]);
+  await Promise.all([refreshUsage(), refreshTeamDefinitions(), refreshSaved(), refreshTabUsage()]); // as abas: Por fluxo (spec 061)
   renderDataView();
 }

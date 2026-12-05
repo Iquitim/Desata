@@ -215,12 +215,12 @@ body[data-view="data"] .data-view { display: flex; }
 
 /* ------------------------------------------------------------------ organização (spec 034) */
 .org-list { position: relative; display: flex; flex-direction: column; gap: 10px; }
-.org-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.org-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
 .org-segmented { display: inline-flex; padding: 2px; background: var(--surface-3); border-radius: 8px; }
-.org-seg { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; font: inherit; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.org-seg { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; font: inherit; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .org-seg[aria-checked="true"] { color: var(--text); background: var(--surface); box-shadow: var(--shadow-sm); }
 .org-seg:focus-visible, .org-chip:focus-visible, .org-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.org-sort { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+.org-sort { display: inline-flex; margin-left: auto; align-items: center; gap: 4px; color: var(--text-2); }
 .org-sort select { padding: 3px 4px; font: inherit; font-size: var(--fs-xs); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
 .org-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .org-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font: inherit; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
@@ -480,3 +480,11 @@ body[data-view="data"] .data-view { display: flex; }
 .rm-progress progress { width: 100%; accent-color: var(--accent); }
 .rm-result { display: flex; align-items: flex-start; gap: 6px; color: var(--warn); }
 .rm-failed { margin: 0; padding-left: 22px; font-size: var(--fs-xs); color: var(--text-2); }
+
+/* ------------------------------------------------------------------ Por fluxo (spec 061, RF-6151..6153) */
+.org-flow-badge { flex: none; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: 600; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.org-flow-badge.tone-info { background: var(--accent-weak); color: var(--accent); }
+.org-flow-badge.tone-warn { background: var(--warn-weak); color: var(--warn); }
+.org-folder-title [data-action="open-flow"] { flex: none; margin-left: auto; }
+.dv-card-readers { display: flex; align-items: center; gap: 4px; grid-column: 2 / -1; min-width: 0; font-size: var(--fs-xs); color: var(--text-2); }
+.dv-card-readers .icon { flex: none; color: var(--accent); }

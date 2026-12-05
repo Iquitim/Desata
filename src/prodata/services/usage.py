@@ -93,6 +93,11 @@ def _uses(data: dict[str, Any], has_constants: bool = True) -> dict[str, dict[st
     return found
 
 
+def uses_of_workflow(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """O uso de um fluxo que ainda não está salvo (uma aba aberta), com a mesma regra do índice (spec 061, RF-6152)."""
+    return _uses(data)
+
+
 class UsageIndex:
     def __init__(self, folder: Path) -> None:
         self.folder = folder

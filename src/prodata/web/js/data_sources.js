@@ -57,15 +57,18 @@ function hostOf(url) {
   try { return new URL(url.replace(/\{[^}]*\}/g, 'x')).hostname; } catch { return url; }
 }
 
-/** Usos de uma fonte: por fluxo, com as caixas que a leem e o que vem depois. */
-export function usesOf(source) {
-  if (source.kind === 'pdf') return pdfUses(source.id);
-  if (source.sheet) return sheetUses(source);
-  if (source.kind !== 'conn') return usage.map[source.usageKey] || [];
+/**
+ * Usos de uma fonte: por fluxo, com as caixas que a leem e o que vem depois. `map`: o índice da biblioteca, ou o de
+ * um fluxo só (uma aba aberta, spec 061), com o mesmo formato.
+ */
+export function usesOf(source, map = usage.map) {
+  if (source.kind === 'pdf') return pdfUses(source.id, map);
+  if (source.sheet) return sheetUses(source, map);
+  if (source.kind !== 'conn') return map[source.usageKey] || [];
   // Conexão: é usada pelas consultas dela, e cada consulta pelos seus fluxos.
   const byFlow = new Map();
   for (const q of store.queries.filter((x) => x.connection === source.id)) {
-    for (const entry of usage.map[`${QUERY_PREFIX}${q.id}`] || []) {
+    for (const entry of map[`${QUERY_PREFIX}${q.id}`] || []) {
       const seen = byFlow.get(entry.workflow_id);
       if (seen) {
         seen.readers.push(...entry.readers);
@@ -79,18 +82,18 @@ export function usesOf(source) {
 }
 
 /** Aba do Excel (spec 056): só as caixas que leem aquela aba (caixa sem aba lê a primeira do arquivo). */
-function sheetUses(source) {
+function sheetUses(source, map) {
   const first = source.raw.sheets?.[0];
   const reads = (r) => (r.sheets?.length ? r.sheets.includes(source.sheet) : source.sheet === first);
-  return (usage.map[source.usageKey] || [])
+  return (map[source.usageKey] || [])
     .map((entry) => ({ ...entry, readers: entry.readers.filter(reads) }))
     .filter((entry) => entry.readers.length);
 }
 
 /** Leitor de PDF: os fluxos que leem qualquer saída dele (`pdf:<id>/campos`, `pdf:<id>/itens_…`). */
-function pdfUses(id) {
+function pdfUses(id, map) {
   const byFlow = new Map();
-  for (const [key, entries] of Object.entries(usage.map)) {
+  for (const [key, entries] of Object.entries(map)) {
     if (key !== `${PDF_PREFIX}${id}` && !key.startsWith(`${PDF_PREFIX}${id}/`)) continue;
     for (const entry of entries) {
       const seen = byFlow.get(entry.workflow_id);

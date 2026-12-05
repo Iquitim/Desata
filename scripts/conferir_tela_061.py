@@ -6,12 +6,14 @@ uv run --with playwright python scripts/conferir_tela_061.py memoria    # só al
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import tempfile
 from pathlib import Path
 
 import conferir_tela as base
 from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 check = base.check
 
@@ -392,6 +394,93 @@ def pasta(pg: Page) -> None:
     )
 
 
+def por_fluxo(pg: Page) -> None:
+    """RF-6151..6153: Por fluxo com a aba aberta não salva primeiro, o fluxo da biblioteca, Sem uso e a busca."""
+    _upload(pg, "f061_salvo.csv", "f061_aba.csv", "f061_solto.csv")
+    pg.evaluate(
+        base.POST, ["/api/constants", {"constant": {"name": "f061_meta", "type": "number", "value": "9"}}]
+    )
+    pg.evaluate("() => import('/static/js/constants.js').then((C) => C.refreshConstants())")
+    saved = {"id": "fluxo061f", "name": "Biblioteca 061", "nodes": [
+        {"id": "i", "type": "io.input_data", "label": "Base salva", "config": {"dataset": "f061_salvo.csv"}}], "edges": []}  # fmt: skip
+    pg.evaluate(base.PUT, ["/api/workflows/fluxo061f", saved])
+    base.new_flow(pg)
+    pg.evaluate(
+        """() => { const A = window.__A;
+        A.addNode('io.input_data', 80, 80, { dataset: 'f061_aba.csv', __label: 'Pedidos da aba' });
+        A.addNode('prep.filter', 320, 80, { expression: 'valor > [#f061_meta]', __label: 'Acima da meta' }); }"""
+    )
+    _data_view(pg, "f061")
+    pg.locator(".org-seg[role=radio]", has_text="Fluxos").click()
+    pg.wait_for_function(
+        "() => document.querySelector('.org-group[data-group^=\"flow:tab:\"]')", timeout=10000
+    )
+    groups = pg.locator(".org-group").evaluate_all("(els) => els.map((e) => e.dataset.group)")
+    first = pg.locator(".org-group").first
+    head = first.locator(".org-folder-title").inner_text()
+    check(
+        "a aba ativa vem primeiro, marcada aberto e não salvo",
+        groups[0].startswith("flow:tab:") and "aberto" in head and "não salvo" in head,
+        (groups, head),
+    )
+    keys = first.locator(".dv-card-item").evaluate_all("(els) => els.map((e) => e.dataset.key)")
+    check(
+        "a aba conta como está agora: o arquivo e a constante",
+        set(keys) == {"file:f061_aba.csv", "const:f061_meta"},
+        keys,
+    )
+    readers = first.locator('.dv-card-item[data-key="file:f061_aba.csv"] .dv-card-readers').inner_text()
+    check("o cartão diz qual caixa lê", "Input Data" in readers and "Pedidos da aba" in readers, readers)
+    foot = first.locator('.dv-card-item[data-key="file:f061_aba.csv"] .dv-card-use').inner_text()
+    check("só a aba usa: o cartão não diz sem uso", foot == "ainda não salva em nenhum fluxo", foot)
+    edges = pg.evaluate(
+        """() => { const s = document.querySelector('.org-sort select')?.getBoundingClientRect();
+        const p = document.querySelector('.dv-list')?.getBoundingClientRect();
+        return s && p && s.width ? [s.right, p.right] : null; }"""
+    )  # medidos juntos: a lista é redesenhada quando o uso das abas chega
+    check("a ordem cabe na lista com os três agrupamentos", bool(edges and edges[0] <= edges[1]), edges)
+    library = pg.locator('.org-group[data-group="flow:fluxo061f"]')
+    check(
+        "o fluxo da biblioteca aparece, com Abrir o fluxo",
+        library.count() == 1
+        and library.locator('[data-action="open-flow"]').inner_text().strip() == "Abrir o fluxo",
+    )
+    unused = pg.locator('.org-group[data-group="flow:unused"]')
+    check(
+        "Sem uso fica no fim, com a fonte que ninguém lê",
+        groups[-1] == "flow:unused" and "f061_solto.csv" in unused.inner_text(),
+        groups,
+    )
+    _shots(pg, "061-por-fluxo", ".dv-list")
+    pg.locator(".dv-list input[type=search]").fill("Biblioteca 061")
+    pg.wait_for_timeout(300)
+    groups = pg.locator(".org-group").evaluate_all("(els) => els.map((e) => e.dataset.group)")
+    check("a busca acha pelo nome do fluxo", groups == ["flow:fluxo061f"], groups)
+    pg.locator(".dv-list input[type=search]").fill("f061")
+    pg.wait_for_timeout(300)
+    library.locator('[data-action="open-flow"]').click()
+    pg.wait_for_function("() => window.__S.store.workflow?.id === 'fluxo061f'", timeout=10000)
+    check("Abrir o fluxo abre no Designer", pg.evaluate("() => window.__S.store.view") == "designer")
+    pg.locator("#viewSwitch .segment[data-view=data]").click()
+    pg.locator('.org-group[data-group^="flow:tab:"]').first.wait_for(timeout=10000)
+    with contextlib.suppress(PlaywrightTimeout):  # o uso das abas é relido ao entrar na vista
+        pg.wait_for_function(
+            "() => /biblioteca 061/i.test(document.querySelector('.org-group')?.innerText || '')",
+            timeout=5000,
+        )
+    check(
+        "o fluxo aberto aparece só como a aba, não duas vezes",
+        pg.locator('.org-group[data-group="flow:fluxo061f"]').count() == 0
+        and "biblioteca 061" in pg.locator(".org-group").first.inner_text().lower(),
+    )
+    other = pg.locator(".org-group", has_text="em outra aba")
+    check(
+        "a aba de antes aparece como em outra aba, com Ir para a aba",
+        other.locator('[data-action="open-flow"]').inner_text().strip() == "Ir para a aba",
+    )
+    pg.locator(".org-seg[role=radio]", has_text="Pastas").click()
+
+
 CHECKS_061 = {
     "memoria": memoria,
     "limpar": limpar,
@@ -399,6 +488,7 @@ CHECKS_061 = {
     "marcar": marcar,
     "excluir": excluir,
     "pasta": pasta,
+    "por_fluxo": por_fluxo,
 }
 
 
