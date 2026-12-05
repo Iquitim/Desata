@@ -25,10 +25,7 @@ def test_each_common_problem_becomes_a_recommendation() -> None:
     recs = by_type(recommend(DIRTY))
     padded = recs["espacos:uf"]
     assert padded["linhas"] == 1 and padded["exemplos"][0] == {"antes": '"SP "', "depois": '"SP"'}
-    assert (
-        padded["correcao"]["tool"] == "prep.data_cleansing"
-        and padded["correcao"]["config"]["trim_whitespace"]
-    )
+    assert padded["correcao"]["tool"] == "prep.cleanse" and padded["correcao"]["config"]["trim_whitespace"]
     number = recs["numero_texto:valor"]
     assert '"N/D"' in number["titulo"] and number["correcao"]["config"]["fields"][0]["cast"] == "Float64"
     date = recs["data_texto:data"]
@@ -84,7 +81,7 @@ def test_route_suggests_and_skips_what_is_already_fixed_or_ignored(client: TestC
     client.post("/api/execute", json={"workflow": wf})
     res = client.post("/api/cleaning/recommend", json={"workflow": wf, "node_id": "t"}).json()
     assert res["disponivel"] and [r["id"] for r in res["recomendacoes"]] == ["caixa:uf"]
-    fixed = flow([{"id": "c", "type": "prep.data_cleansing", "config": {"columns": ["uf"], "case_mode": "upper"}}],
+    fixed = flow([{"id": "c", "type": "prep.cleanse", "config": {"columns": ["uf"], "case_mode": "upper"}}],
                  [{"id": "e", "source": "t", "target": "c"}])  # fmt: skip
     assert (
         client.post("/api/cleaning/recommend", json={"workflow": fixed, "node_id": "t"}).json()[
@@ -103,3 +100,26 @@ def test_route_suggests_and_skips_what_is_already_fixed_or_ignored(client: TestC
         client.post("/api/cleaning/recommend", json={"workflow": wf, "node_id": "sumiu"}).json()["disponivel"]
         is False
     )
+
+
+def test_every_fix_is_a_real_tool_that_removes_the_problem() -> None:
+    """O Corrigir insere a caixa da correção: ela precisa existir, aceitar a configuração e, executada, tirar o
+    problema (o nome errado da caixa fazia o Corrigir não inserir nada, e nenhum teste via)."""
+    from prodata.nodes import REGISTRY
+    from prodata.nodes.base import NodeContext
+
+    dirty = pl.concat([DIRTY, DIRTY.head(1)])  # com uma linha repetida
+    recs = recommend(dirty)
+    kinds = {r["tipo"] for r in recs}
+    assert kinds >= {"espacos", "numero_texto", "data_texto", "caixa", "texto_vazio", "linhas_repetidas"}, (
+        kinds
+    )
+    for rec in recs:
+        fix = rec["correcao"]
+        assert fix["tool"] in REGISTRY, f"{rec['id']}: a caixa {fix['tool']} não existe"
+        spec = REGISTRY[fix["tool"]]
+        assert fix["port"] in {p.id for p in spec.outputs}, rec["id"]
+        cfg = spec.config.model_validate(fix["config"])
+        out = spec.run(NodeContext({"in": dirty}, {}, None, None), cfg)  # type: ignore[arg-type]
+        after = {r["id"] for r in recommend(out.tables[fix["port"]])}
+        assert rec["id"] not in after, f"{rec['id']} continua depois da correção"

@@ -1078,6 +1078,20 @@ def limpeza(pg: Page) -> None:
     )
     dot.click()
     card.wait_for(timeout=15000)
+    card.locator(".cl-item", has_text="maiúsculas").locator("button", has_text="Corrigir").click()
+    confirm = pg.locator("dialog[open]", has_text="Inserir")
+    confirm.wait_for(timeout=10000)
+    confirm.locator("button", has_text="Inserir").click()
+    pg.wait_for_function(f"() => window.__S.store.workflow.nodes.length === {before + 1}", timeout=10000)
+    added = pg.evaluate("() => window.__S.store.workflow.nodes.at(-1)")
+    check(
+        "Corrigir maiúsculas insere o Data Cleansing configurado",
+        added["type"] == "prep.cleanse" and added["config"]["case_mode"] == "upper",
+        added,
+    )
+    pg.keyboard.press("Control+z")
+    dot.click()
+    card.wait_for(timeout=15000)
     card.locator(".cl-item", has_text="maiúsculas").locator("button", has_text="Ignorar").click()
     ignored = pg.evaluate(f"() => window.__S.store.workflow.ignored_cleaning?.['{node_id}'] || []")
     check("Ignorar fica gravado no fluxo", ignored == ["caixa:uf"], ignored)

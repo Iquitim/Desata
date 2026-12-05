@@ -22,7 +22,7 @@ MAX_EXAMPLES = 5
 def _cleanse(column: str, **flags: Any) -> dict[str, Any]:
     base = {"columns": [column], "trim_whitespace": False, "collapse_whitespace": False, "empty_as_null": False,
             "case_mode": "none"}  # fmt: skip
-    return {"tool": "prep.data_cleansing", "port": "out", "config": {**base, **flags}}
+    return {"tool": "prep.cleanse", "port": "out", "config": {**base, **flags}}
 
 
 def _quoted(value: Any) -> str:

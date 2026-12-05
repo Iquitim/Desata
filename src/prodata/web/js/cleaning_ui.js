@@ -104,6 +104,7 @@ async function fixIt(nodeId, anchor, rec) {
   if (!ok) return;
   const name = insertAfter(nodeId, anchor, rec.correcao);
   if (name) toast(`${name} inserida`, { kind: 'success', detail: 'Execute para ver o resultado. Ctrl+Z desfaz.' });
+  else toast(`Não deu para inserir ${tool}`, { kind: 'error', detail: 'A caixa da correção não foi encontrada. Insira pela paleta de ferramentas.' }); // nunca em silêncio
 }
 
 function ignore(nodeId, rec) {
