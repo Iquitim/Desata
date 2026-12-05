@@ -335,6 +335,19 @@ def join_multi_lazy(ctx: NodeContext, cfg: MultiJoinConfig) -> LazyOutput:
     return LazyOutput(tables={"out": result}, extra=extra)
 
 
+def _key_value(key: str, upto: int, keep: str) -> str:
+    """A chave das tabelas t1..t``upto``: a da base, ou a primeira preenchida no "tudo de todas" (como o USING)."""
+    if keep != "any" or upto == 1:
+        return f"t1.{q(key)}"
+    return "COALESCE(" + ", ".join(f"t{i}.{q(key)}" for i in range(1, upto + 1)) + ")"
+
+
+def _on(canonical: list[str], table: int, keep: str) -> str:
+    """A condição da tabela ``t<table>`` com o que já foi juntado. ON em vez de USING: o T-SQL do Fabric não tem
+    USING, e o ON funciona em todos os dialetos."""
+    return " AND ".join(f"{_key_value(k, table - 1, keep)} = t{table}.{q(k)}" for k in canonical)
+
+
 @sql_for("transform.join_multi")
 def join_multi_sql(ctx: SqlContext, cfg: MultiJoinConfig) -> dict[str, Fragment]:
     ports = in_group(ctx.inputs, "in")
@@ -361,11 +374,15 @@ def join_multi_sql(ctx: SqlContext, cfg: MultiJoinConfig) -> dict[str, Fragment]
         )
         subs.append(f"(SELECT {cols} FROM {q(source.block)}) AS t{i + 1}")
     how = {"all": "INNER JOIN", "base": "LEFT JOIN", "any": "FULL OUTER JOIN"}[cfg.keep]
-    using = ", ".join(q(k) for k in plan.canonical)
-    sides = "FROM " + subs[0] + "".join(f"\n{how} {s} USING ({using})" for s in subs[1:])
+    sides = (
+        "FROM "
+        + subs[0]
+        + "".join(f"\n{how} {s}\n  ON {_on(plan.canonical, i + 2, cfg.keep)}" for i, s in enumerate(subs[1:]))
+    )
     names = plan.output([list(i.columns) for i in inputs])
     kinds = {plan.renames[i][c]: source.kinds[c] for i, source in enumerate(inputs) for c in source.columns}
-    items, what = select_items([(n, q(n), kinds[n]) for n in names], cfg.fields, cfg.order)
+    keys = {k: _key_value(k, len(inputs), cfg.keep) for k in plan.canonical}
+    items, what = select_items([(n, keys.get(n, q(n)), kinds[n]) for n in names], cfg.fields, cfg.order)
     if not items:
         raise ValueError("Todas as colunas foram descartadas: sobrou uma tabela sem colunas.")
     keep = {"all": "só as chaves que estão em todas", "base": "tudo da base", "any": "tudo de todas"}[

@@ -20,6 +20,7 @@ from prodata.engine.sql.fragment import (
     q,
     single_select,
     sql_for,
+    union_all_by_name,
 )
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, group_ports, in_group, tool
@@ -31,7 +32,7 @@ from prodata.nodes.combine import (
     type_clash,
 )
 from prodata.nodes.prep import SelectField, apply_select
-from prodata.nodes.prep_sql import ORDER_NOTE, select_items
+from prodata.nodes.prep_sql import ORDER_NOTE, select_items, selected_names
 
 # ------------------------------------------------------------------ Join
 
@@ -587,7 +588,12 @@ def join_sql(ctx: SqlContext, cfg: JoinConfig) -> dict[str, Fragment]:
         "R": Fragment(only_right.format(**names), f"Linhas da direita sem par em {label}"),
     }
     if cfg.stack != "none":
-        out["U"] = stack_sql(out, cfg.stack, cfg.stack_column.strip())
+        stacked = {
+            "L": left.columns,
+            "J": selected_names([c[0] for c in columns], cfg.fields, cfg.order),
+            "R": right.columns,
+        }
+        out["U"] = stack_sql(out, cfg.stack, cfg.stack_column.strip(), stacked)
     return out
 
 
@@ -610,12 +616,17 @@ def _previous_sql(left: str, right: str, keys: list[JoinKey]) -> tuple[str, str,
     return sides, only_right, {"a": q(left), "b": q(right), "c": condition}
 
 
-def stack_sql(parts: dict[str, Fragment], chosen: str, column: str) -> Fragment:
-    """Saída U em SQL: cada saída escolhida vira uma consulta, empilhadas com UNION ALL BY NAME."""
-    tag = (lambda p: f", '{p}' AS {q(column)}") if column else (lambda p: "")
-    pieces = [f"SELECT *{tag(p)}\nFROM (\n{_indent(parts[p].sql)}\n)" for p in chosen]
+def stack_sql(
+    parts: dict[str, Fragment], chosen: str, column: str, columns: dict[str, list[str]]
+) -> Fragment:
+    """Saída U em SQL: cada saída escolhida vira uma consulta, empilhadas pelo nome com as colunas escritas
+    (``columns``: as de cada saída), para rodar também no Fabric."""
+    pieces = [
+        (columns[p], {column: f"'{p}'"} if column else {}, f"(\n{_indent(parts[p].sql)}\n) AS {q('u_' + p)}")
+        for p in chosen
+    ]
     return Fragment(
-        "\nUNION ALL BY NAME\n".join(pieces), f"Empilha as saídas {' + '.join(chosen)} pelo nome das colunas"
+        union_all_by_name(pieces), f"Empilha as saídas {' + '.join(chosen)} pelo nome das colunas"
     )
 
 
@@ -681,13 +692,20 @@ def union_sql(ctx: SqlContext, cfg: UnionConfig) -> dict[str, Fragment]:
         origin = ["'" + ctx.labels.get(p, p).replace("'", "''") + "'" for p in ports]
     else:
         origin = [str(k) for k in range(1, len(ports) + 1)]
-    selects = [
-        f"SELECT *{f', {o} AS {q(cfg.source_column)}' if cfg.source_column else ''} FROM {q(f.block)}"
-        for f, o in zip(frames, origin, strict=True)
-    ]
-    glue = "\nUNION ALL\n" if cfg.mode == "by_position" else "\nUNION ALL BY NAME\n"
+    if cfg.mode == "by_position":
+        extra = f", {{}} AS {q(cfg.source_column)}" if cfg.source_column else ""
+        selects = [
+            f"SELECT *{extra.format(o)} FROM {q(f.block)}" for f, o in zip(frames, origin, strict=True)
+        ]
+        sql = "\nUNION ALL\n".join(selects)
+    else:
+        col = cfg.source_column
+        pieces = [
+            (f.columns, {col: o} if col else {}, q(f.block)) for f, o in zip(frames, origin, strict=True)
+        ]
+        sql = union_all_by_name(pieces)
     how = "pela posição das colunas" if cfg.mode == "by_position" else "pelo nome das colunas"
-    return {"out": Fragment(glue.join(selects), f"Empilha {len(frames)} tabelas {how}")}
+    return {"out": Fragment(sql, f"Empilha {len(frames)} tabelas {how}")}
 
 
 @sql_for("transform.sql_query")

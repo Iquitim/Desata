@@ -690,6 +690,23 @@ def test_join_stacked_output_matches_engine(
         assert engine.filter(pl.col(column) == "L")["extra"].null_count() == parts["L"]
 
 
+@pytest.mark.parametrize("stack", ["LJR", "JR"])
+def test_join_stack_with_select_on_j_is_portable(stack: str, store: DatasetStore, tmp_path: Path) -> None:
+    """A U com o Select do J (renomear, descartar, ordem): as colunas escritas batem com as do motor, e o SQL não
+    usa o UNION ALL BY NAME, que só o DuckDB entende."""
+    fields = [{"name": "valor", "rename": "valor_esq"}, {"name": "texto", "keep": False}]
+    config = {"keys": [{"left": "id", "right": "id"}], "stack": stack, "stack_column": "saida", "fields": fields,
+              "order": ["extra"]}  # fmt: skip
+    assert_same(run_both("transform.join", {"L": MESSY, "R": OTHER}, store, tmp_path, **config))
+    con = duckdb.connect(":memory:")
+    try:
+        cfg = REGISTRY["transform.join"].config.model_validate(config)
+        sql = SQL_REGISTRY["transform.join"](SqlContext(_inputs(con, {"L": MESSY, "R": OTHER})), cfg)["U"].sql
+    finally:
+        con.close()
+    assert "BY NAME" not in sql and "valor_esq" in sql
+
+
 def test_join_without_stack_has_no_u_output(store: DatasetStore, tmp_path: Path) -> None:
     results = run_both(
         "transform.join", {"L": MESSY, "R": OTHER}, store, tmp_path, keys=[{"left": "id", "right": "id"}]

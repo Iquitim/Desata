@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 import polars as pl
 import pytest
+import sqlglot
 from polars.testing import assert_frame_equal
 
 from prodata.domain.workflow import Workflow
@@ -177,3 +178,19 @@ def test_runner_stacks_three_and_renaming_the_box_reruns_with_label(
     assert runner.cache.get("empilhar", "u").tables["out"]["origem"][0] == "Filial SP"
     same = runner.run(_flow("Filial SP", source_column="origem", source_values="label"))
     assert same.node_results["u"].status == "cached"
+
+
+def _text(tables: dict[str, pl.DataFrame], **config: Any) -> str:
+    """O SQL do Union, sem executar: as colunas de cada entrada vêm do esquema da tabela."""
+    inputs = {p: SqlInput(f"t_{p}", t.columns, dict.fromkeys(t.columns, "texto")) for p, t in tables.items()}
+    cfg = REGISTRY["transform.union"].config.model_validate(config)
+    return SQL_REGISTRY["transform.union"](SqlContext(inputs, labels={}), cfg)["out"].sql
+
+
+@pytest.mark.parametrize("config", [{}, {"source_column": "origem"}], ids=["nome", "origem"])
+def test_sql_by_name_is_portable_to_fabric(config: dict[str, Any]) -> None:
+    """Pelo nome, o SQL escreve as colunas (a que falta vira NULL): o UNION ALL BY NAME só existe no DuckDB."""
+    sql = _text({"in1": A, "in2": B, "in3": D}, **config)
+    assert "BY NAME" not in sql and sql.count("UNION ALL") == 2 and "NULL AS" in sql
+    for dialect in ("tsql", "spark"):
+        assert "BY NAME" not in ";".join(sqlglot.transpile(sql, read="duckdb", write=dialect))

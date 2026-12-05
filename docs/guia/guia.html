@@ -1139,7 +1139,7 @@
         <tr><td>J + R</td><td>Toda a direita, com a esquerda onde casou (como um right join)</td></tr>
         <tr><td>L + R</td><td>Só o que não casou, dos dois lados</td></tr>
       </table>
-      <p>A U empilha pelo nome das colunas, como um Union logo depois do Join: a coluna que falta num lado fica vazia. Na aba SQL, ela vira <code>UNION ALL BY NAME</code>.</p>
+      <p>A U empilha pelo nome das colunas, como um Union logo depois do Join: a coluna que falta num lado fica vazia. Na aba SQL, ela vira um <code>UNION ALL</code> com as colunas escritas, e a que falta num lado vira <code>NULL</code>: o mesmo código roda no DuckDB e no Fabric.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/join-u.png" alt="Esquema do Join com as saídas L, J, R e U"></div><figcaption>Com L + J ligado, o esquema do Join ganha a parte U e conta as linhas de cada saída.</figcaption></figure>
   </div>

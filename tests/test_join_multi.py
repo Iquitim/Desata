@@ -8,6 +8,7 @@ from typing import Any
 import duckdb
 import polars as pl
 import pytest
+import sqlglot
 from polars.testing import assert_frame_equal
 
 from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, kind_of
@@ -219,3 +220,36 @@ def test_prefix_follows_the_box_name_and_changes_the_fingerprint() -> None:
     other = NodeContext(THREE, {}, None, Path(), input_labels={**LABELS, "in2": "Pedidos"})  # type: ignore[arg-type]
     assert spec.fingerprint(_ctx(THREE), cfg) != spec.fingerprint(other, cfg)
     assert "pedidos_uf" in spec.run(other, cfg).tables["out"].columns
+
+
+def _text(tables: dict[str, pl.DataFrame], **config: Any) -> str:
+    """O SQL do Multiple Join, sem executar."""
+    inputs = {p: SqlInput(f"t_{p}", t.columns, dict.fromkeys(t.columns, "número")) for p, t in tables.items()}
+    cfg = REGISTRY["transform.join_multi"].config.model_validate({"keys": KEY, **config})
+    return SQL_REGISTRY["transform.join_multi"](SqlContext(inputs, labels=LABELS), cfg)["out"].sql
+
+
+@pytest.mark.parametrize("keep", ["all", "base", "any"])
+def test_sql_uses_on_so_it_runs_in_the_fabric(keep: str) -> None:
+    """ON em vez de USING: o T-SQL do Warehouse do Fabric não tem USING."""
+    sql = _text(THREE, keep=keep)
+    assert "USING" not in sql and sql.count(" ON ") == 2
+    assert ("COALESCE" in sql) == (keep == "any")
+    for dialect in ("tsql", "spark"):
+        assert "USING" not in ";".join(sqlglot.transpile(sql, read="duckdb", write=dialect))
+
+
+@pytest.mark.parametrize("keep", ["all", "base", "any"])
+def test_composite_key_same_in_memory_and_sql(keep: str) -> None:
+    """Chave de duas partes com nomes diferentes: o SQL com ON dá o mesmo que a memória, nos três modos."""
+    a = pl.DataFrame({"loja": [1, 1, 2, None], "mes": ["01", "02", "01", "03"], "venda": [10, 20, 30, 40]})
+    b = pl.DataFrame({"filial": [1, 2, 3], "competencia": ["02", "01", "05"], "meta": [25, 35, 45]})
+    c = pl.DataFrame({"loja": [1, 4], "mes": ["02", "09"], "custo": [5, 6]})
+    tables = {"in1": a, "in2": b, "in3": c}
+    keys = [{"columns": ["loja", "filial", ""]}, {"columns": ["mes", "competencia", ""]}]
+    spec = REGISTRY["transform.join_multi"]
+    eager = spec.run(_ctx(tables), spec.config.model_validate({"keys": keys, "keep": keep})).tables["out"]
+    sql = _sql(tables, keys=keys, keep=keep)
+    assert sql.columns == eager.columns
+    key = lambda r: tuple("" if v is None else str(v) for v in r)  # noqa: E731
+    assert sorted(sql.rows(), key=key) == sorted(eager.rows(), key=key)

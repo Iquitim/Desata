@@ -110,6 +110,18 @@ def select_items(
     return items, what
 
 
+def selected_names(names: list[str], fields: list[SelectField], order: list[str]) -> list[str]:
+    """Os nomes que o select_items deixa sair, na mesma ordem: para quem precisa da lista das colunas do resultado."""
+    by_name = {f.name: f for f in fields}
+    rank = {name: i for i, name in enumerate(order)}
+    out = []
+    for name in sorted(names, key=lambda n: (rank.get(n, len(rank)), names.index(n))):
+        rule = by_name.get(name)
+        if rule is None or rule.keep:
+            out.append((rule.rename.strip() if rule else "") or name)
+    return out
+
+
 def _select_from(items: list[str], source: str) -> str:
     if not items:
         raise ValueError("Todas as colunas foram descartadas: sobrou uma tabela sem colunas.")

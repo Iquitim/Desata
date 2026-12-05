@@ -198,3 +198,20 @@ def numbered(block: str) -> str:
 
 def join_list(items: list[str], indent: int = 2) -> str:
     return (",\n" + " " * indent).join(items)
+
+
+def union_all_by_name(pieces: list[tuple[list[str], dict[str, str], str]]) -> str:
+    """Empilha pelo nome com as colunas escritas: a coluna que falta numa parte vira NULL. O UNION ALL BY NAME só
+    existe no DuckDB; o T-SQL e o Spark SQL do Fabric precisam da lista. Cada parte é (colunas, colunas a mais
+    {nome: expressão}, o que vem depois do FROM). A ordem é a do BY NAME: as da primeira parte e as novas, na ordem
+    em que aparecem."""
+    order = list(dict.fromkeys(c for columns, extra, _ in pieces for c in [*columns, *extra]))
+    selects = []
+    for columns, extra, source in pieces:
+        have = set(columns)
+        items = []
+        for c in order:
+            value = extra.get(c) or (q(c) if c in have else "NULL")
+            items.append(value if value == q(c) else f"{value} AS {q(c)}")
+        selects.append(f"SELECT {', '.join(items)} FROM {source}")
+    return "\nUNION ALL\n".join(selects)

@@ -10,7 +10,14 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from prodata.engine.sql.fragment import Fragment, NoTranslationError, SqlContext, q, sql_for
+from prodata.engine.sql.fragment import (
+    Fragment,
+    NoTranslationError,
+    SqlContext,
+    q,
+    sql_for,
+    union_all_by_name,
+)
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
 
@@ -170,14 +177,16 @@ def loop_end_sql(ctx: SqlContext, cfg: LoopEndConfig) -> dict[str, Fragment]:
             "out": Fragment(f"SELECT *\nFROM {q(last.block)}", f"Só a última volta ({len(turns)} voltas)")
         }
     value = str(plan.get("value_column") or "")
-    selects = []
+    pieces = []
     for t in turns:
         src = ctx.input(t["port"])
-        extra = f", {int(t['turn'])} AS {q('volta')}"
+        extra = {"volta": str(int(t["turn"]))}
         if value and value not in src.columns:
-            extra += f", {t['literal']} AS {q(value)}"
-        selects.append(f"SELECT *{extra} FROM {q(src.block)}")
-    glue = "\nUNION ALL BY NAME\n"
+            extra[value] = str(t["literal"])
+        pieces.append((src.columns, extra, q(src.block)))
+    # pelo nome com as colunas escritas: o UNION ALL BY NAME só existe no DuckDB (o Fabric precisa da lista)
     return {
-        "out": Fragment(glue.join(selects), f"Empilha as {len(turns)} voltas do laço, com a coluna volta")
+        "out": Fragment(
+            union_all_by_name(pieces), f"Empilha as {len(turns)} voltas do laço, com a coluna volta"
+        )
     }

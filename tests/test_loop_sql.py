@@ -63,7 +63,10 @@ def test_each_value_stacked_is_translated_and_matches(client: TestClient) -> Non
     data = verified(client, flow({"mode": "each", "column": "regiao"}, {"output": "stack"}))
     state = output(data)["state"]
     assert state["state"] in ("ready", "ready_notes"), state
-    assert "UNION ALL BY NAME" in data["text"] and "WHERE regiao = 'N'" in data["text"]
+    # pelo nome com as colunas escritas, sem o BY NAME que só o DuckDB entende (roda também no Fabric)
+    assert (
+        "UNION ALL" in data["text"] and "BY NAME" not in data["text"] and "WHERE regiao = 'N'" in data["text"]
+    )
 
 
 def test_variables_go_into_each_turn(client: TestClient) -> None:

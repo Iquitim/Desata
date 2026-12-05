@@ -551,7 +551,88 @@ def desempenho_multiplas(pg: Page) -> None:
     pg.evaluate("() => import('/static/js/perf_state.js').then((P) => P.setFlipOn(false))")
 
 
+def _open_sql_map(pg: Page) -> None:
+    pg.locator("#viewSwitch .segment[data-view=sql]").click()
+    pg.locator(".sql-view button", has_text="Fluxo completo").wait_for(timeout=30000)
+    pg.wait_for_function("() => !document.querySelector('.sql-view .sql-loading')", timeout=30000)
+    pg.locator(".sql-view button", has_text="Fluxo completo").click()
+    pg.locator(".sql-map:not([hidden]) .sql-map-node").first.wait_for(timeout=10000)
+    pg.wait_for_timeout(300)
+
+
+def sql_multiplas(pg: Page) -> None:
+    """Union e Multiple Join com três fios no mesmo ponto na aba SQL: o código usa as três entradas, na ordem, e o
+    mapa Fluxo completo desenha os seis fios iguais aos do canvas."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const t = (label, rows, y) => A.addNode('io.text_input', 80, y, { table: { columns: ['id', 'valor'], rows }, __label: label }).id;
+      const a = t('Lote A', [['1', '10'], ['2', '20']], 60), b = t('Lote B', [['2', '5'], ['3', '7']], 220), c = t('Lote C', [['2', '1']], 380);
+      const u = A.addNode('transform.union', 460, 120, { __label: 'Empilhar' }).id;
+      const m = A.addNode('transform.join_multi', 460, 340, { keys: [{ columns: ['id'] }], keep: 'base', __label: 'Juntar lotes' }).id;
+      for (const s of [a, b, c]) { A.connect(s, 'out', u, 'in'); A.connect(s, 'out', m, 'in'); }
+      return { a, b, c, u, m }; }""")
+    pg.evaluate("() => window.__CV.fitView()")
+    base.run(pg)
+    _open_sql_map(pg)
+    edges = pg.evaluate(
+        "(ids) => window.__S.store.workflow.edges.filter((e) => e.target === ids.u || e.target === ids.m).map((e) => e.id)",
+        ids,
+    )
+    got = pg.evaluate(
+        """(edges) => {
+          const canvas = new Map([...document.querySelectorAll('#canvas svg g.edge')].map((g) => [g.dataset.edge, g.querySelector('.edge-line')?.getAttribute('d')]));
+          const map = new Map([...document.querySelectorAll('.sql-map-stage svg path[data-edge]')].map((p) => [p.dataset.edge, p.getAttribute('d')]));
+          return { faltam: edges.filter((id) => !map.has(id)), diferentes: edges.filter((id) => map.has(id) && map.get(id) !== canvas.get(id)) };
+        }""",
+        edges,
+    )
+    check(
+        "mapa SQL: os seis fios do Union e do Multiple Join, iguais aos do canvas",
+        len(edges) == 6 and not got["faltam"] and not got["diferentes"],
+        got,
+    )
+    nodes = pg.evaluate(
+        """(ids) => Object.fromEntries([ids.u, ids.m].map((id) => {
+          const el = document.querySelector(`.sql-map-node[data-node="${id}"]`);
+          return [id, el ? el.className : null]; }))""",
+        ids,
+    )
+    check(
+        "mapa SQL: as duas caixas aparecem e nenhuma está sem SQL",
+        all(v and "no-sql" not in v and "blocked" not in v for v in nodes.values()),
+        nodes,
+    )
+    _shots(pg, "sql-multiplas-mapa")
+    pg.locator(".sql-map-head button").last.click()
+    gen = """([sel, dialect]) => import('/static/js/api.js').then(({ api }) =>
+      api.sqlGenerate(window.__S.store.workflow, [sel], null, dialect))"""
+    union = pg.evaluate(gen, [f"{ids['u']}|out", "duckdb"])
+    multi = pg.evaluate(gen, [f"{ids['m']}|out", "duckdb"])
+    body = union["text"].split("empilhar AS (")[-1]
+    check(
+        "SQL do Union: as três entradas na ordem #1, #2, #3, conferido com o resultado",
+        body.index("lote_a") < body.index("lote_b") < body.index("lote_c") and body.count("UNION ALL") == 2
+        and union["outputs"][0]["state"]["checked"] == union["outputs"][0]["state"]["total"],
+        union["text"][-600:],
+    )  # fmt: skip
+    body = multi["text"].split("juntar_lotes AS (")[-1]
+    check(
+        "SQL do Multiple Join: a #1 é a base, um LEFT JOIN … ON para cada outra, com o prefixo pelo nome da caixa",
+        "FROM lote_a" in body and body.count("LEFT JOIN") == 2 and body.count(" ON ") == 2
+        and "lote_b_valor" in body and "lote_c_valor" in body and "USING" not in body,
+        body[:700],
+    )  # fmt: skip
+    for dialect in ("tsql", "spark"):
+        texts = [pg.evaluate(gen, [f"{ids[k]}|out", dialect])["text"] for k in ("u", "m")]
+        check(
+            f"SQL para o Fabric ({dialect}): sem UNION ALL BY NAME e sem USING, que só o DuckDB entende",
+            all("BY NAME" not in t and "USING" not in t for t in texts),
+            [t[-300:] for t in texts],
+        )
+
+
 CHECKS_060 = {
+    "sql_multiplas": sql_multiplas,
     "desempenho_multiplas": desempenho_multiplas,
     "paleta": paleta,
     "varias_fontes": varias_fontes,
