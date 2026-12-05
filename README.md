@@ -125,8 +125,9 @@ e roda localmente.
 - **Vista Dados**: a primeira tela reúne arquivos, pastas de arquivos, dados públicos do Brasil, leitores de PDF,
   consultas, APIs, Jira, conexões e constantes (sem nada aberto, **Comece por aqui** mostra as seis origens), com situação, prévia, qualidade das colunas e o **mapa de onde cada fonte é usada** nos
   fluxos da biblioteca. Antes de excluir uma fonte em uso, a tela lista o que deixa de funcionar.
-- **Organização das fontes**: pastas por assunto (arrastar, Ctrl+clique), nome de exibição sem quebrar
-  os fluxos, descrição e responsável, fixadas no topo e filtros "Com problema" e "Sem uso".
+- **Organização das fontes**: pastas por assunto (arrastar; marcar várias com Ctrl, Shift ou o retângulo do
+  mouse), nome de exibição sem quebrar os fluxos, descrição e responsável, fixadas no topo, filtros "Com problema" e
+  "Sem uso" e o agrupamento por fluxo.
 - **Pasta de arquivos**: todos os arquivos de um padrão (`vendas_*.xlsx`) numa tabela só, que inclui
   sozinha os arquivos novos, ou cada arquivo como uma fonte separada. A pasta é lida onde está. Dá para **soltar a
   pasta** do Explorer na vista Dados ou no Designer, e o quadro **Na pasta** mostra os tipos e os nomes parecidos que
@@ -172,6 +173,12 @@ e roda localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
+- **Fontes em grupo e a memória sob controle** (0.9.8): na vista Dados, marcar várias fontes (Ctrl, Shift, Shift+setas,
+  espaço, Ctrl+A, a caixa no ícone e o retângulo do mouse) e excluir de uma vez, com o que acontece com cada tipo, o
+  cofre e os fluxos que param; **Excluir pasta** pergunta se leva as fontes junto; o agrupamento **Fluxos** mostra o
+  que cada fluxo lê, inclusive as abas abertas não salvas. No painel de desempenho, **Onde está a memória** separa os
+  resultados por fluxo (este, outra aba, fechado), o **Limpar** apaga os resultados guardados (as versões, a
+  recuperação e o histórico não mudam) e um resumo pode ficar na barra de status.
 - **Execução segura** (0.9.7): limites de tempo e de memória por fluxo e por caixa (a caixa isolada num processo
   separado, com o pico exato), **Parar** que nunca deixa arquivo pela metade, **Continuar de onde parou** (o
   resultado de cada caixa fica no disco), a fila visível entre abas e agendamentos que não se atropelam.
@@ -477,6 +484,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Equipe e limpeza (0.9.5) | Definições da equipe sem segredo e assinadas, comentários como eventos assinados, juntar caixa por caixa, recomendações de limpeza (cada Corrigir insere uma caixa que existe e tira o problema) e o benchmark | `test_team_definitions.py`, `test_team_comments.py`, `test_team_merge.py`, `test_cleaning.py`, `test_benchmark.py` |
 | Dados públicos (0.9.6) | Catálogo e hosts fixos, cache e leitura guardada sem rede, download do CNPJ com retomada, extração segura (zip slip, bomba, CRC), filtro na leitura, orçamento de memória, receitas e Join pela data anterior conferidos com o SQL | `test_catalog_*.py`, `test_sql_equivalence.py` |
 | Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
+| Dados e memória (0.9.8) | A memória por fluxo soma o total do programa (fluxo fechado, laços, ponto de cache separado), o Limpar mantém os pontos de cache e nunca toca no cache das agendadas, recusado durante a execução; o uso das abas abertas com a mesma regra da biblioteca | `test_cache_breakdown.py`, `test_usage.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 

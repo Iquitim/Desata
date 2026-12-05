@@ -8,4 +8,4 @@
 - [x] T06 Resumo na barra de status: pôr, cores, Limpar, tirar, menu Exibir (RF-6141..6143)
 - [x] T07 Por fluxo na vista Dados, com as abas abertas (RF-6151..6153)
 - [x] T08 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6161, RF-6162)
-- [ ] T09 Guia e prints nas duas marcas; manual e PDFs (RF-6163)
+- [x] T09 Guia e prints nas duas marcas; manual e PDFs (RF-6163)

@@ -264,7 +264,7 @@ body[data-heat="rows"] .node[data-heat] .nb-rows::before {
 .pp-mem { display: flex; flex-direction: column; gap: 6px; }
 .pp-mem-list { display: flex; flex-direction: column; gap: 4px; }
 .pp-mem-flow { border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); background: var(--surface-2); }
-.pp-mem-flow > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
+.pp-mem-flow > summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 8px;
   padding: 6px 8px; cursor: pointer; list-style: none; font-size: var(--fs-xs); }
 .pp-mem-flow > summary::-webkit-details-marker { display: none; }
 .pp-mem-flow > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -273,9 +273,10 @@ body[data-heat="rows"] .node[data-heat] .nb-rows::before {
 .origin-here .pp-mem-origin { background: var(--accent); color: var(--on-accent, #fff); }
 .origin-tab .pp-mem-origin { background: var(--accent-weak, var(--surface-3)); color: var(--accent); }
 .origin-scheduled .pp-mem-origin, .origin-isolated .pp-mem-origin { background: var(--warn-weak); color: var(--warn); }
-.pp-mem-flow b { min-width: 0; font-weight: 600; color: var(--text); }
+.pp-mem-flow b { min-width: 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; line-height: 1.3; }
 .pp-mem-size { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; font-size: var(--fs-2xs); }
-.pp-mem-frozen { grid-column: 2 / 4; display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: var(--fs-2xs); }
+.pp-mem-flow > summary > .pp-mem-size { grid-column: 2; }
+.pp-mem-frozen { grid-column: 2; display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: var(--fs-2xs); }
 .pp-mem-nodes { margin: 0; padding: 0 8px 4px 26px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-xs); }
 .pp-mem-nodes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
 .pp-mem-nodes .pp-link:disabled { color: var(--text-3); cursor: default; text-decoration: none; }

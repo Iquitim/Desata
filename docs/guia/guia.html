@@ -220,7 +220,7 @@
     <div class="rule"></div>
     <p class="lead">Troque o copiar e colar por um processo visual, que se refaz com um clique e mostra de onde veio cada número. Sem programar, com tudo rodando no seu computador.</p>
     <div class="shot"><img src="../../src/prodata/web/manual/img/flow-crop.png" alt="Fluxo de dados no {{produto}}"></div>
-    <div class="meta"><span>Versão 0.9.7 · Windows</span><span>Dezembro de 2026</span></div>
+    <div class="meta"><span>Versão 0.9.8 · Windows</span><span>Dezembro de 2026</span></div>
   </div>
 </section>
 
@@ -300,8 +300,8 @@
   <h2>Instalação e requisitos</h2>
   <h3>Duas formas de usar</h3>
   <div class="grid-2">
-    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-0.9.7-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
-    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-0.9.7-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
+    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-0.9.8-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
+    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-0.9.8-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
     <div class="card"><h4>Ao abrir</h4><p>Uma tela com o logo aparece no mesmo instante e mostra cada passo da abertura (motor de dados, servidor local, janela). Na primeira vez depois de instalar, o antivírus pode deixar a abertura mais lenta.</p></div>
   </div>
   <h3>Requisitos</h3>
@@ -426,7 +426,7 @@
   </figure>
   <h3>Organizar em pastas</h3>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="organizar">Mostrar onde fica</button></div>
-  <p>Com muitas fontes, agrupe por <strong>assunto</strong>: uma pasta <em>Vendas</em>, outra <em>Metas e indicadores</em>, outra <em>Numerário</em>. Uma pasta junta fontes de qualquer tipo, como o arquivo, a consulta do banco e a API do mesmo tema. Crie com <strong>Nova pasta</strong>, no fim da lista, e <strong>arraste os cartões</strong> até ela. Para levar várias de uma vez, marque com <strong>Ctrl+clique</strong> e use <em>Mover para</em> na barra que aparece. O botão direito no cartão também move e fixa.</p>
+  <p>Com muitas fontes, agrupe por <strong>assunto</strong>: uma pasta <em>Vendas</em>, outra <em>Metas e indicadores</em>, outra <em>Numerário</em>. Uma pasta junta fontes de qualquer tipo, como o arquivo, a consulta do banco e a API do mesmo tema. Crie com <strong>Nova pasta</strong>, no fim da lista, e <strong>arraste os cartões</strong> até ela. Para levar várias de uma vez, marque-as (veja <em>Várias fontes de uma vez</em>, logo abaixo) e use <em>Mover para</em> na barra que aparece. O botão direito no cartão também move e fixa.</p>
   <figure>
     <div class="frame"><img src="../../src/prodata/web/manual/img/dados-pastas.png" alt="Vista Dados organizada em pastas"></div>
     <figcaption>Fontes por assunto, com uma fixada no topo. A fonte aberta tem nome de exibição, descrição e responsável.</figcaption>
@@ -439,7 +439,7 @@
   </figure>
   <table>
     <tr><th>Na lista</th><th>Para que serve</th></tr>
-    <tr><td class="tool">Pastas · Tipos</td><td>Alterna entre agrupar por assunto e agrupar por tipo de fonte. Em <em>Tipos</em>, cada cartão mostra a pasta dele.</td></tr>
+    <tr><td class="tool">Pastas · Tipos · Fluxos</td><td>Agrupa por assunto, por tipo de fonte ou pelos fluxos que usam cada fonte. Em <em>Tipos</em>, cada cartão mostra a pasta dele.</td></tr>
     <tr><td class="tool">Com problema</td><td>Só o que precisa de atenção: arquivo não encontrado, conexão sem senha, segredo ou token faltando, carga do Jira parada.</td></tr>
     <tr><td class="tool">Sem uso</td><td>Fontes que nenhum fluxo da biblioteca lê: candidatas a limpeza.</td></tr>
     <tr><td class="tool">Fixadas</td><td>As fontes do dia a dia, sempre no topo, com uma estrela.</td></tr>
@@ -449,7 +449,46 @@
     <div class="frame"><img src="../../src/prodata/web/manual/img/dados-nova-pasta.png" alt="Janela de nova pasta"></div>
     <figcaption>Nome, cor e a prévia de como a pasta vai aparecer.</figcaption>
   </figure>
-  <div class="callout ok"><strong>Só a tela muda</strong>Pastas, nomes de exibição e descrições ficam neste computador, junto com as fontes, e não entram nos fluxos. Excluir uma pasta devolve as fontes para <em>Sem pasta</em>: nenhuma fonte é apagada e nenhum fluxo muda.</div>
+  <div class="callout ok"><strong>Só a tela muda</strong>Pastas, nomes de exibição e descrições ficam neste computador, junto com as fontes, e não entram nos fluxos. Mover e renomear não mudam nenhum fluxo.</div>
+  <h3>Várias fontes de uma vez</h3>
+  <div class="side">
+    <div>
+      <p>Marque como no Explorer do Windows:</p>
+      <ul>
+        <li><kbd>Ctrl</kbd>+clique marca e desmarca uma fonte; <kbd>Shift</kbd>+clique marca da última até ali, na ordem da tela;</li>
+        <li><kbd>Shift</kbd>+<kbd>↓</kbd> ou <kbd>↑</kbd> marca andando pelas fontes, e <kbd>Espaço</kbd> marca a fonte com o foco;</li>
+        <li><kbd>Ctrl</kbd>+<kbd>A</kbd> marca todas as que aparecem, com a busca e o filtro de agora; <kbd>Esc</kbd> desmarca;</li>
+        <li>a <strong>caixa de seleção</strong> aparece no ícone do cartão ao passar o mouse;</li>
+        <li><strong>segure e arraste o mouse</strong> pela coluna dos ícones ou pelo espaço entre os cartões: o retângulo marca o que toca. Arrastar pelo nome continua levando a fonte para uma pasta.</li>
+      </ul>
+      <p>A barra das marcadas fica embaixo da lista, com <strong>Mover para</strong>, <strong>Fixar</strong> e <strong>Excluir</strong> (ou <strong>Excluir / remover vínculo</strong>, quando há arquivos vinculados entre elas).</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-marcar.png" alt="Quatro fontes marcadas na vista Dados"></div><figcaption>Três marcadas com o retângulo do mouse e a constante com Ctrl+clique.</figcaption></figure>
+  </div>
+  <p><strong>Antes de excluir, o que acontece com cada uma.</strong> A janela agrupa as fontes por tipo e diz o que muda: o <strong>arquivo enviado</strong> é apagado da biblioteca do programa; o <strong>vinculado</strong> só perde o vínculo e continua no computador; a <strong>pasta de arquivos</strong> sai da vista e os arquivos ficam onde estão; o <strong>leitor de PDF</strong>, a <strong>consulta</strong>, a <strong>API</strong> e a <strong>constante</strong> são excluídos. A credencial guardada no cofre do Windows sai junto, e a janela avisa. Também lista os <strong>fluxos que deixam de funcionar</strong>, com as fontes de cada um, e as consultas que ficariam sem a conexão.</p>
+  <figure class="m60"><div class="frame"><img src="../../src/prodata/web/manual/img/dados-excluir.png" alt="Janela de excluir várias fontes"></div><figcaption>Dois arquivos enviados, um vinculado e uma constante. O fluxo Fechamento mensal usa duas delas.</figcaption></figure>
+  <p>A exclusão anda uma fonte por vez, com o andamento na janela ("Excluindo 3 de 7…"). Se uma não sair (o arquivo está aberto em outro programa, por exemplo), as outras continuam, e no fim a janela diz quais não saíram e por quê.</p>
+  <h3>Excluir uma pasta</h3>
+  <div class="side">
+    <div>
+      <p>Uma pasta vazia sai sem pergunta. Com fontes dentro, <strong>Excluir pasta</strong> (no menu <strong>⋯</strong> da pasta) pergunta o que fazer:</p>
+      <ul>
+        <li><strong>Só a pasta</strong>, a escolha que já vem marcada: as fontes voltam para <em>Sem pasta</em>. Nenhuma fonte é apagada e nenhum fluxo muda.</li>
+        <li><strong>A pasta e as N fontes</strong>: a janela mostra, por tipo, o que acontece com cada fonte e os fluxos que deixam de funcionar, e o botão diz o que faz ("Excluir a pasta e 5 fontes").</li>
+      </ul>
+      <p>A pasta só sai se todas as fontes saíram. Se alguma ficar, a pasta fica com as que sobraram.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-excluir-pasta.png" alt="Excluir pasta com a escolha da pasta e das fontes"></div><figcaption>A pasta e as cinco fontes: o mesmo resumo da exclusão em grupo.</figcaption></figure>
+  </div>
+  <h3>O que cada fluxo usa</h3>
+  <div class="side">
+    <div>
+      <p>Em <strong>Fluxos</strong>, ao lado de <em>Pastas</em> e <em>Tipos</em>, a lista mostra um grupo por fluxo, com as fontes que ele lê. No cartão, as caixas do fluxo que leem a fonte: <em>Input Data · Fevereiro</em>, <em>Filter · Acima da meta</em>. Uma fonte usada em vários fluxos aparece em cada um.</p>
+      <p>Entram os fluxos da biblioteca <strong>e os abertos nas abas</strong>, do jeito que estão agora: o fluxo da aba ativa vem primeiro, marcado <strong>aberto</strong>; as outras abas, com <strong>em outra aba</strong>; e um fluxo com mudanças ainda não salvas tem a marca <strong>não salvo</strong>. Depois, os da biblioteca, por nome, e <strong>Sem uso</strong> no fim.</p>
+      <p>Cada grupo tem <strong>Abrir o fluxo</strong> (ou <strong>Ir para a aba</strong>, se já está aberto). A busca acha a fonte também pelo nome do fluxo.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-por-fluxo.png" alt="Vista Dados agrupada por fluxo"></div><figcaption>A aba aberta, ainda não salva, já conta: a fonte de fevereiro aparece nela antes de qualquer fluxo salvo.</figcaption></figure>
+  </div>
   <h3>Escolher a fonte no Input Data</h3>
   <div class="side">
     <div>
@@ -1897,6 +1936,29 @@
     </div>
     <div><figure><div class="frame"><img src="../../src/prodata/web/manual/img/painel-linha-do-tempo.png" alt="Linha do tempo das caixas"></div></figure><figure style="margin-top:6pt"><div class="frame"><img src="../../src/prodata/web/manual/img/painel-historico.png" alt="Histórico das execuções"></div><figcaption>A linha do tempo e o histórico com o detalhe de uma execução.</figcaption></figure></div>
   </div>
+  <h3>Onde está a memória, e o Limpar</h3>
+  <div class="side">
+    <div>
+      <p>Os resultados guardados não são só do fluxo aberto: cada aba guarda os dela, e um fluxo fechado continua com os resultados no disco até você limpar. Em <strong>Agora</strong>, a seção <strong>Onde está a memória</strong> lista os resultados <strong>por fluxo</strong>, do que mais ocupa ao que menos, com a RAM e o disco de cada um:</p>
+      <ul>
+        <li><strong>Este fluxo</strong>: a aba aberta;</li>
+        <li><strong>Aberto em outra aba</strong>, com o nome da aba;</li>
+        <li><strong>Fluxo fechado</strong>, com o nome (ou "fluxo não salvo");</li>
+        <li><strong>Execuções agendadas</strong>: o cache das execuções pelo Agendador do Windows, só para ver.</li>
+      </ul>
+      <p>Cada fluxo abre a lista das caixas que mais ocupam, pelo nome. Clicar numa caixa mostra no canvas, troca para a aba dela ou abre o fluxo fechado. O <strong>ponto de cache</strong> aparece separado, porque fica guardado de propósito. Cada fluxo tem <strong>Apagar os resultados deste fluxo</strong>.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/painel-memoria.png" alt="Painel de desempenho com a seção Onde está a memória"></div><figcaption>Este fluxo, as outras abas e um fluxo fechado, cada um com a RAM e o disco.</figcaption></figure>
+  </div>
+  <div class="side">
+    <div>
+      <p>O botão <strong>Limpar</strong>, no alto do painel, apaga os resultados guardados de todos os fluxos, da RAM e do disco: as caixas executam de novo na próxima vez. A confirmação diz quanto libera e traz <strong>Apagar também os pontos de cache</strong>, desmarcada. No fim, uma mensagem diz quanto foi liberado. Durante uma execução, o Limpar espera ela terminar.</p>
+      <p><strong>O que não muda:</strong> as versões anteriores dos fluxos, a recuperação dos fluxos, o histórico de execuções, as fontes e o cache das execuções agendadas ficam em outras pastas. Só uma coisa se perde: se um fluxo aberto parou no meio (erro ou <em>Parar</em>), <strong>Continuar de onde parou</strong> deixa de existir, e a confirmação avisa em destaque, com o nome do fluxo.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/limpar-memoria.png" alt="Confirmação do Limpar"></div><figcaption>O aviso de Continuar de onde parou e a linha do que não muda.</figcaption></figure>
+  </div>
+  <p><strong>O resumo na barra de status.</strong> O botão <strong>Pôr na barra de status</strong>, no alto do painel, ou <strong>Exibir → Resumo do desempenho na barra de status</strong>, deixa no rodapé da janela só o que importa: a RAM do programa (e a parte da memória do computador), os resultados na RAM em relação ao limite e o <strong>Limpar</strong>. Clicar no resumo abre o painel; o <strong>×</strong> tira. Ele fica <strong>âmbar</strong> quando os resultados passam de 80% do limite ou a memória livre do computador fica abaixo de 10%, e <strong>vermelho</strong> abaixo de 5%, com o motivo ao passar o mouse.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/resumo-barra.png" alt="Resumo do desempenho na barra de status"></div><figcaption>A RAM do programa, os resultados contra o limite e o Limpar, no canto da barra de status.</figcaption></figure>
   <p><strong>Exibir → Mapa de calor</strong> pinta as caixas pelo <strong>tempo</strong>, pela <strong>memória</strong> ou pelas <strong>linhas</strong>, relativo ao fluxo: a de maior valor no tom mais forte. A legenda, acima da barra do canvas, troca a métrica e tem o × para desligar; o valor de cada caixa aparece ao passar o mouse.</p>
   <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/mapa-calor.png" alt="Mapa de calor pela memória"></div><figcaption>Pela memória: a caixa que guarda o maior resultado no tom mais forte.</figcaption></figure>
   <div style="break-inside: avoid; page-break-inside: avoid">

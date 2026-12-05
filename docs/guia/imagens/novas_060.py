@@ -270,7 +270,7 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
     pg.evaluate("() => import('/static/js/datasets.js').then((m) => m.refreshDatasets())")
     _new_flow(pg)
     pg.locator("#leftPanel .tab[data-tab=data]").click()
-    pg.locator('#leftPanel input[aria-label="Buscar fonte"]').fill("2026")
+    pg.locator('#leftPanel input[aria-label="Buscar fonte"]').fill("_2026.csv")  # só as três (dados públicos têm 2026 na descrição)
     pg.wait_for_timeout(300)
     # Segurando o mouse na coluna dos ícones e arrastando: o retângulo marca as três (o print sai no meio do arrasto).
     icons = [pg.locator(f'#leftPanel .dataset-item[data-key="file:{n}"] .dataset-icon').bounding_box() for n in FONTES]
@@ -293,7 +293,7 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
     dlg = pg.locator("dialog[open]", has_text="Como colocar")
     dlg.wait_for(timeout=5000)
     dlg.locator('.xb-shape[data-mode="join"]').click()
-    pg.wait_for_function("() => document.querySelector('dialog[open] .mi-key select')", timeout=10000)
+    pg.wait_for_function("() => document.querySelector('dialog[open] .mi-key select')", timeout=30000)
     pg.wait_for_timeout(300)
     _quiet(pg)
     shot(dlg, "varias-fontes")
@@ -305,7 +305,7 @@ def _varias_fontes(pg: Any, shot: Shot) -> None:
     pg.locator("#leftPanel .src-card button").first.click()
     picker = pg.locator("dialog[open]", has_text="Escolher a fonte")
     picker.wait_for(timeout=5000)
-    picker.locator('input[aria-label="Buscar fonte"]').fill("2026")
+    picker.locator('input[aria-label="Buscar fonte"]').fill("_2026.csv")
     pg.wait_for_timeout(300)
     for name in FONTES:
         picker.locator(f'.sp-item[data-value="{name}"]').click(modifiers=["Control"])

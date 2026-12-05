@@ -62,7 +62,7 @@ function flowRow(flow, refresh) {
   return h('details', { class: ['pp-mem-flow', `origin-${origin.kind}`], dataset: { workflow: flow.workflow_id, origin: origin.kind } },
     h('summary', {},
       h('span', { class: 'pp-mem-origin' }, ORIGIN[origin.kind]),
-      h('b', { class: 'ellipsis', title: nameOf(flow, origin) }, nameOf(flow, origin)),
+      h('b', { class: 'pp-mem-name', title: nameOf(flow, origin) }, nameOf(flow, origin)),
       h('span', { class: 'pp-mem-size' }, sizes(flow.ram, flow.disk)),
       flow.frozen_ram || flow.frozen_disk ? h('span', { class: 'pp-mem-frozen', title: 'Pontos de cache: ficam guardados de propósito' },
         icon('database', 11), sizes(flow.frozen_ram, flow.frozen_disk)) : null),

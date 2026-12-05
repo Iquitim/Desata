@@ -408,7 +408,7 @@ def por_fluxo(pg: Page) -> None:
     pg.evaluate(
         """() => { const A = window.__A;
         A.addNode('io.input_data', 80, 80, { dataset: 'f061_aba.csv', __label: 'Pedidos da aba' });
-        A.addNode('prep.filter', 320, 80, { expression: 'valor > [#f061_meta]', __label: 'Acima da meta' }); }"""
+        A.addNode('prep.filter', 320, 80, { mode: 'expression', expression: 'valor > [#f061_meta]', __label: 'Acima da meta' }); }"""
     )
     _data_view(pg, "f061")
     pg.locator(".org-seg[role=radio]", has_text="Fluxos").click()

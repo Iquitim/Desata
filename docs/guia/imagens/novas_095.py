@@ -127,7 +127,7 @@ def _team(pg: Any, bruno: Any, folder: Path, shot: Callable[..., None]) -> None:
         "Ainda não: entra na versão de dezembro, junto com o filtro de devoluções."
     )
     thread.locator("button", has_text="Enviar").click()
-    pg.locator(".cm-panel .cm-msg.reply").wait_for(timeout=10000)
+    pg.locator(".cm-panel .cm-msg.reply").wait_for(timeout=30000)  # a resposta passa pela sincronização da equipe
     pg.wait_for_timeout(600)
     _quiet(pg)
     shot(pg, "equipe-comentarios")
