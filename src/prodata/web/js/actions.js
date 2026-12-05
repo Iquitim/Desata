@@ -1,7 +1,7 @@
 // Operações de edição do grafo. Todas passam por store.mutate (histórico + eventos).
 
 import { uid } from './dom.js';
-import { descendants, inspect, mutate, node, select, store } from './store.js';
+import { descendants, groupEdges, groupOf, inspect, mutate, node, select, store } from './store.js';
 import { toast } from './ui.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -42,8 +42,15 @@ export function connectionError(source, sourceHandle, target, targetHandle) {
   if (source === target) return 'Uma caixa não pode se ligar a ela mesma.';
   if (descendants(target).has(source)) return 'Essa conexão criaria um ciclo.';
   const outPort = store.tools[node(source)?.type]?.outputs.find((p) => p.id === sourceHandle);
-  const inPort = store.tools[node(target)?.type]?.inputs.find((p) => p.id === targetHandle);
+  const group = groupOf(node(target), targetHandle);
+  const inPort = store.tools[node(target)?.type]?.inputs.find((p) => p.id === (group ? group.members[0] : targetHandle));
   if (!outPort || !inPort) return 'Porta inexistente.';
+  if (group) { // ponto de várias entradas (spec 060, RF-6041)
+    const wired = groupEdges(target, group.id);
+    const same = wired.findIndex((e) => e.source === source && e.sourceHandle === sourceHandle);
+    if (same >= 0 && targetHandle === group.id) return `Esta saída já está ligada nesta caixa, como a entrada #${same + 1}.`;
+    if (targetHandle === group.id && wired.length >= group.members.length) return `Esta caixa recebe até ${group.members.length} entradas.`;
+  }
   if ((outPort.kind === 'model') !== (inPort.kind === 'model')) {
     return inPort.kind === 'model' ? 'Esta entrada espera um modelo treinado [M].' : 'Esta entrada espera uma tabela.';
   }
@@ -56,12 +63,29 @@ export function connect(source, sourceHandle, target, targetHandle) {
     toast(error, { kind: 'error', timeout: 3000 });
     return false;
   }
+  const group = groupOf(node(target), targetHandle);
+  if (group && targetHandle === group.id) { // mais um fio no ponto: fica com a próxima porta livre, sem trocar nenhum
+    const used = new Set(groupEdges(target, group.id).map((e) => e.targetHandle));
+    const free = group.members.find((m) => !used.has(m));
+    mutate((wf) => { wf.edges.push({ id: uid('e'), source, sourceHandle, target, targetHandle: free }); },
+      { affects: [target], structural: true });
+    return true;
+  }
   mutate((wf) => {
     // Uma entrada aceita uma única conexão: a nova substitui a anterior.
     wf.edges = wf.edges.filter((e) => !(e.target === target && e.targetHandle === targetHandle));
     wf.edges.push({ id: uid('e'), source, sourceHandle, target, targetHandle });
   }, { affects: [target], structural: true });
   return true;
+}
+
+/** Nova ordem das entradas de um ponto de várias entradas (spec 060, RF-6042): `edgeIds` na ordem desejada. */
+export function reorderGroup(nodeId, group, edgeIds) {
+  const g = groupOf(node(nodeId), group);
+  if (!g) return;
+  mutate((wf) => {
+    edgeIds.forEach((id, i) => { const e = wf.edges.find((x) => x.id === id); if (e && g.members[i]) e.targetHandle = g.members[i]; });
+  }, { affects: [nodeId], structural: true });
 }
 
 /** Primeira porta compatível (dados ou modelo) de um tipo de ferramenta. */

@@ -173,7 +173,10 @@ def _serve(conn: Connection, data_root: str, exports: str) -> None:
             spec = REGISTRY[node_type]
             cfg = spec.config.model_validate(config)
             tables = {port: pl.read_ipc(io.BytesIO(Path(path).read_bytes())) for port, path in inputs.items()}
-            ctx = NodeContext(tables, {}, datasets, Path(exports), workflow_id=ids[0], node_id=ids[1])
+            labels = ids[2] if len(ids) > 2 else {}  # nome das caixas ligadas (spec 060)
+            ctx = NodeContext(
+                tables, {}, datasets, Path(exports), workflow_id=ids[0], node_id=ids[1], input_labels=labels
+            )
             sampler.start()
             output = spec.run(ctx, cfg)
             reading = sampler.stop()
@@ -339,7 +342,7 @@ class IsolatedWorker:
         node_type: str,
         config: dict[str, Any],
         inputs: dict[str, pl.DataFrame],
-        ids: tuple[str, str],
+        ids: tuple[Any, ...],
         memory_mb: int = 0,
         ready: dict[str, Path] | None = None,
         cancelled: Callable[[], bool] | None = None,
@@ -505,7 +508,7 @@ def run_node(
         node.type,
         dict(node.config),
         ctx.inputs,
-        (ctx.workflow_id, node.id),
+        (ctx.workflow_id, node.id, dict(ctx.input_labels)),
         memory_mb=mem_mb,
         ready=ready,
         cancelled=cancelled,

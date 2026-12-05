@@ -10,6 +10,7 @@ from __future__ import annotations
 import polars as pl
 
 from prodata.nodes.base import LazyOutput, NodeContext, lazy_of
+from prodata.nodes.combine import multiplication, multiplication_warning
 from prodata.nodes.prep import SelectConfig, apply_select_lazy
 from prodata.nodes.transform import (
     JoinConfig,
@@ -17,8 +18,6 @@ from prodata.nodes.transform import (
     _agg_expr,
     _check_operation,
     _keep_key_side,
-    multiplication,
-    multiplication_warning,
 )
 
 

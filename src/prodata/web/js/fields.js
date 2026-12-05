@@ -183,7 +183,7 @@ function coerce(field, raw) {
 
 // ------------------------------------------------------------------ colunas
 
-function columnOptions(cols, value, emptyLabel) {
+export function columnOptions(cols, value, emptyLabel) {
   const names = cols.map((c) => c.name);
   const options = [h('option', { value: '' }, emptyLabel)];
   for (const c of cols) {
@@ -560,7 +560,8 @@ function selectColumns(field, value, set, ctx, _id, values) {
   const order = values?.order || [];
   const rank = (name) => { const i = order.indexOf(name); return i < 0 ? order.length : i; };
   const fromJoin = field.source === 'join';
-  const input = fromJoin ? joinColumns(ctx, values) : ctx.columns?.() || [];
+  const fromMulti = field.source === 'join_multi'; // Multiple Join (spec 060): as colunas pelo plano dos nomes
+  const input = fromJoin ? joinColumns(ctx, values) : fromMulti ? ctx.multiJoinColumns?.(values) || [] : ctx.columns?.() || [];
   const cols = input.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.name) - rank(b.c.name) || a.i - b.i).map(({ c }) => c);
   const reorder = (from, to) => {
     if (from === to || to < 0 || to >= cols.length) return;
@@ -570,8 +571,8 @@ function selectColumns(field, value, set, ctx, _id, values) {
     ctx.update?.('order', names);
   };
   if (!cols.length) {
-    return h('p', { class: 'field-help' }, fromJoin
-      ? 'Execute o fluxo até as entradas [L] e [R] para listar as colunas do J.'
+    return h('p', { class: 'field-help' }, fromJoin || fromMulti
+      ? `Execute o fluxo até as entradas ${fromMulti ? '' : '[L] e [R] '}para listar as colunas ${fromMulti ? 'do resultado' : 'do J'}.`
       : 'Execute o fluxo até a caixa anterior para listar as colunas de entrada.');
   }
   const rules = new Map((value || []).map((r) => [r.name, r]));

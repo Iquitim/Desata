@@ -30,13 +30,13 @@ export function nodeBox(n) {
 /** O mesmo ponto de `portPoint`, a partir de um `nodeBox` já calculado. */
 export function boxPort(n, box, portId, output) {
   const ports = output ? box.outs : box.ins;
-  const idx = Math.max(0, ports.findIndex((p) => p.id === portId));
+  const idx = Math.max(0, ports.findIndex((p) => p.id === portId || p.members?.includes(portId)));
   return { x: n.x + (output ? box.w : 0), y: n.y + (box.h * (idx + 1)) / (ports.length + 1) };
 }
 
 export function portPoint(n, portId, output) {
   const ports = (output ? visibleOutputs(n) : visibleInputs(n)) || [];
-  const idx = Math.max(0, ports.findIndex((p) => p.id === portId));
+  const idx = Math.max(0, ports.findIndex((p) => p.id === portId || p.members?.includes(portId))); // grupo (spec 060)
   return { x: n.x + (output ? nodeWidth(n) : 0), y: n.y + (nodeHeight(n) * (idx + 1)) / (ports.length + 1) };
 }
 
@@ -88,6 +88,18 @@ export function edgeArrow(a, b) {
   const uy = (tip.p.y - back.y) / size;
   const wing = (side) => `${(back.x - uy * side * ARROW_WIDTH).toFixed(1)} ${(back.y + ux * side * ARROW_WIDTH).toFixed(1)}`;
   return `M ${wing(1)} L ${tip.p.x.toFixed(1)} ${tip.p.y.toFixed(1)} L ${wing(-1)}`;
+}
+
+/** Ponto `t` (0 a 1) da curva do fio. */
+export function curveAt(a, b, t) {
+  const dx = edgeBend(a, b);
+  const u = 1 - t;
+  const p1 = { x: a.x + dx, y: a.y };
+  const p2 = { x: b.x - dx, y: b.y };
+  return {
+    x: u * u * u * a.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * b.x,
+    y: u * u * u * a.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * b.y,
+  };
 }
 
 export function curveMid(a, b) {

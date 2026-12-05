@@ -162,6 +162,14 @@ body.slot-bottom-collapsed [data-resize="dock"] { visibility: hidden; pointer-ev
 .port.out.inspected, .port.in.inspected { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .port.can-drop { transform: scale(1.4); background: var(--ok); border-color: var(--ok); color: var(--surface); }
 .port.cannot-drop { background: var(--err); border-color: var(--err); color: var(--surface); }
+/* ponto de várias entradas (spec 060): mais alto, recebe vários fios */
+.port.port-group { height: 26px; margin-top: -13px; border-radius: 7px; }
+.port.port-group:hover { transform: scale(1.15); }
+.port.port-group.can-drop { transform: scale(1.2); }
+.edge-order { pointer-events: auto; cursor: pointer; }
+.edge-order rect { stroke: var(--surface); stroke-width: 1.5px; }
+.edge-order text { font: 700 var(--fs-2xs) var(--mono); fill: var(--surface); text-anchor: middle; pointer-events: none; }
+.edge-order:hover rect { stroke: var(--accent); }
 
 /* fios */
 .edge { pointer-events: auto; cursor: pointer; }

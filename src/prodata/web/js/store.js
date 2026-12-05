@@ -109,6 +109,7 @@ export function mutate(fn, { key = null, affects = [], structural = false } = {}
   history.lastAt = now;
 
   fn(store.workflow);
+  compactGroups(store.workflow);
   markPending(affects);
   emit('workflow:changed', { structural });
   emit('dirty', isDirty());
@@ -226,13 +227,60 @@ function whenMatches(config, key, values) {
   return (config?.[list] || []).some((item) => values.includes(item?.[field]));
 }
 
-/** Entradas à mostra: as fixas, as extras ligadas e a próxima livre, quando a configuração permite (spec 021). */
+/** Ponto de várias entradas (spec 060): as portas do grupo (in1, in2…) viram uma só na tela, com o id do grupo. */
+export function inputGroups(n) {
+  const groups = new Map();
+  for (const p of toolOf(n)?.inputs || []) {
+    if (!p.group) continue;
+    if (!groups.has(p.group)) groups.set(p.group, { id: p.group, label: '', title: 'Entradas', kind: p.kind, group: p.group, members: [], required: true });
+    groups.get(p.group).members.push(p.id);
+  }
+  return groups;
+}
+
+/** O grupo de uma porta (pelo id do grupo ou de uma das portas dele), ou null. */
+export function groupOf(n, portId) {
+  for (const g of inputGroups(n).values()) if (g.id === portId || g.members.includes(portId)) return g;
+  return null;
+}
+
+/** Os fios ligados num grupo, na ordem (#1, #2…). */
+export function groupEdges(nodeId, group) {
+  const g = groupOf(node(nodeId), group);
+  if (!g) return [];
+  const rank = (e) => g.members.indexOf(e.targetHandle);
+  return store.workflow.edges.filter((e) => e.target === nodeId && rank(e) >= 0).sort((a, b) => rank(a) - rank(b));
+}
+
+/** A porta como aparece na tela: a do grupo, para um fio ligado numa porta do grupo. */
+export function visualPort(n, portId) {
+  return groupOf(n, portId)?.id ?? portId;
+}
+
+/** Sem buracos na ordem: depois de desligar #2, o #3 vira #2 (RF-6042). Roda a cada mudança do fluxo. */
+function compactGroups(wf) {
+  for (const n of wf.nodes) {
+    for (const g of inputGroups(n).values()) {
+      const wired = wf.edges.filter((e) => e.target === n.id && g.members.includes(e.targetHandle))
+        .sort((a, b) => g.members.indexOf(a.targetHandle) - g.members.indexOf(b.targetHandle));
+      wired.forEach((e, i) => { if (g.members[i]) e.targetHandle = g.members[i]; });
+    }
+  }
+}
+
+/** Entradas à mostra: as fixas, as extras ligadas e a próxima livre, quando a configuração permite (spec 021).
+ * As portas de um grupo (spec 060) viram uma só, no lugar da primeira. */
 export function visibleInputs(n) {
   const inputs = toolOf(n)?.inputs || [];
+  const groups = inputGroups(n);
   const used = new Set(store.workflow.edges.filter((e) => e.target === n.id).map((e) => e.targetHandle));
   let offered = false;
-  return inputs.filter((p) => {
-    if (!p.when) return true;
+  return inputs.flatMap((p) => {
+    if (!p.group) return [p];
+    const g = groups.get(p.group);
+    return g.members[0] === p.id ? [g] : [];
+  }).filter((p) => {
+    if (p.group || !p.when) return true;
     if (used.has(p.id)) return true;
     const allowed = Object.entries(p.when).every(([k, values]) => whenMatches(n.config, k, values));
     if (!allowed || offered) return false;

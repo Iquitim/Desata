@@ -161,7 +161,10 @@ def _translate(
         return NO_SQL, f"{spec.name} não tem equivalente em SQL.", {}
     try:
         cfg = spec.config.model_validate(node.config)
-        ctx = SqlContext(inputs, env.datasets, env.queries, _sample(env, workflow, node_id), env.apis)
+        from prodata.engine.node_context import input_labels  # o mesmo nome que a execução usa
+
+        labels = input_labels(workflow, node_id)
+        ctx = SqlContext(inputs, env.datasets, env.queries, _sample(env, workflow, node_id), env.apis, labels)
         return OK, "", translator(ctx, cfg)
     except NoTranslationError as exc:
         return NO_SQL, str(exc), {}

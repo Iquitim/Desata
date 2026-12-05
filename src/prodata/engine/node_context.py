@@ -53,6 +53,7 @@ def build(
         column_formats=formats_for(workflow, node.id),
         lazy_inputs=lazy_inputs or {},
         keep_alive=progress.setdefault("keep_alive", []) if progress is not None else [],
+        input_labels=input_labels(workflow, node.id),
     )
     ctx.run_subflow = lambda child: subflow.run(runner, workflow, node, child, ctx)
     ctx.subflow_signature = lambda child: subflow.signature(runner, child)
@@ -62,6 +63,23 @@ def build(
             "andamento_caixa", {"done": done, "total": total, "unit": unit}
         )
     return ctx
+
+
+def input_labels(workflow: Workflow, node_id: str) -> dict[str, str]:
+    """O nome de cada caixa ligada nas entradas desta (spec 060): o rótulo, ou o nome da ferramenta."""
+    from prodata.nodes import REGISTRY
+
+    out: dict[str, str] = {}
+    for edge in workflow.edges:
+        if edge.target != node_id:
+            continue
+        try:
+            source = workflow.node(edge.source)
+        except KeyError:
+            continue
+        spec = REGISTRY.get(source.type)
+        out[edge.target_handle] = source.label or (spec.name if spec else source.type)
+    return out
 
 
 def _estimates(progress: dict[str, Any] | None, node_id: str) -> dict[str, Any] | None:

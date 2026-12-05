@@ -12,6 +12,8 @@ import { connectionTables, openConnectionDialog, openQueryEditor, refreshQueries
 import { chooseDataFile, chooseFolder, isDesktop, reveal } from './desktop.js';
 import { button, debounce, fmt, h } from './dom.js';
 import { explainerEl } from './explainers.js';
+import { groupInputsBlock } from './group_inputs.js';
+import { multiEntries, multiJoinColumns } from './join_multi_ui.js';
 import { APPEND_MAX, appendEstimate } from './explainers_window.js';
 import { isGuided, recipeOf, recipePatch } from './multirow_recipes.js';
 import { renderFields } from './fields.js';
@@ -289,6 +291,13 @@ function nodeContext(n) {
     Object.assign(ctx, { chooseFolder, format: store.catalog.file_formats[`.${ext}`] || 'csv' });
   }
   if (n.type === 'io.database_input') Object.assign(ctx, databaseContext(n));
+  if (n.type === 'transform.join_multi') { // spec 060: as entradas na ordem e o plano dos nomes
+    Object.assign(ctx, {
+      multiEntries: () => multiEntries(n.id),
+      multiJoinColumns: (values) => multiJoinColumns(n.id, values),
+      currentConfig: () => store.workflow.nodes.find((k) => k.id === n.id)?.config,
+    });
+  }
   if (n.type === 'io.api_loop') {
     Object.assign(ctx, {
       apis: store.apis,
@@ -529,6 +538,7 @@ function nodePanel(n) {
     sourceBanner(n),
     titleHint(n, spec),
     n.type === 'transform.append_fields' ? appendBanner(n) : null,
+    groupInputsBlock(n, { base: n.type === 'transform.join_multi' }), // ponto de várias entradas (spec 060)
     lead.length ? roFields(h('div', { class: 'pad' }, renderFields(lead, n.config, onChange, leadContext(n, multirow)))) : null,
     recipeFormula,
     explainer,

@@ -1,12 +1,12 @@
 // Desenho das ligações: curvas, cores, setas, animação do fluxo e rótulos com a contagem de linhas.
 
-import { curve, curveMid, edgeArrow } from './canvas_geometry.js';
+import { curve, curveAt, curveMid, edgeArrow } from './canvas_geometry.js';
 import { edgeEnds, hiddenNodes } from './canvas_collapse.js';
-import { arrowInto, polylineMid, roundedPath } from './canvas_route.js';
+import { arrowInto, polylineAt, polylineMid, roundedPath } from './canvas_route.js';
 import { wireRoutes } from './canvas_wires.js';
 import { els, state } from './canvas_state.js';
 import { fmt, h } from './dom.js';
-import { on, store, toolOf } from './store.js';
+import { groupEdges, groupOf, on, store, toolOf, visualPort } from './store.js';
 
 /** Texto que vai dentro de um atributo do desenho: o id vem do arquivo do fluxo, que pode ser de outra pessoa. */
 const attr = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -44,7 +44,8 @@ export function applyFlow() {
 function litPorts(edgeId, on) {
   const e = store.workflow?.edges.find((x) => x.id === edgeId);
   if (!e) return;
-  for (const [node_, port, side] of [[e.source, e.sourceHandle, 'out'], [e.target, e.targetHandle, 'in']]) {
+  const target = store.workflow.nodes.find((n) => n.id === e.target);
+  for (const [node_, port, side] of [[e.source, e.sourceHandle, 'out'], [e.target, visualPort(target, e.targetHandle), 'in']]) {
     els.nodes.querySelector(`.port.${side}[data-node="${CSS.escape(node_)}"][data-port="${CSS.escape(port)}"]`)?.classList.toggle('port-lit', on);
   }
 }
@@ -94,6 +95,12 @@ export function renderEdges() {
     const isNew = drawIn.has(e.id) && !model;
     paths.push(`<g class="edge${store.selection.edgeId === e.id ? ' selected' : ''}${model ? ' model' : ''}${fresh ? ' live' : ''}${skipped ? ' state.held' : ''}${isNew ? ' edge-new' : ''}" data-edge="${attr(e.id)}">
       <path class="edge-hit" d="${d}"/><path class="edge-line" d="${d}" stroke="url(#edge-grad-${index})"${isNew ? ' pathLength="1"' : ''}/><path class="edge-arrow" style="stroke:${toColor}" d="${route ? arrowInto(b) : edgeArrow(a, b)}"/></g>`);
+    const group = !ends.card && groupOf(t, e.targetHandle);
+    if (group) { // ponto de várias entradas (spec 060): o número da ordem perto da chegada, como no Alteryx
+      const k = groupEdges(t.id, group.id).findIndex((x) => x.id === e.id) + 1;
+      const m = route ? polylineAt(route, 0.82) : curveAt(a, b, 0.82);
+      paths.push(`<g class="edge-order" data-edge="${attr(e.id)}" transform="translate(${m.x} ${m.y})"><title>Entrada #${k}</title><rect x="-13" y="-8" width="26" height="16" rx="8" style="fill:${toColor}"/><text dy="4">#${k}</text></g>`);
+    }
     const touchesSelection = [e.source, e.target].includes(store.selection.nodeId);
     if (fresh && tele.kind === 'data' && touchesSelection && !ends.card) {
       const m = route ? polylineMid(route) : curveMid(a, b);

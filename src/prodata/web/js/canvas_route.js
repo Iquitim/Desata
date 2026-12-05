@@ -240,6 +240,20 @@ export function roundedPath(points) {
 }
 
 /** Ponto no meio do comprimento do fio (rótulo com a contagem de linhas). */
+/** Ponto a uma fração `t` (0 a 1) do comprimento do fio organizado. */
+export function polylineAt(points, t) {
+  const lens = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  let left = lens.reduce((s, x) => s + x, 0) * t;
+  for (let i = 0; i < lens.length; i += 1) {
+    if (left <= lens[i]) {
+      const u = lens[i] ? left / lens[i] : 0;
+      return { x: points[i].x + (points[i + 1].x - points[i].x) * u, y: points[i].y + (points[i + 1].y - points[i].y) * u };
+    }
+    left -= lens[i];
+  }
+  return points[points.length - 1];
+}
+
 export function polylineMid(points) {
   const lens = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
   let half = lens.reduce((s, x) => s + x, 0) / 2;

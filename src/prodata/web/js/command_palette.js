@@ -11,7 +11,8 @@ import { inspect, select, store, toolOf } from './store.js';
 // O que as pessoas digitam quando não lembram o nome em inglês da ferramenta.
 const SYNONYMS = {
   'transform.join': 'juntar unir combinar cruzar procv tabelas chave',
-  'transform.union': 'empilhar unir anexar linhas',
+  'transform.join_multi': 'juntar cruzar várias tabelas join múltiplo multiple três chave comum',
+  'transform.union': 'empilhar unir anexar linhas várias tabelas entradas',
   'transform.append': 'acrescentar colunas cruzar todas',
   'transform.summarize': 'somar agrupar resumir totalizar media contar',
   'transform.crosstab': 'pivot dinamica cruzada',

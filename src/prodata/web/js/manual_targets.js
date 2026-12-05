@@ -32,6 +32,7 @@ export const CONTEXT = {
     'control.reconcile': 'Dados que dá para confiar',
     'control.compare_runs': 'Dados que dá para confiar',
     'transform.join': 'Cruzando tabelas e tratando textos',
+    'transform.join_multi': 'Cruzando tabelas e tratando textos',
     'transform.union': 'Cruzando tabelas e tratando textos',
     'transform.fuzzy_match': 'Cruzando tabelas e tratando textos',
     'prep.regex': 'Cruzando tabelas e tratando textos',

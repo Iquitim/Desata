@@ -11,12 +11,14 @@ import { nodeHeight, nodeWidth, portPoint } from './canvas_geometry.js';
 import { els, toWorld, view } from './canvas_state.js';
 import { h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
-import { node, store, toolOf, visibleInputs } from './store.js';
+import { groupEdges, groupOf, node, store, toolOf, visibleInputs } from './store.js';
 
 export const MAGNET_PX = 28;
 export const NEUTRAL_PX = 60;
 
-const occupiedEdge = (nodeId, portId) => store.workflow.edges.find((e) => e.target === nodeId && e.targetHandle === portId) || null;
+// Um ponto de várias entradas (spec 060) nunca está ocupado: o fio novo entra como o próximo número.
+const occupiedEdge = (nodeId, portId) => (groupOf(node(nodeId), portId) ? null
+  : store.workflow.edges.find((e) => e.target === nodeId && e.targetHandle === portId) || null);
 const nodeName = (n) => n.label || toolOf(n)?.name || n.type;
 
 /** Para onde o fio vai se for solto agora. */
@@ -24,6 +26,7 @@ export function wireTarget(g, clientX, clientY) {
   const world = toWorld(clientX, clientY);
   const hidden = hiddenNodes();
   let best = null;
+  let blocked = null; // ponto perto que recusa este fio (ex.: a mesma saída já ligada no ponto de várias entradas)
   let inside = null;
   let near = false;
   for (const n of store.workflow.nodes) {
@@ -37,13 +40,18 @@ export function wireTarget(g, clientX, clientY) {
     else if (gap <= NEUTRAL_PX) near = true;
     if (gap > MAGNET_PX + 20) continue;
     for (const p of visibleInputs(n)) {
-      if (connectionError(g.nodeId, g.port, n.id, p.id)) continue;
       const pt = portPoint(n, p.id, false);
       const d = Math.hypot(pt.x - world.x, pt.y - world.y) * view.zoom;
+      const error = connectionError(g.nodeId, g.port, n.id, p.id);
+      if (error) {
+        if (p.group && d <= MAGNET_PX && (!blocked || d < blocked.d)) blocked = { n, d, error };
+        continue;
+      }
       if (d <= MAGNET_PX && (!best || d < best.d)) best = { n, p, d, pt };
     }
   }
   if (best) return portTarget(best.n, best.p);
+  if (blocked) return { kind: 'invalid', nodeId: blocked.n.id, reason: blocked.error };
   if (inside) {
     const all = visibleInputs(inside);
     const ok = all.filter((p) => !connectionError(g.nodeId, g.port, inside.id, p.id));
@@ -105,6 +113,7 @@ function tipText(t) {
     const n = node(t.nodeId);
     const inputs = visibleInputs(n);
     const port = inputs.find((p) => p.id === t.port);
+    if (port?.group) return `Ligar em ${nodeName(n)} como a entrada #${groupEdges(n.id, port.id).length + 1}`;
     const which = inputs.length > 1 && port ? ` · entrada ${port.label}` : '';
     return `${t.replaces ? 'Trocar a ligação de' : 'Ligar em'} ${nodeName(n)}${which}`;
   }

@@ -693,6 +693,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .explainer { min-width: 0; overflow: hidden; }
 .x-join-part { min-width: 0; overflow-wrap: anywhere; }
 .x-pair .x-table { min-width: 0; }
+.x-pair.x-many { flex-wrap: wrap; align-items: flex-start; } /* Union com N entradas (spec 060) */
+.x-more { align-self: center; font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); }
 .x-pair .x-arrow span { white-space: normal; text-align: center; max-width: 56px; }
 /* L, J e R um embaixo do outro: o painel é estreito para três colunas */
 .x-join-bar { grid-template-columns: 1fr; gap: 4px; }

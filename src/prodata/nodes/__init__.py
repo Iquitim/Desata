@@ -7,6 +7,7 @@ from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
     fuzzy,
     io,
     io_sql,
+    join_multi,
     loop,
     ml,
     prep,
@@ -36,6 +37,18 @@ from prodata.nodes.base import (
     catalog,
     formats_for,
 )
+
+
+def _after(moved: str, anchor: str) -> None:
+    """Põe uma ferramenta logo depois de outra no catálogo (a ordem da paleta é a do registro)."""
+    items = [(k, v) for k, v in REGISTRY.items() if k != moved]
+    at = next(i for i, (k, _) in enumerate(items) if k == anchor) + 1
+    items.insert(at, (moved, REGISTRY[moved]))
+    REGISTRY.clear()
+    REGISTRY.update(items)
+
+
+_after("transform.join_multi", "transform.join")  # spec 060: o Multiple Join ao lado do Join
 
 __all__ = [
     "CATEGORIES",

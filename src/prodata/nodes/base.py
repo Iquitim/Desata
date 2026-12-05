@@ -8,6 +8,7 @@ a configuração já validada, e devolve um ``NodeOutput``. O modelo de configur
 from __future__ import annotations
 
 import builtins
+import re
 import types
 import typing
 from collections.abc import Callable
@@ -93,6 +94,23 @@ class Port:
     required: bool = True
     # Entrada extra (spec 021): só aparece ligada, ou como a próxima livre quando a configuração bate com ``when``.
     when: dict[str, Any] | None = None
+    # Ponto de várias entradas (spec 060): as portas do mesmo grupo (in1, in2…) viram um ponto só na tela, e cada
+    # fio ligado nele fica com a próxima porta livre. A ordem das entradas é o número da porta.
+    group: str | None = None
+
+
+def group_ports(group: str, count: int, title: str = "Entrada") -> list[Port]:
+    """As portas ``<group>1`` a ``<group>N`` de um ponto de várias entradas; só a primeira é obrigatória."""
+    return [
+        Port(f"{group}{k}", str(k), f"{title} {k}", required=k == 1, group=group) for k in range(1, count + 1)
+    ]
+
+
+def in_group(ports: Any, group: str) -> list[str]:
+    """As portas ligadas de um grupo, na ordem do número (``in2`` antes de ``in10``)."""
+    pattern = re.compile(rf"^{re.escape(group)}(\d+)$")
+    found = [(int(m.group(1)), p) for p in ports if (m := pattern.match(p))]
+    return [p for _, p in sorted(found)]
 
 
 @dataclass
@@ -146,6 +164,8 @@ class NodeContext:
     # e o que precisa ficar aberto até lá (as conexões do DuckDB que a Formula e o Filter usam).
     lazy_inputs: dict[str, pl.LazyFrame] = field(default_factory=dict)
     keep_alive: list[Any] = field(default_factory=list)
+    # Nome da caixa ligada em cada porta (spec 060): a coluna de origem do Union e os prefixos do Multiple Join.
+    input_labels: dict[str, str] = field(default_factory=dict)
 
     def state_dir(self) -> Path:
         """Pasta desta caixa na pasta de dados do computador. Nunca vai no arquivo do fluxo."""
@@ -160,6 +180,17 @@ class NodeContext:
         if port not in self.inputs:
             raise InvalidInputError(f"Conecte a entrada [{port}].")
         return self.inputs[port]
+
+    def group(self, group: str) -> list[tuple[str, pl.DataFrame]]:
+        """As entradas ligadas num ponto de várias entradas (spec 060), na ordem."""
+        return [(p, self.inputs[p]) for p in in_group(self.inputs, group)]
+
+    def lazy_group(self, group: str) -> list[tuple[str, pl.LazyFrame]]:
+        """O mesmo de ``group``, como planos (grande volume)."""
+        return [(p, self.lazy_input(p)) for p in in_group({*self.inputs, *self.lazy_inputs}, group)]
+
+    def label_of(self, port: str) -> str:
+        return self.input_labels.get(port) or port
 
     def lazy_input(self, port: str = "in") -> pl.LazyFrame:
         """A entrada como plano (grande volume). Sem plano, a tabela que já está na memória."""

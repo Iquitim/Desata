@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal
 
 import duckdb
 import polars as pl
@@ -23,7 +22,14 @@ from prodata.engine.sql.fragment import (
     sql_for,
 )
 from prodata.forms import ui
-from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
+from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, group_ports, in_group, tool
+from prodata.nodes.combine import (
+    _count,
+    check_positions,
+    multiplication,
+    multiplication_warning,
+    type_clash,
+)
 from prodata.nodes.prep import SelectField, apply_select
 from prodata.nodes.prep_sql import ORDER_NOTE, select_items
 
@@ -98,61 +104,6 @@ class JoinConfig(ToolConfig):
         title="Repetição da chave é esperada",
         description="Sem isso, o Join avisa quando a chave repete em [R] e as linhas de [L] se multiplicam no J.",
         json_schema_extra=ui(group="Avançado"),
-    )
-
-
-def _count(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
-
-
-def multiplication(
-    left: pl.LazyFrame,
-    right: pl.LazyFrame,
-    left_on: list[str],
-    right_on: list[str],
-    joined_rows: Callable[[], int],
-) -> dict[str, int] | None:
-    """Quantas linhas de [L] viraram quantas no J, quando a chave repete em [R] (spec 033). Sobre planos: o modo
-    memória e o grande volume (spec 053) usam a mesma conta, e o tamanho do J só é contado quando a chave repete."""
-    count = lambda lf: int(lf.select(pl.len()).collect(engine="streaming").item())  # noqa: E731
-    right_keys = right.select(right_on).drop_nulls()
-    repeated = right_keys.filter(pl.struct(right_on).is_duplicated()).unique(maintain_order=True)
-    repeated_keys = count(repeated)
-    if not repeated_keys:
-        return None
-    matched = count(left.join(right_keys.unique(), left_on=left_on, right_on=right_on, how="semi"))
-    rows = joined_rows()
-    if rows <= matched:
-        return None
-    hit = count(left.join(repeated, left_on=left_on, right_on=right_on, how="semi"))
-    left_keys = left.select(left_on).drop_nulls()
-    both = count(
-        left_keys.filter(pl.struct(left_on).is_duplicated())
-        .unique()
-        .join(repeated, left_on=left_on, right_on=right_on, how="semi")
-    )
-    return {
-        "left_rows": matched,
-        "joined_rows": rows,
-        "left_hit": hit,
-        "repeated_keys": repeated_keys,
-        "both_sides": both,
-    }
-
-
-def multiplication_warning(stats: dict[str, int]) -> str:
-    text = (
-        f"A chave repete em [R] ({_count(stats['repeated_keys'])} valor(es)): "
-        f"{_count(stats['left_rows'])} linhas de [L] viraram {_count(stats['joined_rows'])} no J. "
-    )
-    if stats["both_sides"]:
-        return text + (
-            f"Em {_count(stats['both_sides'])} valor(es) ela repete dos dois lados, e somas feitas depois "
-            "contam em dobro. Resuma um dos lados antes, com Summarize ou Unique."
-        )
-    return text + (
-        "Se [R] é um cadastro, use Unique antes: somas de colunas de [L] feitas depois contam em dobro. "
-        "Se a repetição é esperada, marque isso em Avançado."
     )
 
 
@@ -464,6 +415,9 @@ def summarize(ctx: NodeContext, cfg: SummarizeConfig) -> NodeOutput:
 # ------------------------------------------------------------------ Union
 
 
+MAX_UNION_INPUTS = 32  # spec 060: um ponto só, com até 32 fios
+
+
 class UnionConfig(ToolConfig):
     mode: Literal["by_name", "by_position"] = Field(
         "by_name",
@@ -473,8 +427,29 @@ class UnionConfig(ToolConfig):
     source_column: str = Field(
         "",
         title="Coluna de origem",
-        description="Opcional: grava 1 ou 2 indicando de qual entrada veio a linha.",
+        description="Opcional: grava de qual entrada veio cada linha.",
     )
+    source_values: Literal["number", "label"] = Field(
+        "number",
+        title="O que gravar na coluna de origem",
+        json_schema_extra=ui(
+            labels={"number": "O número da entrada (1, 2, 3…)", "label": "O nome da caixa ligada na entrada"}
+        ),
+    )
+
+
+def union_origin(ctx: NodeContext, cfg: UnionConfig, ports: list[str]) -> list[Any]:
+    """O valor da coluna de origem de cada entrada, na ordem: o número (1, 2, 3…) ou o nome da caixa ligada."""
+    if cfg.source_values == "label":
+        return [ctx.label_of(p) for p in ports]
+    return list(range(1, len(ports) + 1))
+
+
+def _union_fingerprint(ctx: NodeContext, cfg: UnionConfig) -> str:
+    """Com o nome da caixa na coluna de origem, renomear a caixa ligada muda o resultado."""
+    if cfg.source_column and cfg.source_values == "label":
+        return "|".join(f"{p}={ctx.label_of(p)}" for p in in_group(ctx.input_labels, "in"))
+    return ""
 
 
 @tool(
@@ -482,26 +457,40 @@ class UnionConfig(ToolConfig):
     name="Union",
     category="transform",
     icon="stack",
-    description="Empilha as entradas verticalmente, alinhando colunas pelo nome ou pela posição.",
+    description="Empilha as entradas verticalmente, alinhando colunas pelo nome ou pela posição. Um ponto de entrada "
+    "recebe vários fios: a ordem dos fios é a ordem das linhas.",
     config=UnionConfig,
     explainer="union",
-    inputs=[Port("in1", "1", "Entrada 1"), Port("in2", "2", "Entrada 2", required=False)],
+    inputs=group_ports("in", MAX_UNION_INPUTS),
     annotate=lambda c: "Pelo nome" if c.mode == "by_name" else "Pela posição",
+    fingerprint=_union_fingerprint,
 )
 def union(ctx: NodeContext, cfg: UnionConfig) -> NodeOutput:
-    frames = [ctx.inputs[p] for p in ("in1", "in2") if p in ctx.inputs]
+    entries = ctx.group("in")
+    ports = [p for p, _ in entries]
+    frames = [f for _, f in entries]
     if cfg.source_column:
-        frames = [f.with_columns(pl.lit(i + 1).alias(cfg.source_column)) for i, f in enumerate(frames)]
-    if cfg.mode == "by_position":
-        width = frames[0].width
-        if any(f.width != width for f in frames):
-            raise ValueError("Para alinhar pela posição as entradas precisam ter o mesmo número de colunas.")
+        origin = union_origin(ctx, cfg, ports)
         frames = [
-            frames[0],
-            *(f.rename(dict(zip(f.columns, frames[0].columns, strict=True))) for f in frames[1:]),
+            f.with_columns(pl.lit(o).alias(cfg.source_column)) for f, o in zip(frames, origin, strict=True)
         ]
-        return NodeOutput(tables={"out": pl.concat(frames, how="vertical_relaxed")})
-    return NodeOutput(tables={"out": pl.concat(frames, how="diagonal_relaxed")})
+    names = [f"#{k}" for k in range(1, len(frames) + 1)]
+    try:
+        if cfg.mode == "by_position":
+            check_positions([f.width for f in frames])
+            frames = [
+                frames[0],
+                *(f.rename(dict(zip(f.columns, frames[0].columns, strict=True))) for f in frames[1:]),
+            ]
+            return NodeOutput(tables={"out": pl.concat(frames, how="vertical_relaxed")})
+        return NodeOutput(tables={"out": pl.concat(frames, how="diagonal_relaxed")})
+    except (
+        pl.exceptions.SchemaError,
+        pl.exceptions.ComputeError,
+        pl.exceptions.InvalidOperationError,
+    ) as exc:
+        clash = type_clash([dict(f.schema) for f in frames], names)
+        raise ValueError(clash or str(exc)) from exc
 
 
 # ------------------------------------------------------------------ DuckDB SQL
@@ -682,13 +671,20 @@ def summarize_sql(ctx: SqlContext, cfg: SummarizeConfig) -> dict[str, Fragment]:
 
 @sql_for("transform.union")
 def union_sql(ctx: SqlContext, cfg: UnionConfig) -> dict[str, Fragment]:
-    frames = [ctx.inputs[p] for p in ("in1", "in2") if p in ctx.inputs]
+    ports = in_group(ctx.inputs, "in")
+    frames = [ctx.inputs[p] for p in ports]
     if not frames:
         raise ValueError("Conecte ao menos uma entrada.")
-    if cfg.mode == "by_position" and any(len(f.columns) != len(frames[0].columns) for f in frames):
-        raise ValueError("Para alinhar pela posição as entradas precisam ter o mesmo número de colunas.")
-    extra = f", {{i}} AS {q(cfg.source_column)}" if cfg.source_column else ""
-    selects = [f"SELECT *{extra.format(i=i + 1)} FROM {q(f.block)}" for i, f in enumerate(frames)]
+    if cfg.mode == "by_position":
+        check_positions([len(f.columns) for f in frames])
+    if cfg.source_values == "label":
+        origin = ["'" + ctx.labels.get(p, p).replace("'", "''") + "'" for p in ports]
+    else:
+        origin = [str(k) for k in range(1, len(ports) + 1)]
+    selects = [
+        f"SELECT *{f', {o} AS {q(cfg.source_column)}' if cfg.source_column else ''} FROM {q(f.block)}"
+        for f, o in zip(frames, origin, strict=True)
+    ]
     glue = "\nUNION ALL\n" if cfg.mode == "by_position" else "\nUNION ALL BY NAME\n"
     how = "pela posição das colunas" if cfg.mode == "by_position" else "pelo nome das colunas"
     return {"out": Fragment(glue.join(selects), f"Empilha {len(frames)} tabelas {how}")}

@@ -16,6 +16,7 @@ import polars as pl
 
 from prodata.engine import formula
 from prodata.nodes.base import LazyOutput, NodeContext, lazy_of
+from prodata.nodes.combine import check_positions
 from prodata.nodes.prep import (
     CleanseConfig,
     FilterConfig,
@@ -28,7 +29,7 @@ from prodata.nodes.prep import (
     sort_keys,
 )
 from prodata.nodes.reshape import MAX_NEW_COLUMNS, TextToColumnsConfig
-from prodata.nodes.transform import UnionConfig
+from prodata.nodes.transform import UnionConfig, union_origin
 
 _MASK = "__pd_condicao"
 
@@ -180,13 +181,16 @@ def sample_lazy(ctx: NodeContext, cfg: SampleConfig) -> LazyOutput:
 
 @lazy_of("transform.union")
 def union_lazy(ctx: NodeContext, cfg: UnionConfig) -> LazyOutput:
-    frames = [ctx.lazy_input(p) for p in ("in1", "in2") if p in ctx.lazy_inputs or p in ctx.inputs]
+    entries = ctx.lazy_group("in")
+    frames = [f for _, f in entries]
     if cfg.source_column:
-        frames = [f.with_columns(pl.lit(i + 1).alias(cfg.source_column)) for i, f in enumerate(frames)]
+        origin = union_origin(ctx, cfg, [p for p, _ in entries])
+        frames = [
+            f.with_columns(pl.lit(o).alias(cfg.source_column)) for f, o in zip(frames, origin, strict=True)
+        ]
     if cfg.mode == "by_position":
         names = [list(f.collect_schema()) for f in frames]
-        if any(len(n) != len(names[0]) for n in names):
-            raise ValueError("Para alinhar pela posição as entradas precisam ter o mesmo número de colunas.")
+        check_positions([len(n) for n in names])
         frames = [
             frames[0],
             *(

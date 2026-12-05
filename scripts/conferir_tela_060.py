@@ -197,7 +197,159 @@ def pasta_solta(pg: Page) -> None:
     )
 
 
+def _drag_wire(pg: Page, source: str, target: str, port: str = "in") -> None:
+    a = pg.locator(f'.port.out[data-node="{source}"]').first.bounding_box()
+    b = pg.locator(f'.port.in[data-node="{target}"][data-port="{port}"]').bounding_box()
+    assert a and b
+    pg.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(b["x"] - 30, b["y"] + b["height"] / 2, steps=8)
+    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, steps=4)
+    pg.mouse.up()
+    pg.wait_for_timeout(250)
+
+
+HANDLES = "id => window.__S.store.workflow.edges.filter((e) => e.target === id).map((e) => [e.source, e.targetHandle]).sort((a, b) => a[1].localeCompare(b[1]))"
+
+
+def union_varias(pg: Page) -> None:
+    """RF-6041..6044: vários fios no mesmo ponto do Union, números, mesma saída recusada, reordenar, desligar."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const t = (label, rows, x, y) => A.addNode('io.text_input', x, y, { table: { columns: ['uf', 'valor'], rows }, __label: label }).id;
+      const a = t('Vendas SP', [['SP', '10'], ['SP', '7']], 80, 80);
+      const b = t('Vendas MG', [['MG', '5']], 80, 240);
+      const c = A.addNode('io.text_input', 80, 400, { table: { columns: ['uf', 'meta'], rows: [['BA', '3']] }, __label: 'Metas BA' }).id;
+      const u = A.addNode('transform.union', 420, 240, { source_column: 'origem' }).id;
+      return { a, b, c, u }; }""")
+    pg.evaluate("() => window.__CV.fitView()")
+    pg.wait_for_timeout(400)
+    check("o Union tem um ponto de entrada só", pg.locator(f'.port.in[data-node="{ids["u"]}"]').count() == 1)
+    for key in ("a", "b", "c"):
+        _drag_wire(pg, ids[key], ids["u"])
+    got = pg.evaluate(HANDLES, ids["u"])
+    check(
+        "três fios no mesmo ponto viram #1, #2, #3",
+        got == [[ids["a"], "in1"], [ids["b"], "in2"], [ids["c"], "in3"]],
+        got,
+    )
+    badges = pg.evaluate(
+        "() => [...document.querySelectorAll('svg g.edge-order text')].map((t) => t.textContent)"
+    )
+    check("o número de cada fio aparece perto da chegada", sorted(badges) == ["#1", "#2", "#3"], badges)
+    _drag_wire(pg, ids["a"], ids["u"])
+    pg.locator(".toast", has_text="já está ligada nesta caixa, como a entrada #1").wait_for(timeout=5000)
+    check("a mesma saída duas vezes é recusada com o motivo", len(pg.evaluate(HANDLES, ids["u"])) == 3)
+    base.run(pg)
+    out = pg.evaluate("id => window.__S.store.execution.node_results[id]", ids["u"])
+    check(
+        "o Union empilha as três",
+        out["status"] == "executed" and out["anchors"]["out"]["row_count"] == 4,
+        out["status"],
+    )
+    base.configure(pg, ids["u"])
+    panel = pg.locator("#leftPanel .gi-block")
+    panel.wait_for(timeout=5000)
+    rows = panel.locator(".gi-row").all_inner_texts()
+    check(
+        "Entradas lista os fios na ordem, com as linhas",
+        len(rows) == 3 and "Vendas SP" in rows[0] and "2 linha" in rows[0],
+        rows,
+    )
+    pg.locator("#leftPanel .x-pair.x-many").wait_for(timeout=10000)
+    explained = pg.locator("#leftPanel .x-pair.x-many").inner_text()
+    check(
+        "a explicação mostra as três entradas",
+        "#3" in explained and "metas ba" in explained.lower(),
+        explained[:120],
+    )
+    _shots(pg, "union-varias")
+    panel.locator(".gi-row").first.locator("button[title='Descer na ordem']").click()
+    pg.wait_for_timeout(300)
+    got = pg.evaluate(HANDLES, ids["u"])
+    check(
+        "↓ troca a ordem: Vendas MG vira #1", got[0] == [ids["b"], "in1"] and got[1] == [ids["a"], "in2"], got
+    )
+    pg.locator("#leftPanel .gi-block .gi-row").nth(1).locator("button[title='Desligar esta entrada']").click()
+    pg.wait_for_timeout(300)
+    got = pg.evaluate(HANDLES, ids["u"])
+    check("desligar a #2 renumera a #3 para #2", got == [[ids["b"], "in1"], [ids["c"], "in2"]], got)
+    pg.keyboard.press("Control+z")
+    pg.wait_for_timeout(300)
+    check("Ctrl+Z religa", len(pg.evaluate(HANDLES, ids["u"])) == 3)
+    base.run(pg)
+    origem = pg.evaluate(
+        """id => import('/static/js/api.js').then((m) => m.api.results(window.__S.store.workflow.id, id, 'out', { limit: 10 }))
+          .then((p) => p.rows.map((r) => r.origem))""",
+        ids["u"],
+    )
+    check("a coluna de origem segue a ordem nova", origem == [1, 2, 2, 3], origem)
+
+
+def multiple_join(pg: Page) -> None:
+    """RF-6051..6056: três tabelas no ponto do Multiple Join, chave sugerida, renomeadas, explicação e resultado."""
+    base.new_flow(pg)
+    ids = pg.evaluate("""() => { const A = window.__A;
+      const t = (label, columns, rows, x, y) => A.addNode('io.text_input', x, y, { table: { columns, rows }, __label: label }).id;
+      const a = t('Clientes', ['id', 'nome', 'uf'], [['1', 'Ana', 'SP'], ['2', 'Bia', 'RJ'], ['3', 'Caio', 'MG']], 80, 80);
+      const b = t('Vendas', ['id', 'valor', 'uf'], [['1', '10', 'SP'], ['2', '20', 'RJ'], ['2', '5', 'RJ'], ['5', '7', 'BA']], 80, 240);
+      const c = t('Metas', ['id', 'meta'], [['1', '100'], ['3', '300']], 80, 400);
+      const j = A.addNode('transform.join_multi', 420, 240, {}).id;
+      return { a, b, c, j }; }""")
+    pg.evaluate("() => window.__CV.fitView()")
+    pg.wait_for_timeout(400)
+    check(
+        "o Multiple Join tem um ponto de entrada só",
+        pg.locator(f'.port.in[data-node="{ids["j"]}"]').count() == 1,
+    )
+    for key in ("a", "b", "c"):
+        _drag_wire(pg, ids[key], ids["j"])
+    got = pg.evaluate(HANDLES, ids["j"])
+    check("três tabelas viram #1, #2, #3", [h for _, h in got] == ["in1", "in2", "in3"], got)
+    base.run(pg)
+    base.configure(pg, ids["j"])
+    pg.locator("#leftPanel .gi-base").wait_for(timeout=5000)
+    check("a #1 aparece como base", "Clientes" in pg.locator("#leftPanel .gi-row").first.inner_text())
+    pg.wait_for_timeout(600)
+    keys = pg.evaluate("id => window.__S.store.workflow.nodes.find((n) => n.id === id).config.keys", ids["j"])
+    check("a chave comum (id) é sugerida sozinha", keys == [{"columns": ["id"]}], keys)
+    note = pg.locator("#leftPanel .mk-note").inner_text()
+    check("a sugestão é explicada", "[id]" in note, note)
+    renamed = pg.locator("#leftPanel .mk-renamed").inner_text()
+    check("a coluna repetida mostra o prefixo", "vendas_uf" in renamed, renamed)
+    base.run(pg)
+    out = pg.evaluate("id => window.__S.store.execution.node_results[id]", ids["j"])
+    check(
+        "o resultado junta pela chave",
+        out["status"] == "executed" and out["anchors"]["out"]["row_count"] == 1,
+        out["anchors"],
+    )
+    base.configure(pg, ids["j"])
+    pg.locator("#leftPanel .x-mj-bar").first.wait_for(timeout=10000)
+    bars = pg.locator("#leftPanel .x-mj-bar").all_inner_texts()
+    check("uma barra por entrada, casaram X de Y", len(bars) == 3 and "casaram 1 de 4" in bars[1], bars)
+    check("a repetição da chave aparece na entrada", "a chave repete" in bars[1], bars[1])
+    explained = pg.locator("#leftPanel .x-pair.x-many").inner_text()
+    check(
+        "a explicação mostra as três tabelas",
+        "(base)" in explained.lower() and "#3" in explained,
+        explained[:120],
+    )
+    pg.locator("#leftPanel .x-pair.x-many").scroll_into_view_if_needed()
+    _shots(pg, "multiple-join")
+    pg.evaluate("id => window.__A.updateConfig(id, ['keep'], 'base')", ids["j"])
+    base.run(pg)
+    out = pg.evaluate("id => window.__S.store.execution.node_results[id]", ids["j"])
+    check(
+        "Manter todas da base: 3 clientes, Bia duas vezes",
+        out["anchors"]["out"]["row_count"] == 4,
+        out["anchors"]["out"]["row_count"],
+    )
+
+
 CHECKS_060 = {
+    "multiple_join": multiple_join,
+    "union_varias": union_varias,
     "na_pasta": na_pasta,
     "pasta_solta": pasta_solta,
 }

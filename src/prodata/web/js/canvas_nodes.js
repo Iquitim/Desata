@@ -5,7 +5,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { sourceProblem } from './portable_state.js';
 import { timingBadge, timingOf } from './node_timing.js';
-import { emit, inspect, isSelected, nodeResult, select, store, toolOf, visibleInputs, visibleOutputs } from './store.js';
+import { emit, groupEdges, inspect, isSelected, nodeResult, select, store, toolOf, visibleInputs, visibleOutputs } from './store.js';
 import { els, nodeEls, state } from './canvas_state.js';
 import { nodeHeight, nodeWidth } from './canvas_geometry.js';
 import { hiddenNodes } from './canvas_collapse.js';
@@ -66,6 +66,7 @@ const STATUS_TITLES = {
 };
 
 function portEl(n, port, output, count) {
+  if (port.group) return groupPortEl(n, port, count);
   const labelled = count > 1 || port.kind === 'model' || !['in', 'out'].includes(port.id);
   const top = (nodeHeight(n) * (port.index + 1)) / (count + 1);
   return h('div', {
@@ -77,6 +78,19 @@ function portEl(n, port, output, count) {
     title: `${output ? 'Saída' : 'Entrada'} [${port.label}] · ${port.title}\n${output
       ? 'Clique para ver os dados que saem · arraste para conectar' : 'Clique para ver os dados que chegam'}`,
   }, labelled ? port.label : '');
+}
+
+/** Ponto de várias entradas (spec 060, RF-6041): um ponto só, mais alto, que recebe quantos fios a caixa aceitar. */
+function groupPortEl(n, port, count) {
+  const wired = groupEdges(n.id, port.id).length;
+  const top = (nodeHeight(n) * (port.index + 1)) / (count + 1);
+  return h('div', {
+    class: ['port', 'in', 'port-group', store.inspect.via?.nodeId === n.id && store.inspect.via?.port === port.id && 'inspected'],
+    style: { top: `${top}px` },
+    dataset: { port: port.id, node: n.id, wired: String(wired) },
+    title: `Entradas · ${wired ? `${wired} ligada${wired === 1 ? '' : 's'}` : 'nenhuma ligada'}
+Ligue quantos fios quiser neste ponto: a ordem dos fios (#1, #2…) é a ordem das entradas.`,
+  });
 }
 
 function buildNode(n, hidden) {
@@ -141,7 +155,7 @@ function buildNode(n, hidden) {
 
 function nodeKey(n, hidden) {
   const res = nodeResult(n.id);
-  return JSON.stringify([n.collapsed, hidden, n.type, n.label, n.disabled, n.cache_point, statusOf(n), res?.annotation, res?.error, visibleInputs(n).map((p) => p.id),
+  return JSON.stringify([n.collapsed, hidden, n.type, n.label, n.disabled, n.cache_point, statusOf(n), res?.annotation, res?.error, visibleInputs(n).map((p) => (p.group ? `${p.id}:${groupEdges(n.id, p.id).length}` : p.id)),
     res?.extra?.frozen_at, res?.extra?.disk_note, res?.extra?.dq_failed, isSelected(n.id), !store.inspect.via && store.inspect.nodeId === n.id && store.inspect.anchor,
     state.held.get(n.id)?.id, state.held.get(n.id) && store.selection.nodeId === state.held.get(n.id).id,
     store.inspect.via?.nodeId === n.id && store.inspect.via.port, sourceProblem(n.id)?.state || null, // fonte que falta ou amostra (spec 040)

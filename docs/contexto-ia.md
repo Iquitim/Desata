@@ -751,6 +751,24 @@ Entradas: `L` (Esquerda), `R` (Direita). Saídas: `L` (Só na esquerda), `J` (Co
 - `stack_column` ("saida"): Coluna com a saída de origem. Aparece se `stack` em LJR, LJ, JR, LR. Grava L, J ou R em cada linha da U. Vazio = sem a coluna
 - `allow_multiply` (false): Repetição da chave é esperada. Sem isso, o Join avisa quando a chave repete em [R] e as linhas de [L] se multiplicam no J
 
+#### `transform.join_multi`: Multiple Join
+
+Junta várias tabelas pela mesma chave, num ponto de entrada só: a #1 é a base. Como Joins em corrente, com a chave uma vez só e prefixo nas colunas repetidas.
+
+Entradas: `in1` (Tabela 1), `in2` (Tabela 2, opcional), `in3` (Tabela 3, opcional), `in4` (Tabela 4, opcional), `in5` (Tabela 5, opcional), `in6` (Tabela 6, opcional), `in7` (Tabela 7, opcional), `in8` (Tabela 8, opcional), `in9` (Tabela 9, opcional), `in10` (Tabela 10, opcional). Saídas: `out` (Combinados).
+
+- `keys` ([{"columns": []}]): Chave. Uma linha por parte da chave e uma coluna por entrada. Ao ligar, a coluna com o mesmo nome em todas as entradas é sugerida
+  - `columns` ([]): Columns
+- `keep` ("all"): O que fica. Opções: `all`, `base`, `any`
+- `fields` ([]): Colunas do resultado. Colunas não listadas são mantidas como estão
+  - `name` (""): Name
+  - `keep` (true): Keep
+  - `rename` (""): Rename
+  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`
+- `order` ([]): Ordem
+- `prefixes` ([]): Prefixos das colunas repetidas. Um por entrada, na ordem. Vazio = o nome curto da caixa ligada (a #1, a base, fica sem prefixo)
+- `allow_multiply` (false): Repetição da chave é esperada. Sem isso, a caixa avisa quando a chave repete numa entrada (fora a base) e as linhas se multiplicam
+
 #### `transform.summarize`: Summarize
 
 Agrupa e agrega: soma, média, mediana, moda, desvio padrão, mínimo, máximo, contagens e concatenação.
@@ -765,12 +783,13 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
 
 #### `transform.union`: Union
 
-Empilha as entradas verticalmente, alinhando colunas pelo nome ou pela posição.
+Empilha as entradas verticalmente, alinhando colunas pelo nome ou pela posição. Um ponto de entrada recebe vários fios: a ordem dos fios é a ordem das linhas.
 
-Entradas: `in1` (Entrada 1), `in2` (Entrada 2, opcional). Saídas: `out` (Saída).
+Entradas: `in1` (Entrada 1), `in2` (Entrada 2, opcional), `in3` (Entrada 3, opcional), `in4` (Entrada 4, opcional), `in5` (Entrada 5, opcional), `in6` (Entrada 6, opcional), `in7` (Entrada 7, opcional), `in8` (Entrada 8, opcional), `in9` (Entrada 9, opcional), `in10` (Entrada 10, opcional), `in11` (Entrada 11, opcional), `in12` (Entrada 12, opcional), `in13` (Entrada 13, opcional), `in14` (Entrada 14, opcional), `in15` (Entrada 15, opcional), `in16` (Entrada 16, opcional), `in17` (Entrada 17, opcional), `in18` (Entrada 18, opcional), `in19` (Entrada 19, opcional), `in20` (Entrada 20, opcional), `in21` (Entrada 21, opcional), `in22` (Entrada 22, opcional), `in23` (Entrada 23, opcional), `in24` (Entrada 24, opcional), `in25` (Entrada 25, opcional), `in26` (Entrada 26, opcional), `in27` (Entrada 27, opcional), `in28` (Entrada 28, opcional), `in29` (Entrada 29, opcional), `in30` (Entrada 30, opcional), `in31` (Entrada 31, opcional), `in32` (Entrada 32, opcional). Saídas: `out` (Saída).
 
 - `mode` ("by_name"): Alinhar colunas. Opções: `by_name`, `by_position`
-- `source_column` (""): Coluna de origem. Opcional: grava 1 ou 2 indicando de qual entrada veio a linha
+- `source_column` (""): Coluna de origem. Opcional: grava de qual entrada veio cada linha
+- `source_values` ("number"): O que gravar na coluna de origem. Opções: `number`, `label`
 
 #### `transform.sql_query`: SQL (DuckDB)
 

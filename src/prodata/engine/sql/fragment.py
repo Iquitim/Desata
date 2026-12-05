@@ -46,6 +46,8 @@ class SqlContext:
     # Tabela que chegou pela porta na última execução, se ainda vale para o fluxo atual.
     sample: Callable[[str], pl.DataFrame | None] = lambda _port: None
     apis: ApiStore | None = None
+    # Nome da caixa ligada em cada porta (spec 060): a coluna de origem do Union com o nome da caixa.
+    labels: dict[str, str] = field(default_factory=dict)
 
     def input(self, port: str = "in") -> SqlInput:
         if port not in self.inputs:

@@ -20,6 +20,7 @@ import {
   checkpoint,
   commit,
   emit,
+  groupEdges,
   inspect,
   isSelected,
   node,
@@ -193,7 +194,8 @@ function drawMarquee(x1, y1, x2, y2) {
 
 /** Mostra na tabela o que chega pela entrada `port` de `nodeId` (a saída da caixa ligada nela). */
 export function inspectInput(nodeId, port) {
-  const edge = store.workflow.edges.find((e) => e.target === nodeId && e.targetHandle === port);
+  // Ponto de várias entradas (spec 060): mostra a #1; as outras ficam na lista Entradas do painel.
+  const edge = groupEdges(nodeId, port)[0] || store.workflow.edges.find((e) => e.target === nodeId && e.targetHandle === port);
   select(nodeId);
   if (!edge) {
     toast('Esta entrada não está ligada a nada', { kind: 'info', detail: 'Ligue uma saída nela para ver os dados que chegam.' });
@@ -234,11 +236,11 @@ function onPointerDown(e) {
     const members = nodesInside(c, NODE_W).map((n) => ({ id: n.id, x: n.x, y: n.y }));
     gesture = { type: 'container-move', id: c.id, x: c.x, y: c.y, members, start: world, card: Boolean(target.closest('.container-card')),
       startX: e.clientX, startY: e.clientY, moved: false };
-  } else if (e.button !== 1 && (tool === 'select' || e.shiftKey || e.ctrlKey || e.metaKey) && !target.closest('.node, .edge-pill, g.edge')) {
+  } else if (e.button !== 1 && (tool === 'select' || e.shiftKey || e.ctrlKey || e.metaKey) && !target.closest('.node, .edge-pill, g.edge, g.edge-order')) {
     // Modo Selecionar, ou Shift/Ctrl + arrastar no vazio: retângulo de seleção (spec 012). Ctrl soma à seleção atual.
     gesture = { type: 'marquee', start: world, startX: e.clientX, startY: e.clientY, moved: false,
       additive: e.ctrlKey || e.metaKey || (tool === 'select' && e.shiftKey) };
-  } else if (e.button === 1 || (!target.closest('.node, .edge-pill, g.edge'))) {
+  } else if (e.button === 1 || (!target.closest('.node, .edge-pill, g.edge, g.edge-order'))) {
     gesture = { type: 'pan', startX: e.clientX, startY: e.clientY, vx: view.x, vy: view.y, moved: false };
   } else if ((e.shiftKey || e.ctrlKey || e.metaKey) && target.closest('.node') && !target.closest('.port')) {
     gesture = { type: 'toggle', id: target.closest('.node').dataset.id, startX: e.clientX, startY: e.clientY, moved: false };
@@ -260,8 +262,8 @@ function onPointerDown(e) {
     }
   } else if (target.closest('.edge-pill')) {
     gesture = { type: 'pill', edge: target.closest('.edge-pill').dataset.edge };
-  } else if (target.closest('g.edge')) {
-    gesture = { type: 'edge', edge: target.closest('g.edge').dataset.edge };
+  } else if (target.closest('g.edge, g.edge-order')) {
+    gesture = { type: 'edge', edge: target.closest('g.edge, g.edge-order').dataset.edge };
   }
   // Aberto só para ver (spec 047, RF-4722): clicar seleciona e inspeciona; arrastar e ligar não mexem em nada.
   if (gesture && store.readonly && EDIT_GESTURES.has(gesture.type)) gesture.locked = true;
@@ -505,6 +507,7 @@ function onPointerUp(e) {
       const overCanvas = els.viewport.contains(document.elementFromPoint(e.clientX, e.clientY));
       if (t.kind === 'port') wire(g.nodeId, g.port, t.nodeId, t.port);
       else if (t.kind === 'node') choosePort(e.clientX, e.clientY, g, t);
+      else if (t.kind === 'invalid' && t.reason) toast(t.reason, { kind: 'error', timeout: 3500 });
       // Soltar fora do canvas (a tela anda quando o cursor passa da borda) só cancela; na faixa neutra, o fio volta.
       else if (t.kind === 'empty' && overCanvas) openQuickAdd(e.clientX, e.clientY, g);
       renderEdges();
@@ -554,7 +557,7 @@ function onContextMenu(e) {
     return;
   }
   const nodeEl = e.target.closest('.node');
-  const edgeEl = e.target.closest('g.edge');
+  const edgeEl = e.target.closest('g.edge, g.edge-order');
   if (nodeEl && selectedIds().length > 1 && isSelected(nodeEl.dataset.id)) {
     showMenu(e.clientX, e.clientY, [
       ...selectionActions(selectedIds()),

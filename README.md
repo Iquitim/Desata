@@ -52,7 +52,7 @@ trocar o arquivo e clicar em **Executar**.
 
 <table>
   <tr>
-    <td align="center" width="25%"><h3>46</h3>ferramentas prontas, da leitura de dados ao Machine Learning</td>
+    <td align="center" width="25%"><h3>47</h3>ferramentas prontas, da leitura de dados ao Machine Learning</td>
     <td align="center" width="25%"><h3>0</h3>linhas de código no uso do dia a dia</td>
     <td align="center" width="25%"><h3>1</h3>clique para refazer o processo inteiro com dados novos</td>
     <td align="center" width="25%"><h3>100%</h3>do processamento no seu computador, sem nuvem</td>
@@ -294,7 +294,7 @@ e roda localmente.
 - **Replay analítico**: linha do tempo no dashboard, corrida de barras, bolhas, Sankey,
   destaques com critério, história em cenas, GIF por gráfico e HTML com tudo isso.
 - **Lições guiadas** no Manual, cada uma num fluxo próprio.
-- **46 ferramentas** na paleta, em 6 famílias: entrada/saída, preparação (com
+- **47 ferramentas** na paleta, em 6 famílias: entrada/saída, preparação (com
   Text To Columns, Record ID, Running Total, Multi-Row Formula, Rank e Data Quality), combinação e transformação (Join
   com saídas L/J/R, Cross Tab, Transpose, Append Fields, Summarize, Union, SQL via
   DuckDB, Fuzzy Match), conferência e reúso (Reconcile, Compare Runs, Subflow), BI (Chart, KPI Card, Venn e Table)
