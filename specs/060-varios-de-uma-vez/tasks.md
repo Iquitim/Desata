@@ -14,4 +14,4 @@
 - [x] T12 SQL do Union e do Multiple Join (e da saída U e do laço) que roda no Fabric; mapa com vários fios no mesmo ponto; verso das caixas de várias entradas (RF-6058)
 - [x] T13 Multiple Join: conta de linhas antes de executar, na memória e no painel (RF-6059)
 - [x] T14 Join pela data anterior mais próxima no SQL do Fabric, com ROW_NUMBER e conferido no DuckDB (RF-6060)
-- [ ] T15 Várias fontes na janela Escolher a fonte do Input Data: marcar, Escolher N fontes, a caixa atual como #1 e os fios dela na caixa que junta (RF-6027)
+- [ ] T15 Várias fontes na janela Escolher a fonte do Input Data: marcar (também arrastando o mouse), Escolher N fontes, a caixa atual como #1 e os fios dela na caixa que junta (RF-6027)
