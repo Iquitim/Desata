@@ -4,7 +4,7 @@ Princípios não negociáveis do projeto. Toda spec, plano e PR deve ser compat�
 com eles; quando um princípio precisar mudar, altere este arquivo primeiro, em PR
 separado, com justificativa.
 
-Versão: 1.9.0 · Ratificada: 2026-10-28 · Emendada: 2026-12-10 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049; caixa Python com código aprovado e bibliotecas extras — spec 065)
+Versão: 1.10.0 · Ratificada: 2026-10-28 · Emendada: 2026-12-10 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049; caixa Python com código aprovado e bibliotecas extras — spec 065; leitura do Microsoft Fabric com a conta da pessoa — spec 064)
 
 ## I. Spec antes do código (SDD)
 
@@ -89,6 +89,13 @@ exceto widgets especializados reutilizáveis.
   - **Honestidade sobre o limite** (princípio VI): o programa não impede que um código aprovado leia ou grave
     arquivos, acesse a rede ou rode programas, e não garante que uma biblioteca baixada é segura. A janela de
     aprovação e a tela de instalação dizem isso com todas as letras.
+- O **Microsoft Fabric** (spec 064) é lido com a conta corporativa da pessoa (Entra ID) ou com um aplicativo da
+  organização, e só nestes momentos: quando a pessoa entra, navega ou pede uma prévia, e quando um fluxo executa uma
+  fonte do Fabric. A rede vai só aos endereços da Microsoft (o login, a API do Fabric, o OneLake e o SQL endpoint do
+  item escolhido). Só lê: nada é gravado no Fabric, e o SQL endpoint aceita só `SELECT` e `WITH`. O acesso guardado
+  da pessoa (o cache de tokens da Microsoft, maior que o limite do cofre do Windows) fica cifrado num arquivo da pasta
+  de dados do computador, com a chave no cofre; **Sair da conta** apaga os dois. O segredo de um aplicativo da
+  organização fica no cofre. Nenhum token ou segredo vai para o fluxo, a pasta da equipe, um log ou a API.
 - Uploads têm lista de extensões permitidas e tamanho máximo.
 - Segredos (senhas de banco, chaves de API) nunca são salvos em workflows,
   arquivos do projeto ou logs, nem devolvidos pela API. Ficam no cofre do
