@@ -232,6 +232,8 @@ export const api = {
     request('POST', '/api/sql/generate', { workflow, selection, temporary_node: temporaryNode, dialect }),
   sqlVerify: (workflow) => request('POST', '/api/sql/verify', { workflow }),
   joinMultiEstimate: (workflow, nodeId) => request('POST', '/api/join-multi/estimate', { workflow, node_id: nodeId }),
+  // Spec 063, RF-6305: algumas linhas da entrada real até a fórmula `upto` (0 é a primeira).
+  formulaPreview: (workflow, nodeId, upto) => request('POST', '/api/formula/preview', { workflow, node_id: nodeId, upto }),
   trustState: (workflow) => request('POST', '/api/trust/state', { workflow }),
   usage: () => request('GET', '/api/usage'),
   openUsage: (workflows) => request('POST', '/api/usage/workflows', { workflows }), // as abas abertas (spec 061)

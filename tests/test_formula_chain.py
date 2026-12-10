@@ -342,7 +342,9 @@ def test_preview_route_fills_the_constants(client: TestClient) -> None:
 
 def test_back_side_counts_a_row_missing_either_neighbor(store: DatasetStore, tmp_path: Path) -> None:
     out = _run("prep.multirow", SALES, tmp_path, store, **_box(_formula("soma", "[Row-1:mes] + [Row+1:mes]")))
-    assert out.extra["multirow"] == [{"coluna": "soma", "sem_vizinha": 4}]  # a primeira e a última de cada grupo
+    assert out.extra["multirow"] == [
+        {"coluna": "soma", "sem_vizinha": 4}
+    ]  # a primeira e a última de cada grupo
 
 
 def test_preview_of_a_formula_ignores_a_broken_formula_below() -> None:
@@ -354,3 +356,25 @@ def test_preview_of_a_formula_ignores_a_broken_formula_below() -> None:
 def test_multirow_preview_ignores_a_broken_formula_below() -> None:
     config = _box(_formula("anterior", "[Row-1:valor]"), _formula("quebrada", "[Row-1:nada]"))
     assert preview_frame(SALES, "prep.multirow", config, 0)["target"] == "anterior"
+
+
+def test_old_flow_opens_with_the_list_of_formulas(client: TestClient) -> None:
+    old = {
+        "recipe": "prev",
+        "base": "valor",
+        "column": "ant",
+        "expression": "[Row-1:valor]",
+        "group_by": ["uf"],
+    }
+    wf = {
+        "id": "antigo_063",
+        "name": "Antigo",
+        "nodes": [{"id": "m", "type": "prep.multirow", "config": old}],
+        "edges": [],
+    }
+    assert client.put("/api/workflows/antigo_063", json=wf).status_code == 200
+    config = client.get("/api/workflows/antigo_063").json()["nodes"][0]["config"]
+    assert config == {
+        "group_by": ["uf"],
+        "formulas": [{"recipe": "prev", "base": "valor", "column": "ant", "expression": "[Row-1:valor]"}],
+    }

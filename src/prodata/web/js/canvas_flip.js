@@ -7,6 +7,7 @@ import { nodeResult, on, store } from './store.js';
 import { nodeEls } from './canvas_state.js';
 import { allFlipped, flipAll, flipOn, isFlipped, toggleFlip } from './perf_state.js';
 import { datetimeFacts } from './datetime_recipes.js';
+import { multirowFacts } from './multirow_recipes.js';
 
 const ORIGINS = {
   executed: 'executada', cache: 'do cache', frozen: 'do ponto de cache', held: 'pulada pelo cache', disk: 'do disco',
@@ -77,7 +78,8 @@ export function backNumbers(id) {
     memShare: top.bytes > 0 ? (ram + disk) / top.bytes : 0,
     slowest: top.ms, largest: top.bytes,
     warnings,
-    facts: datetimeFacts(res.extra?.datetime).map((f) => f.text), // o que a caixa Data e hora fez (spec 062)
+    // o que a caixa Data e hora fez (spec 062) e as linhas sem a vizinha da Multi-Row (spec 063)
+    facts: [...datetimeFacts(res.extra?.datetime), ...multirowFacts(res.extra?.multirow)].map((f) => f.text),
   };
 }
 

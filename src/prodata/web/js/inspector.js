@@ -15,8 +15,8 @@ import { explainerEl } from './explainers.js';
 import { groupInputsBlock } from './group_inputs.js';
 import { multiEntries, multiJoinColumns, multiJoinEstimate } from './join_multi_ui.js';
 import { APPEND_MAX, appendEstimate } from './explainers_window.js';
-import { isGuided, recipeOf, recipePatch } from './multirow_recipes.js';
 import { renderFields } from './fields.js';
+import { refreshPreviews } from './formula_field.js';
 import { formatOf, openPreview } from './datasets.js';
 import { convertLegacyFolder } from './folder_sources.js';
 import { icon } from './icons.js';
@@ -266,6 +266,8 @@ function nodeContext(n) {
   const spec = toolOf(n);
   const res = nodeResult(n.id);
   const ctx = {
+    nodeId: n.id, // tipos das fórmulas validadas (spec 063)
+    currentConfig: () => store.workflow.nodes.find((k) => k.id === n.id)?.config,
     columns: (port) => upstreamColumns(n.id, port || null),
     extraInputs: () => (toolOf(n)?.inputs || []).filter((p) => p.when).flatMap((p) => {
       const edge = store.workflow.edges.find((e) => e.target === n.id && e.targetHandle === p.id);
@@ -296,7 +298,6 @@ function nodeContext(n) {
     Object.assign(ctx, {
       multiEntries: () => multiEntries(n.id),
       multiJoinColumns: (values) => multiJoinColumns(n.id, values),
-      currentConfig: () => store.workflow.nodes.find((k) => k.id === n.id)?.config,
     });
   }
   if (n.type === 'io.api_loop') {
@@ -437,28 +438,6 @@ function controllingFields(spec) {
   return names;
 }
 
-/** Na receita numérica, a lista de colunas só traz número: texto não tem diferença nem variação. */
-function leadContext(n, multirow) {
-  const ctx = nodeContext(n);
-  if (!multirow || !recipeOf(n.config.recipe).numeric) return ctx;
-  return { ...ctx, columns: (port) => (ctx.columns(port) || []).filter((c) => ['Int64', 'Float64'].includes(c.type)) };
-}
-
-/** A fórmula que a receita escreveu, à vista: é ela que roda, e dá para assumir a partir dali. */
-function formulaBox(n, onEdit) {
-  const root = h('div', { class: 'mr-formula' });
-  root.refresh = () => {
-    const cfg = store.workflow.nodes.find((k) => k.id === n.id)?.config || n.config;
-    root.hidden = !isGuided(cfg);
-    root.replaceChildren(...(cfg.expression
-      ? [h('span', { class: 'field-label' }, 'A fórmula que vai rodar'), h('code', {}, cfg.expression),
-        button({ icon: 'edit', label: 'Editar esta fórmula', size: 'sm', variant: 'ghost', onClick: onEdit })]
-      : [h('p', { class: 'field-help' }, 'Escolha a coluna para montar a fórmula.')]));
-  };
-  root.refresh();
-  return root;
-}
-
 /** Append Fields (spec 044, RF-4421/4422): quantas linhas vão sair, antes de executar, com aviso por volume. */
 function appendBanner(n) {
   const res = nodeResult(n.id);
@@ -472,13 +451,15 @@ function appendBanner(n) {
   return banner('muted', 'info', `Vai sair: ${sum}.`);
 }
 
+const FORMULA_TOOLS = new Set(['prep.formula', 'prep.multirow']);
+
 function nodePanel(n) {
   const spec = toolOf(n);
   if (!spec) return banner('error', 'alert', `Ferramenta desconhecida: ${n.type}`);
   const controlling = controllingFields(spec);
-  const multirow = spec.explainer === 'multirow';
   // Data e hora (spec 062): o cartão e os campos dele antes do esquema; o nome da coluna nova e o Avançado depois.
-  const lead = spec.explainer === 'api_loop' ? spec.config_fields.slice(0, 2) : multirow ? spec.config_fields.slice(0, 4)
+  // A Multi-Row (spec 063) tem as receitas dentro de cada fórmula: o esquema vem depois de tudo.
+  const lead = spec.explainer === 'api_loop' ? spec.config_fields.slice(0, 2)
     : spec.explainer === 'datetime' ? spec.config_fields.filter((f) => !f.group && f.name !== 'target') : [];
   const rest = spec.config_fields.filter((f) => !lead.includes(f));
   // Esquema visual (Cross Tab, Transpose, Join): redesenha quando a configuração muda (spec 015).
@@ -486,7 +467,6 @@ function nodePanel(n) {
   const refreshExplainer = debounce(() => explainer?.refresh(), 200);
   const estimate = n.type === 'transform.join_multi' ? multiJoinEstimate(n, banner) : null; // RF-6059
   const refreshEstimate = debounce(() => estimate?.refresh(), 400);
-  const recipeFormula = multirow ? formulaBox(n, () => onChange(['recipe'], 'custom')) : null;
   const onChange = (path, value) => {
     if (n.type === 'io.input_data' && path.length === 1 && path[0] === 'dataset') {
       setSource(n, value);
@@ -494,13 +474,7 @@ function nodePanel(n) {
       return;
     }
     updateConfig(n.id, path, value);
-    if (multirow && path.length === 1) {
-      const now = store.workflow.nodes.find((k) => k.id === n.id).config;
-      for (const [key, next] of Object.entries(recipePatch(now, path[0]))) updateConfig(n.id, [key], next);
-      recipeFormula?.refresh();
-      // A coluna escolhida muda "Coluna a alterar" e o nome sugerido; em texto digitado, redesenhar tiraria o foco.
-      if (path[0] === 'base' && nodeContext(n).columns()?.length) { render(); return; }
-    }
+    if (FORMULA_TOOLS.has(n.type)) refreshPreviews(n.id); // a fórmula 1 muda a prévia da 2 (spec 063)
     refreshExplainer();
     refreshEstimate();
     const nested = path.length > 1 && path.some((k) => typeof k === 'string' && controlling.has(k) && k !== path[0]);
@@ -549,12 +523,12 @@ function nodePanel(n) {
     n.type === 'transform.append_fields' ? appendBanner(n) : null,
     estimate,
     groupInputsBlock(n, { base: n.type === 'transform.join_multi' }), // ponto de várias entradas (spec 060)
-    lead.length ? roFields(h('div', { class: 'pad' }, renderFields(lead, n.config, onChange, leadContext(n, multirow)))) : null,
-    recipeFormula,
-    explainer,
+    lead.length ? roFields(h('div', { class: 'pad' }, renderFields(lead, n.config, onChange, nodeContext(n)))) : null,
+    spec.explainer === 'multirow' ? null : explainer,
     roFields(h('div', { class: 'pad' }, rest.length
       ? renderFields(rest, n.config, onChange, nodeContext(n))
-      : h('p', { class: 'muted' }, 'Esta ferramenta não tem configurações.'))));
+      : h('p', { class: 'muted' }, 'Esta ferramenta não tem configurações.'))),
+    spec.explainer === 'multirow' ? explainer : null);
 }
 
 // ------------------------------------------------------------------ caixa de organização (spec 007)

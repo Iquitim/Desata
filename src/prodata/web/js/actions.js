@@ -1,5 +1,6 @@
 // Operações de edição do grafo. Todas passam por store.mutate (histórico + eventos).
 
+import { upgradeConfig } from './config_upgrades.js';
 import { uid } from './dom.js';
 import { descendants, groupEdges, groupOf, inspect, mutate, node, select, store } from './store.js';
 import { toast } from './ui.js';
@@ -16,7 +17,7 @@ export function addNode(type, x, y, config = {}) {
     label: config.__label || (type === 'flow.loop_start' ? 'Início do loop' : spec.name),
     x: Math.round(x / 10) * 10,
     y: Math.round(y / 10) * 10,
-    config: { ...clone(spec.default_config), ...withoutMeta(config) },
+    config: { ...clone(spec.default_config), ...upgradeConfig(type, withoutMeta(config), spec.default_config) },
   };
   // Laço (spec 041): o Início nasce com o Fim, já ligados; as caixas que repetem entram no fio entre eles.
   const end = type === 'flow.loop_start' && store.tools['flow.loop_end'] && !config.__single ? {

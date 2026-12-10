@@ -438,7 +438,7 @@ class FormulaConfig(ToolConfig):
     formulas: list[FormulaItem] = Field(
         default_factory=lambda: [FormulaItem()],
         title="Fórmulas",
-        description="Aplicadas em ordem; uma fórmula pode usar colunas criadas pelas anteriores.",
+        description="Rodam de cima para baixo: cada fórmula enxerga as colunas criadas pelas de cima.",
         json_schema_extra=ui(chain=True),
     )
 

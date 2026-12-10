@@ -3,6 +3,9 @@
 // Regra: toda alteração do workflow passa por `mutate()`, que registra o histórico,
 // marca nós afetados como pendentes e emite 'workflow:changed'.
 
+import { predictedColumns, typeFor } from './formula_chain.js';
+
+const FORMULA_TOOLS = new Set(['prep.formula', 'prep.multirow']); // esquema previsto antes de executar (spec 063)
 const listeners = new Map();
 const HISTORY_LIMIT = 100;
 const COALESCE_MS = 800;
@@ -319,15 +322,27 @@ function markPending(ids) {
 }
 
 /** Colunas que chegam a um nó (por porta), a partir da última execução. */
-export function upstreamColumns(nodeId, portId = null) {
+export function upstreamColumns(nodeId, portId = null, depth = 0) {
   const seen = new Map();
   for (const e of store.workflow.edges) {
     if (e.target !== nodeId) continue;
     if (portId && e.targetHandle !== portId) continue;
     const anchor = nodeResult(e.source)?.anchors?.[e.sourceHandle];
-    for (const c of anchor?.columns || []) if (!seen.has(c.name)) seen.set(c.name, c);
+    for (const c of predicted(e.source, anchor, depth) || anchor?.columns || []) if (!seen.has(c.name)) seen.set(c.name, c);
   }
   return [...seen.values()];
+}
+
+/**
+ * Spec 063, RF-6306: a Formula e a Multi-Row mudadas e ainda não executadas já mostram às caixas de baixo as
+ * colunas que vão criar, com o tipo de cada uma. Fora isso (ou fundo demais), vale o que a última execução deu.
+ */
+function predicted(sourceId, anchor, depth) {
+  const source = store.workflow.nodes.find((n) => n.id === sourceId);
+  if (!FORMULA_TOOLS.has(source?.type) || depth > 20 || (anchor && !store.pending.has(sourceId))) return null;
+  const base = upstreamColumns(sourceId, 'in', depth + 1);
+  if (!base.length && !anchor) return null;
+  return predictedColumns(base.length ? base : anchor.columns, source.config?.formulas || [], typeFor(sourceId));
 }
 
 /** Visuais de BI de nós que ainda existem e estão ativos (spec 010, RF-1005). */

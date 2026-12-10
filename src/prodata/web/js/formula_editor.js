@@ -2,6 +2,7 @@
 // assistente de inserção. Um <textarea> transparente fica sobre um <pre> colorido com a mesma
 // fonte, padding e quebra de linha, então o cursor e a seleção continuam nativos.
 
+import { rowTip } from './row_picker.js';
 import { knownConstants } from './constants.js';
 import { findDateHints, sayDate } from './date_hints.js';
 import { h } from './dom.js';
@@ -136,20 +137,23 @@ function callAt(text, caret) {
   return top?.name ? { doc: functionByName(top.name), arg: top.arg } : null;
 }
 
+/** O tipo da coluna e, na criada por uma fórmula de cima, de onde ela vem (spec 063, RF-6301). */
+const columnDetail = (c) => (c.origin ? `${c.type} · criada na ${c.origin}` : c.type);
+
 function suggestions(ctx, columns) {
   const q = (ctx.prefix || '').toLowerCase();
   const rank = (name) => (name.toLowerCase().startsWith(q) ? 0 : 1);
   if (ctx.kind === 'column') {
     return columns.filter((c) => c.name.toLowerCase().includes(q))
       .sort((a, b) => rank(a.name) - rank(b.name))
-      .slice(0, 10).map((c) => ({ kind: 'column', label: c.name, detail: c.type, insert: `[${c.name}]` }));
+      .slice(0, 10).map((c) => ({ kind: 'column', label: c.name, detail: columnDetail(c), insert: `[${c.name}]` }));
   }
   if (ctx.kind !== 'word' && ctx.kind !== 'all') return [];
   const fns = functions().filter((f) => f.name.toLowerCase().includes(q))
     .map((f) => ({ kind: 'function', label: f.name, detail: f.signature, doc: f, insert: f.name }));
   const kws = [...keywords().control, ...keywords().logical].filter((k) => k.toLowerCase().startsWith(q))
     .map((k) => ({ kind: 'keyword', label: k, detail: keywords().control.includes(k) ? 'controle' : 'lógico', insert: k }));
-  const cols = ctx.kind === 'all' ? columns.map((c) => ({ kind: 'column', label: c.name, detail: c.type, insert: `[${c.name}]` })) : [];
+  const cols = ctx.kind === 'all' ? columns.map((c) => ({ kind: 'column', label: c.name, detail: columnDetail(c), insert: `[${c.name}]` })) : [];
   return [...kws, ...fns, ...cols].sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 10);
 }
 
@@ -267,10 +271,25 @@ function bindKeys(ed, pop) {
 }
 
 /**
+ * Spec 063, RF-6323: passar o mouse numa referência de linha diz de onde vem o valor ("2 linhas acima, no mesmo
+ * grupo"). O texto fica por baixo do campo, com as mesmas posições: a casa sob o mouse é a do realce.
+ */
+function rowRefTips(ed, groups) {
+  ed.area.addEventListener('mousemove', (e) => {
+    const hit = [...ed.hl.querySelectorAll('.fx-col')].find((el) => {
+      const r = el.getBoundingClientRect();
+      return /^\[Row[+-]/i.test(el.textContent) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    const tip = hit ? rowTip(hit.textContent, Boolean(groups?.()?.length)) : '';
+    if (ed.area.title !== tip) ed.area.title = tip;
+  });
+}
+
+/**
  * Cria o editor. `columns()` devolve as colunas da entrada; `onChange(texto)` a cada alteração.
  * Devolve o elemento raiz.
  */
-export function formulaEditor({ id, value = '', placeholder = '', rows = 3, maxHeight = 300, columns = () => [], onChange = () => {}, rowRefs = false, onExpand = null }) {
+export function formulaEditor({ id, value = '', placeholder = '', rows = 3, maxHeight = 300, columns = () => [], onChange = () => {}, rowRefs = false, onExpand = null, groups = null }) {
   const area = h('textarea', {
     id, class: 'fx-input', rows, spellcheck: false, autocomplete: 'off', placeholder,
     'aria-autocomplete': 'list', 'aria-label': 'Expressão',
@@ -306,6 +325,7 @@ export function formulaEditor({ id, value = '', placeholder = '', rows = 3, maxH
     ed.updateHint();
   };
   bindKeys(ed, suggestPopup(ed));
+  if (rowRefs) rowRefTips(ed, groups);
   const root = h('div', { class: 'fx' }, h('div', { class: 'fx-box' }, ed.hl, ed.mirror, area), dates.el, hint, formulaToolbar({ columns, insert, rowRefs, onExpand }));
   // Para o editor grande: ler, trocar o texto, inserir no cursor e pôr o foco.
   root.fx = {

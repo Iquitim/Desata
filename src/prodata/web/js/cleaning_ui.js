@@ -3,6 +3,7 @@
 // Desfazer volta). No canvas, só um ponto discreto na caixa onde o problema surge; nada abre sozinho e nada corrige sozinho.
 
 import { api } from './api.js';
+import { upgradeConfig } from './config_upgrades.js';
 import { button, h, uid } from './dom.js';
 import { icon } from './icons.js';
 import { descendants, emit, inspect, mutate, node, on, select, store } from './store.js';
@@ -79,7 +80,7 @@ function insertAfter(nodeId, port, fix) {
   mutate((wf) => {
     for (const n of wf.nodes) if (after.has(n.id)) n.x += shift;
     wf.nodes.push({ id, type: fix.tool, label: spec.name, x: Math.round((src.x + shift) / 10) * 10, y: src.y,
-      config: { ...structuredClone(spec.default_config), ...structuredClone(fix.config) } });
+      config: { ...structuredClone(spec.default_config), ...upgradeConfig(fix.tool, structuredClone(fix.config), spec.default_config) } });
     for (const e of wf.edges) {
       if (e.source === nodeId && (e.sourceHandle || 'out') === port) { e.source = id; e.sourceHandle = fix.port || 'out'; }
     }

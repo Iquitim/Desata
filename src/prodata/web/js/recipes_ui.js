@@ -3,6 +3,7 @@
 // Formula) numa etapa nomeada, logo depois da caixa inspecionada; um Desfazer tira tudo de uma vez.
 
 import { api } from './api.js';
+import { upgradeNode } from './config_upgrades.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { descendants, inspect, mutate, node, select, store } from './store.js';
@@ -176,7 +177,7 @@ function insert(nodeId, port, recipe) {
   mutate((wf) => {
     for (const n of wf.nodes) if (after.has(n.id)) n.x += shift;
     for (const c of wf.containers || []) if (movingIds.has(c.id)) c.x += shift;
-    wf.nodes.push(...recipe.nodes.map((n) => ({ ...n, x: Math.round(n.x / 10) * 10, y: Math.round(n.y / 10) * 10 })));
+    wf.nodes.push(...recipe.nodes.map((n) => ({ ...upgradeNode(n, store.tools), x: Math.round(n.x / 10) * 10, y: Math.round(n.y / 10) * 10 })));
     for (const e of wf.edges) {
       if (e.source === nodeId && (e.sourceHandle || 'out') === port) { e.source = recipe.saida.node; e.sourceHandle = recipe.saida.port; }
     }

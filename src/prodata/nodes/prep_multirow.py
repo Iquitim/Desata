@@ -92,7 +92,7 @@ class MultiRowConfig(ToolConfig):
         default_factory=lambda: [MultiRowItem()],
         title="Fórmulas",
         description="Aplicadas em ordem; uma fórmula pode usar, nesta linha e nas vizinhas, as colunas das de cima.",
-        json_schema_extra=ui(chain=True),
+        json_schema_extra=ui(widget="multirow_formulas", chain=True),
     )
     order_by: list[SortItem] = Field(
         default_factory=list,

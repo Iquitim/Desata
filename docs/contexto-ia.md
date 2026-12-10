@@ -487,7 +487,7 @@ Cria ou atualiza colunas com expressões (IF/THEN/ELSE, IIF, funções de texto 
 
 Entradas: `in` (Entrada). Saídas: `out` (Saída).
 
-- `formulas` ([{"target": "new", "column": "nova_coluna", "existing": "", "type": "Auto", "expression": ""}]): Fórmulas. Aplicadas em ordem; uma fórmula pode usar colunas criadas pelas anteriores
+- `formulas` ([{"target": "new", "column": "nova_coluna", "existing": "", "type": "Auto", "expression": ""}]): Fórmulas. Rodam de cima para baixo: cada fórmula enxerga as colunas criadas pelas de cima
   - `target` ("new"): Resultado em. Opções: `new`, `existing`
   - `column` ("nova_coluna"): Nome da coluna nova. Aparece se `target` em new
   - `existing` (""): Coluna a alterar [nome de coluna]. Aparece se `target` em existing

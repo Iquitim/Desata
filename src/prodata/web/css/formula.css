@@ -151,3 +151,36 @@ code, kbd, pre, textarea, .mono, .code, .input.code, .input.mono { font-variant-
 .select-opt small { margin-left: auto; flex-shrink: 0; color: var(--text-3); font: var(--fs-2xs) var(--mono); }
 .select-check { display: inline-flex; flex-shrink: 0; justify-content: center; width: 15px; color: var(--accent); }
 .select-none { margin: 0; padding: 8px; color: var(--text-3); font-size: var(--fs-xs); }
+
+/* Spec 063: arrastar as fórmulas pela alça (RF-6304) */
+.li-drag { display: inline-flex; align-items: center; color: var(--text-3); cursor: grab; padding: 0 2px; }
+.li-drag:hover { color: var(--accent); }
+.list-item.li-dragging { opacity: .5; }
+.list-item.li-drop { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* Spec 063: prévia de cada fórmula com os dados da entrada (RF-6305) */
+.fx-preview:empty { display: none; }
+.fx-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.fx-preview-table { width: 100%; border-collapse: collapse; font: var(--fs-2xs) var(--mono); }
+.fx-preview-table th, .fx-preview-table td { padding: 2px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.fx-preview-table th { color: var(--text-3); font-weight: 600; }
+.fx-preview-table .fx-preview-to { background: var(--accent-weak); color: var(--text); font-weight: 600; }
+
+/* Spec 063: dentro de cada fórmula da Multi-Row, os cartões das receitas em duas colunas, sem a dica (vai no title) */
+.list-item-fields .mr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.list-item-fields .mr-card { padding: 5px 6px; }
+.list-item-fields .mr-card b { font-size: var(--fs-xs); }
+.list-item-fields .mr-card small { display: none; }
+
+/* Spec 063: Outra linha, o seletor com a régua (RF-6321, RF-6322) */
+.row-picker { position: fixed; z-index: 60; width: 300px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.rp-head { display: flex; flex-direction: column; gap: 2px; }
+.rp-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+.rp-distance { width: 72px; }
+.rp-ruler { display: flex; flex-direction: column; gap: 2px; font: var(--fs-2xs) var(--mono); }
+.rp-cell { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-3); text-align: center; }
+.rp-cell.rp-current { color: var(--text); font-weight: 600; border-color: var(--border-strong); }
+.rp-cell.rp-picked { color: var(--text); background: var(--accent-weak); border-color: var(--accent); font-weight: 600; }
+.rp-cell.rp-gap { border: 0; padding: 0; }
+.rp-phrase { margin: 0; font-size: var(--fs-xs); color: var(--text-2); }
+.rp-phrase code { color: var(--accent); font-weight: 600; }

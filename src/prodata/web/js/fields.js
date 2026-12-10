@@ -4,8 +4,7 @@
 //   onChange(path, value) – path é uma lista de chaves a partir da raiz da configuração.
 //   ctx: { columns(port) → [{name,type}], format, sheets, datasets, errorField, validate(expr, port) }
 
-import { api } from './api.js';
-import { button, debounce, h } from './dom.js';
+import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { labelPicker } from './label_picker.js';
 import { RECIPES } from './multirow_recipes.js';
@@ -19,13 +18,11 @@ import { parseDateText } from './date_hints.js';
 import { allowedValuesField } from './quality_values.js';
 import { columnValues, renameLabels } from './fields_values.js';
 import { fileField, modelField, modelSaveField, modelVersionsField, subflowField } from './fields_extra.js';
-import { formulaEditor } from './formula_editor.js';
-import { listItem, listToolbar, withUi } from './list_items.js';
+import { expression, newColumn } from './formula_field.js';
+import { listField } from './list_field.js';
+import { multirowFormulas } from './multirow_list.js';
 import { sourceCard } from './source_picker.js';
 import { tipColumnsField, tipTextField } from './tip_fields.js';
-import { loopVariables } from './loops.js';
-import { openLargeFormula } from './formula_large.js';
-import { store } from './store.js';
 import { typeLabel, typeName } from './types.js';
 
 
@@ -255,62 +252,13 @@ function columnInserter(area, cols, wrap) {
   }, h('option', { value: '' }, 'Inserir coluna…'), cols.map((c) => h('option', { value: c.name }, c.name)));
 }
 
-/** Confere a fórmula no servidor e escreve o resultado em `status`. */
-function formulaValidator(field, cols, status) {
-  return debounce(async (expr) => {
-    if (!expr.trim()) {
-      status.className = 'expr-status muted';
-      status.textContent = ' ';
-      return;
-    }
-    try {
-      // Dentro de um laço, [#valor], [#volta] e [#total] valem como constantes (spec 041).
-      const loopVars = loopVariables().map((v) => ({ name: v.name, type: v.type, value: v.sample }));
-      const res = await api.validateFormula(expr, cols.map(({ name, type }) => ({ name, type })), Boolean(field.multirow),
-        [...(store.workflow?.constants || []), ...loopVars]);
-      status.className = `expr-status ${res.valid ? 'ok' : 'err'}`;
-      status.replaceChildren(icon(res.valid ? 'check' : 'alert', 13), res.valid ? 'Expressão válida' : res.error);
-    } catch {
-      status.textContent = '';
-    }
-  }, 250);
-}
-
-function expression(field, value, set, ctx, id, values) {
-  const status = h('div', { class: 'expr-status muted' }, ' ');
-  const inputs = ctx.columns?.(field.port) || [];
-  // A própria coluna nova pode ser citada em [Row-1:...]: para a validação, ela já existe.
-  const self = field.multirow ? ctx.selfColumn?.() : null;
-  const cols = self && !inputs.some((c) => c.name === self) ? [...inputs, { name: self, type: 'String' }] : inputs;
-  const validate = formulaValidator(field, cols, status);
-  const expand = () => {
-    const box = store.workflow?.nodes.find((n) => n.id === store.selection.nodeId);
-    openLargeFormula({
-      subtitle: [box?.label, values?.column].filter(Boolean).join(' · '),
-      value: editor.fx.value(), columns: inputs, rowRefs: Boolean(field.multirow),
-      makeValidate: (el) => formulaValidator(field, cols, el),
-      onChange: editor.fx.set,
-    });
-  };
-  // Editor com cores, autocompletar e assistente (spec 010).
-  const editor = formulaEditor({
-    id, value: value ?? '', rows: 3, placeholder: field.placeholder || '[coluna] * 2  ·  Ctrl+Espaço sugere',
-    columns: () => inputs,
-    rowRefs: Boolean(field.multirow),
-    onChange: (text) => { set(text); validate(text); },
-    onExpand: expand,
-  });
-  if (value) validate(value);
-  return h('div', { class: 'stack-xs' }, editor, status);
-}
-
 /** Cartões da Multi-Row: a pergunta vem antes da fórmula. */
 function recipeCards(field, value, set) {
   const datetime = field.source === 'datetime'; // a caixa Data e hora (spec 062) usa a lista dela
   const current = value || (datetime ? 'convert' : 'custom');
   return h('div', { class: ['mr-cards', datetime && 'dt-cards'], role: 'group', 'aria-label': field.title }, (datetime ? DATETIME_RECIPES : RECIPES).map((r) => h('button', {
     type: 'button', class: ['mr-card', current === r.id && 'active'], 'aria-pressed': current === r.id ? 'true' : 'false',
-    dataset: { recipe: r.id }, onclick: () => set(r.id),
+    dataset: { recipe: r.id }, title: r.hint, onclick: () => set(r.id),
   }, h('span', { class: 'mr-card-icon' }, icon(r.icon, 16)), h('b', {}, r.name), h('small', {}, r.hint))));
 }
 
@@ -477,31 +425,6 @@ function dbQuery(field, value, set, ctx, id) {
     h('div', { class: 'row space-between' },
       h('span', { class: 'field-help' }, icon('lock', 12), ' Somente SELECT/WITH'),
       button({ icon: 'play', label: 'Pré-visualizar', size: 'sm', disabled: !ctx.connectionChosen, onClick: () => ctx.onExplore?.({ query: area.value }) })));
-}
-
-// ------------------------------------------------------------------ lista de itens
-
-function list(field, value, set, ctx) {
-  const items = Array.isArray(value) ? value : [];
-  const update = (next) => set(next);
-  const wrap = h('div', { class: 'list-field' }, listToolbar(items, (patch) => update(items.map((it) => withUi(it, patch)))));
-  items.forEach((item, i) => {
-    const body = renderFields(field.item_fields, item, (path, v) => set(v, [i, ...path]), ctx);
-    wrap.append(listItem({
-      index: i, item, fields: field.item_fields, body,
-      setUi: (patch) => update(items.map((it, j) => (j === i ? withUi(it, patch) : it))),
-      actions: [
-        button({ icon: 'arrow-up', title: 'Mover para cima', size: 'sm', variant: 'ghost', disabled: i === 0,
-          onClick: () => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; update(n); } }),
-        button({ icon: 'arrow-down', title: 'Mover para baixo', size: 'sm', variant: 'ghost', disabled: i === items.length - 1,
-          onClick: () => { const n = [...items]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; update(n); } }),
-        button({ icon: 'trash', title: 'Remover', size: 'sm', variant: 'ghost',
-          onClick: () => update(items.filter((_, j) => j !== i)) }),
-      ],
-    }));
-  });
-  wrap.append(button({ icon: 'plus', label: 'Adicionar', size: 'sm', onClick: () => update([...items, structuredClone(field.item_default)]) }));
-  return wrap;
 }
 
 // ------------------------------------------------------------------ Select: tabela de colunas
@@ -778,5 +701,6 @@ const WIDGETS = {
   quality_rules: (f, v, s, c) => qualityRulesField(f, v, s, c, { renderFields }),
   regex_builder: regexBuilder, rank_method: rankMethod,
   allowed_values: allowedValuesField,
-  list, select_columns: selectColumns, sheet_ports: sheetPorts, api_source: apiSource, api_params: apiParams, grid, object, connection: connectionField, db_table: dbTable, db_query: dbQuery,
+  list: (f, v, s, c) => listField(f, v, s, c, renderFields), new_column: newColumn,
+  multirow_formulas: (f, v, s, c) => multirowFormulas(f, v, s, c, renderFields), select_columns: selectColumns, sheet_ports: sheetPorts, api_source: apiSource, api_params: apiParams, grid, object, connection: connectionField, db_table: dbTable, db_query: dbQuery,
 };

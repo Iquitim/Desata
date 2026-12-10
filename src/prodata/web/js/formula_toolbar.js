@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { store } from './store.js';
 import { typeLabel } from './types.js';
 import { showMenu } from './ui.js';
+import { openRowPicker } from './row_picker.js';
 
 const OPERATORS = [
   ['=', 'igual a'], ['!=', 'diferente de'], ['>', 'maior que'], ['>=', 'maior ou igual'], ['<', 'menor que'], ['<=', 'menor ou igual'],
@@ -60,8 +61,11 @@ export function formulaToolbar({ columns, insert, rowRefs = false, onExpand = nu
     type: 'button', class: 'fx-tool', title: 'Inserir função (com descrição e exemplo)', onmousedown: keepFocus,
     onclick: (e) => openCatalog(e.currentTarget, (doc) => insert(`${doc.name}(|)`)),
   }, h('i', { class: 'fx-fx' }, 'ƒx'), 'Função', icon('chevron-down', 12));
-  // Multi-Row: as referências a outras linhas, sem precisar decorar a escrita.
-  const rowButton = (label, title, prefix, iconName) => menuButton({ cls: 'fx-row-ref', title, iconName, label, items: () => columnItems(prefix, iconName) });
+  // Multi-Row (spec 063): a referência a outra linha, a qualquer distância, sem decorar a escrita.
+  const rowButton = h('button', {
+    type: 'button', class: 'fx-tool fx-row-ref', title: 'Inserir o valor de outra linha: escolha acima ou abaixo, a distância e a coluna',
+    onmousedown: keepFocus, onclick: (e) => openRowPicker(e.currentTarget, columns, insert),
+  }, icon('list', 13), 'Outra linha', icon('chevron-down', 12));
   const chip = ([op, title], cls) => h('button', {
     type: 'button', class: ['fx-chip', cls], title, onmousedown: keepFocus, onclick: () => insert(op, { spaced: true }),
   }, op);
@@ -70,8 +74,7 @@ export function formulaToolbar({ columns, insert, rowRefs = false, onExpand = nu
     menuButton({ title: 'Inserir coluna da entrada', iconName: 'columns', label: 'Coluna', items: () => columnItems('', 'columns') }),
     fnButton,
     menuButton({ cls: 'fx-cst-tool', title: 'Inserir constante: um valor com nome, como o mês de referência', iconName: 'hash', label: 'Constante', items: () => constantItems(insert) }),
-    rowRefs ? rowButton('Linha anterior', 'Inserir o valor da linha de cima: [Row-1:coluna]', 'Row-1', 'arrow-up') : null,
-    rowRefs ? rowButton('Linha seguinte', 'Inserir o valor da linha de baixo: [Row+1:coluna]', 'Row+1', 'arrow-down') : null,
+    rowRefs ? rowButton : null,
     onExpand ? h('button', { type: 'button', class: 'fx-tool fx-expand', title: 'Editar numa janela larga, com colunas e funções ao lado', onclick: onExpand },
       icon('maximize', 13), 'Expandir') : null,
     h('span', { class: 'fx-hint-key' }, h('kbd', {}, 'Ctrl'), '+', h('kbd', {}, 'Espaço'), ' sugere'),

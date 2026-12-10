@@ -3,6 +3,7 @@
 // mas nunca entra no arquivo do fluxo.
 
 import { nodesInside, removeContainerWithNodes, removeNodes } from './actions.js';
+import { upgradeNode } from './config_upgrades.js';
 import { persist, storage, uid } from './dom.js';
 import { mutate, node, select, selectedIds, selectMany, store } from './store.js';
 import { toast } from './ui.js';
@@ -82,7 +83,7 @@ export function paste(at = null) {
   const ids = new Map(clip.nodes.map((n) => [n.id, uid('n')]));
   const nodes = clip.nodes
     .filter((n) => store.tools[n.type])
-    .map((n) => ({ ...clone(n), id: ids.get(n.id), x: snap(n.x + dx), y: snap(n.y + dy) }));
+    .map((n) => ({ ...upgradeNode(clone(n), store.tools), id: ids.get(n.id), x: snap(n.x + dx), y: snap(n.y + dy) }));
   const edges = clip.edges.map((e) => ({ ...clone(e), id: uid('e'), source: ids.get(e.source), target: ids.get(e.target) }));
   const containers = clip.containers.map((c) => ({ ...clone(c), id: uid('c'), x: snap(c.x + dx), y: snap(c.y + dy) }));
   mutate((wf) => {

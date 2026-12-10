@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { fmt, h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
 import { extraExplain, hasExtraExplainer } from './explainers_extra.js';
-import { distanceOf, recipeOf, targetOf, windowOf } from './multirow_recipes.js';
+import { distanceOf, lookingDown, recipeOf, targetOf, windowOf } from './multirow_recipes.js';
 import { qualityExplain } from './quality_ui.js';
 import { inspect, nodeResult, on, placeholdersOf, store } from './store.js';
 
@@ -431,7 +431,7 @@ function multirowExplain(cfg, rows, answers) {
   const win = recipe.window ? windowOf(cfg) : null; // média e soma móvel: quantas linhas na janela
   const offset = custom
     ? (ref ? (ref[1] === '-' ? -1 : 1) * Number(ref[2]) : -1)
-    : win ? -(win - 1) : recipe.offset * (recipe.fixedDistance ? 1 : distanceOf(cfg));
+    : win ? -(win - 1) : recipe.offset * (recipe.fixedDistance ? 1 : distanceOf(cfg)) * (lookingDown(cfg) ? -1 : 1);
   const source = useAnswers ? answers : live ? rows : multirowExample(cfg, base, groupName, orderName);
   const orderBy = order.length ? order : orderName && !live && !useAnswers ? [{ column: orderName }] : [];
   const sorted = useAnswers ? source : sortRows(source, orderBy);
@@ -494,7 +494,7 @@ function multirowExplain(cfg, rows, answers) {
   const inGroup = groups.length ? ` do mesmo [${groups.join('], [')}]` : '';
   const sentence = custom
     ? (ref ? `A fórmula olha para a linha ${where}${inGroup}.` : 'Use [Row-1:coluna] para olhar a linha de cima e [Row+1:coluna] para a de baixo. Sem isso, seria uma Formula comum.')
-    : recipe.explain(base, win || distanceOf(cfg));
+    : recipe.explain(base, win || distanceOf(cfg), lookingDown(cfg));
   const ordering = order.length
     ? ` A ordem vem de [${order.map((i) => i.column).join('], [')}].`
     : ' Sem "Ordenar por", vale a ordem em que as linhas chegam.';
@@ -506,6 +506,17 @@ function multirowExplain(cfg, rows, answers) {
     caption: `${sentence}${ordering}${edges} Passe o mouse no resultado para ver as células que ele usou.`,
     sample: live || Boolean(useAnswers),
   };
+}
+
+/**
+ * Spec 063: a Multi-Row tem várias fórmulas. O esquema explica a que está aberta (a primeira, se todas estiverem
+ * recolhidas), com a ordenação, o agrupamento e a linha que falta da caixa.
+ */
+function openFormula(cfg) {
+  const items = Array.isArray(cfg.formulas) && cfg.formulas.length ? cfg.formulas : [cfg];
+  const at = Math.max(0, items.findIndex((it) => !it?._ui?.collapsed));
+  const item = { ...items[at], order_by: cfg.order_by, group_by: cfg.group_by, missing: cfg.missing };
+  return { item, label: items.length > 1 ? `Fórmula ${at + 1}${targetOf(item) ? ` (${targetOf(item)})` : ''}` : '' };
 }
 
 // ------------------------------------------------------------------ montagem
@@ -535,7 +546,12 @@ export function explainerEl(n, spec) {
       out = qualityExplain(cfg, await sampleOf(n.id, 'in'), nodeResult(n.id), { mini });
     } else if (spec.explainer === 'multirow') {
       const [rows, answers] = await Promise.all([sampleOf(n.id), ownAnswers(n)]);
-      out = multirowExplain(cfg, rows, answers);
+      const { item, label } = openFormula(cfg);
+      // Coluna criada por uma fórmula de cima não está na amostra da entrada: vale o exemplo (ou o resultado).
+      const column = item.recipe && item.recipe !== 'custom' ? item.base : (item.expression || '').match(ROW_REF)?.[3]?.trim();
+      const usable = rows?.length && (!column || column in rows[0]) ? rows : null;
+      out = multirowExplain(item, usable, answers);
+      if (label) out.caption = `${label}: ${out.caption}`;
     } else if (spec.explainer === 'api_loop') {
       const [rows, answers] = await Promise.all([sampleOf(n.id), ownAnswers(n)]);
       out = apiLoop(n, cfg, rows, answers);
