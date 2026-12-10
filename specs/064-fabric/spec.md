@@ -1,6 +1,6 @@
 # Spec 064: ler dados do Microsoft Fabric de forma simples
 
-Status: Rascunho · Versão 1.0.0 · Criada: 2026-12-09
+Status: Em andamento · Versão 1.0.0 · Criada: 2026-12-09 · Emendada: 2026-12-10 (plano)
 
 ## Contexto
 
@@ -39,9 +39,9 @@ Situação conferida em 2026-12-09:
 
 | ID | Requisito |
 |---|---|
-| RF-6401 | **Conectar ao Fabric** (na vista Dados e no Database Input) abre o login da Microsoft no navegador, com a conta corporativa. O programa descobre sozinho o tenant pela conta. Depois do login, a tela mostra o nome da conta e da organização. |
+| RF-6401 | **Conectar ao Fabric** (na vista Dados e no Database Input) abre o login da Microsoft no navegador, com a conta corporativa. O programa descobre sozinho o tenant pela conta. Depois do login, a tela mostra o nome da conta e da organização (o domínio da conta, como `exemplo.com.br`). O login usa, por padrão, o aplicativo público que as bibliotecas da Microsoft usam; a organização que o bloqueia informa o ID do próprio aplicativo. |
 | RF-6402 | O acesso fica guardado no cofre do Windows, para não pedir login a cada execução. **Sair da conta** apaga o acesso guardado. Quando o acesso expira, a próxima leitura pede o login de novo e diz por quê, sem quebrar o fluxo com um erro técnico. |
-| RF-6403 | Para **agendamentos**, que rodam sem ninguém na frente, há a opção de entrar com um **aplicativo da organização** (ID do aplicativo, ID do tenant e segredo, com o segredo no cofre). Um agendamento com acesso de pessoa que vai expirar avisa antes, no painel dos agendamentos. |
+| RF-6403 | Para **agendamentos**, que rodam sem ninguém na frente, há a opção de entrar com um **aplicativo da organização** (ID do aplicativo, ID do tenant e segredo, com o segredo no cofre). Um agendamento com acesso de pessoa que vai expirar avisa antes, no painel dos agendamentos: a Microsoft não informa a data, então o aviso vem quando o último uso do acesso passa de 75 dias (ele cai por volta dos 90 dias sem uso) e sempre que uma execução agendada parou por login vencido. |
 | RF-6404 | A conexão do Fabric pode ser compartilhada no espaço da equipe como as outras conexões (spec 048): vai sem token e sem segredo, e cada pessoa entra com a própria conta. |
 
 ### B. Navegar e achar
@@ -59,7 +59,7 @@ Situação conferida em 2026-12-09:
 |---|---|
 | RF-6421 | A tabela escolhida vira uma fonte da vista Dados e uma caixa **Input Data** do tipo Fabric. O fluxo guarda o workspace, o item e a tabela pelo ID e pelo nome. Se o item for renomeado no Fabric, o fluxo continua achando pelo ID. |
 | RF-6422 | **Caminho escolhido sozinho:** a tabela de Lakehouse é lida direto do OneLake (Delta), que é mais rápido e não depende da sincronização do SQL endpoint. A tabela de Warehouse, ou uma consulta SQL escrita pela pessoa, vai pelo SQL endpoint. A caixa mostra qual caminho usou e por quê, e a pessoa pode forçar o outro. |
-| RF-6423 | Lê só as **colunas que o fluxo usa** (a mesma regra de "Colunas lidas sem uso", spec 053). Um **Filter** logo depois da caixa, com condição que o Fabric entende, é aplicado na leitura: cláusula WHERE no SQL endpoint, ou partições e estatísticas do Delta. A caixa mostra "filtro aplicado no Fabric". |
+| RF-6423 | Lê só as **colunas que o fluxo usa** (a mesma regra de "Colunas lidas sem uso", spec 053). Um **Filter** logo depois da caixa, com condição que o Fabric entende, é aplicado na leitura: cláusula WHERE no SQL endpoint, ou partições e estatísticas do Delta. A caixa mostra "filtro aplicado no Fabric". No caminho do OneLake, isso quer dizer pular os arquivos e grupos de linhas que não podem ter linha que passe (partições e estatísticas do Delta) e filtrar o resto ainda na leitura; as colunas são lidas por faixas, sem baixar o arquivo inteiro. O Filter só vai para a leitura quando é a única caixa ligada ao Input Data e a saída F não está ligada. |
 | RF-6424 | Antes de ler, a caixa **estima o tamanho**, pelos metadados do Delta ou pela contagem no SQL endpoint, e segue as regras da memória (spec 053): pergunta quando não cabe e lê em partes no modo grande volume. |
 | RF-6425 | **Não baixa de novo o que não mudou:** a tabela Delta tem versão. Se a versão é a mesma da última leitura e as colunas e o filtro são os mesmos, a caixa usa o que já leu e diz "sem mudanças desde 08/12 14:30". **Ler de novo** força a leitura. |
 | RF-6426 | Há também a opção **Escrever a consulta**, no SQL endpoint, com a mesma trava de só leitura das conexões de banco (só SELECT e WITH) e a lista das tabelas do item para inserir nomes. |
