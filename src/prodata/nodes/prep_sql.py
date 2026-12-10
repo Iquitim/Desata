@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
-from prodata.engine import formula, multirow
+from prodata.engine import formula
 from prodata.engine.convert import UNIT_SECONDS
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.engine.sql.fragment import (
-    KIND_DUCK,
     NUMERIC_KINDS,
     ROW_POSITION,
     Fragment,
@@ -30,7 +28,6 @@ from prodata.nodes.prep import (
     CleanseConfig,
     FilterConfig,
     FormulaConfig,
-    MultiRowConfig,
     SampleConfig,
     SelectConfig,
     SelectField,
@@ -255,13 +252,16 @@ def formula_sql(ctx: SqlContext, cfg: FormulaConfig) -> dict[str, Fragment]:
     created: set[str] = set()
     names: list[str] = []
     types = duck_types(source)  # spec 062: a coluna criada acima entra com o tipo dela
-    for rule in cfg.formulas:
+    later = formula.later_columns([r.model_dump() for r in cfg.formulas], columns)
+    for rule, after in zip(cfg.formulas, later, strict=True):
         replace = rule.target == "existing"
         column = (rule.existing if replace else rule.column).strip()
         expression = rule.expression.strip()
         if not column or not expression:
             continue
+        formula.check_order([c for c in formula.referenced_columns(expression) if c not in columns], after)
         if replace and column not in columns:
+            formula.check_order([column], after)
             raise ValueError(f"A coluna [{column}] não existe para ser alterada.")
         formula.check_columns(expression, columns)
         sql, kind = formula.typed_for(expression, types, formula.CASTS.get(rule.type))
@@ -421,109 +421,3 @@ def sample_sql(ctx: SqlContext, cfg: SampleConfig) -> dict[str, Fragment]:
             comparable=False,
         )
     }
-
-
-MAX_RECURSIVE_CHECK = 5000
-
-
-def _multirow_refs(cfg: MultiRowConfig, source: Any, target: str) -> tuple[str, list[Any], list[Any]]:
-    """Confere a caixa e separa as referências: outras colunas viram janelas; a própria, consulta recursiva."""
-    if not target or not cfg.expression.strip():
-        raise ValueError("Preencha a coluna e a expressão.")
-    if cfg.target == "existing" and target not in source.columns:
-        raise ValueError(f"A coluna [{target}] não existe para ser alterada.")
-    if missing := [c for c in cfg.group_by if c not in source.columns]:
-        raise ValueError(f"Coluna(s) de agrupamento inexistente(s): {', '.join(missing)}")
-    if absent := [i.column for i in cfg.order_by if i.column and i.column not in source.columns]:
-        raise ValueError(f"Coluna(s) de ordenação inexistente(s): {', '.join(absent)}")
-    expression, refs = multirow.parse(cfg.expression)
-    multirow.check_refs(refs, source.columns, target)
-    chained = [r for r in refs if r.column == target]
-    if len(chained) > 1 or (chained and chained[0].offset != -1):
-        raise NoTranslationError(
-            "Em SQL, a própria coluna só pode olhar para a linha imediatamente anterior ([Row-1:…])."
-        )
-    return expression, refs, chained
-
-
-def _empty_start(cfg: MultiRowConfig, kind: str | None) -> str:
-    """O valor da "linha anterior" na primeira linha de cada grupo."""
-    if cfg.missing != "empty":
-        return "NULL"
-    if cfg.type in ("Float64", "Int64") or (cfg.type != "String" and kind in NUMERIC_KINDS):
-        return "0"
-    return "''" if cfg.type == "String" or kind == "String" else "NULL"
-
-
-@sql_for("prep.multirow")
-@sql_for("prep.multirow")
-def multirow_sql(ctx: SqlContext, cfg: MultiRowConfig) -> dict[str, Fragment]:
-    """Outras colunas viram janelas; a própria coluna, uma consulta recursiva (RF-2196)."""
-    source = ctx.input()
-    target = (cfg.existing if cfg.target == "existing" else cfg.column).strip()
-    expression, refs, chained = _multirow_refs(cfg, source, target)
-    fixed = [r for r in refs if r.column != target]
-    partition = "PARTITION BY " + ", ".join(q(c) for c in cfg.group_by) + " " if cfg.group_by else ""
-    order = [i for i in cfg.order_by if i.column]
-    # Empates seguem a ordem de chegada, como no motor.
-    sequence = ", ".join(
-        [*(f"{q(i.column)} {'DESC' if i.descending else 'ASC'} NULLS LAST" for i in order), ROW_POSITION]
-    )
-
-    def neighbor(ref: multirow.RowRef) -> str:
-        function = "lag" if ref.offset < 0 else "lead"
-        kind = source.kinds[ref.column]
-        default = ""
-        if cfg.missing == "empty" and kind in (*NUMERIC_KINDS, "String"):
-            default = ", 0" if kind in NUMERIC_KINDS else ", ''"
-        return f"{function}({q(ref.column)}, {abs(ref.offset)}{default}) OVER ({partition}ORDER BY {sequence}) AS {ref.name}"
-
-    formula.check_columns(expression, [*source.columns, *[r.name for r in refs]])
-    types = duck_types(source)
-    own = formula.DUCK_TYPES.get(cfg.type, "VARCHAR")  # a própria coluna, quando ela ainda não existe
-    types.update({r.name: KIND_DUCK.get(source.kinds.get(r.column, ""), own) for r in refs})
-    value, _ = formula.typed_for(expression, types, formula.CASTS.get(cfg.type))
-    helpers = [ROW_POSITION, *[r.name for r in refs]]
-    existing = target in source.columns
-    extras = [neighbor(r) for r in fixed]
-    origin = f"SELECT *{''.join(', ' + e for e in extras)} FROM {numbered(source.block)}"
-    notes = [ORDER_NOTE]
-    explain = f"Calcula {target} olhando outras linhas"
-    if not chained:
-        exclude = ", ".join(helpers)
-        if existing:
-            head = f"SELECT * EXCLUDE ({exclude}) REPLACE ({value} AS {q(target)})"
-        else:
-            head = f"SELECT * EXCLUDE ({exclude}), {value} AS {q(target)}"
-        tail = f"\nORDER BY {sequence}" if order else ""
-        return {"out": Fragment(f"{head}\nFROM (\n{origin}\n){tail}", explain, notes)}
-
-    # Própria coluna: a linha seguinte depende do valor já calculado na anterior.
-    ref = chained[0]
-    position = f"row_number() OVER ({partition}ORDER BY {sequence}) AS __pd_pos"
-    same_group = "".join(f" AND b.{q(c)} IS NOT DISTINCT FROM c.{q(c)}" for c in cfg.group_by)
-    start = _empty_start(cfg, source.kinds.get(target))
-    sql_recursive = (
-        "WITH RECURSIVE\n"
-        f"pd_base AS (\nSELECT *, {position} FROM ({origin})\n),\n"
-        "pd_calc AS (\n"
-        f"SELECT *, {value} AS __pd_novo FROM (SELECT b.*, {start} AS {ref.name} FROM pd_base AS b WHERE b.__pd_pos = 1)\n"
-        "UNION ALL\n"
-        f"SELECT *, {value} AS __pd_novo FROM (\n"
-        f"SELECT b.*, c.__pd_novo AS {ref.name} FROM pd_base AS b\n"
-        f"JOIN pd_calc AS c ON b.__pd_pos = c.__pd_pos + 1{same_group}\n)\n"
-        ")\n"
-    )
-    exclude = ", ".join([*helpers, "__pd_pos", "__pd_novo"])
-    if existing:
-        final = f"SELECT * EXCLUDE ({exclude}) REPLACE (__pd_novo AS {q(target)})\nFROM pd_calc\nORDER BY {sequence}"
-    else:
-        final = f"SELECT * EXCLUDE ({exclude}), __pd_novo AS {q(target)}\nFROM pd_calc\nORDER BY {sequence}"
-    sample = ctx.sample("in")
-    comparable = sample is None or sample.height <= MAX_RECURSIVE_CHECK
-    if not comparable:
-        notes = [
-            *notes,
-            f"Consulta recursiva: acima de {MAX_RECURSIVE_CHECK} linhas, esta etapa não é comparada na conferência.",
-        ]
-    return {"out": Fragment(sql_recursive + final, explain, notes, comparable=comparable)}

@@ -500,20 +500,22 @@ Olha outras linhas: preencher para baixo, diferença e variação para a anterio
 
 Entradas: `in` (Entrada). Saídas: `out` (Saída).
 
-- `recipe` ("custom"): O que você quer fazer?. Opções: `custom`, `fill`, `diff`, `pct`, `prev`, `next`, `changed`, `mavg`, `msum`
-- `base` (""): Coluna [nome de coluna]. Aparece se `recipe` em fill, diff, pct, prev, next, changed, mavg, msum
-- `distance` (1): Quantas linhas de distância. De 1 a 100. Aparece se `recipe` em diff, pct, prev, next, changed. 1 é a linha vizinha. Em dados mensais, 12 compara com o mesmo mês do ano anterior
-- `window` (3): Quantas linhas na janela. De 2 a 24. Aparece se `recipe` em mavg, msum. A linha atual e as anteriores. Em dados mensais, 3 é a média dos últimos 3 meses
+- `formulas` ([{"recipe": "custom", "base": "", "direction": "above", "distance": 1, "window": 3, "target": "new", "column": "nova_coluna", "existing": "", "type": "Auto", "expression": ""}]): Fórmulas. Aplicadas em ordem; uma fórmula pode usar, nesta linha e nas vizinhas, as colunas das de cima
+  - `recipe` ("custom"): O que você quer fazer?. Opções: `custom`, `fill`, `diff`, `pct`, `prev`, `next`, `changed`, `mavg`, `msum`
+  - `base` (""): Coluna [nome de coluna]. Aparece se `recipe` em fill, diff, pct, prev, next, changed, mavg, msum
+  - `direction` ("above"): Comparar com. Opções: `above`, `below`. Aparece se `recipe` em diff, pct, prev, changed
+  - `distance` (1): Quantas linhas de distância. De 1 a 100. Aparece se `recipe` em diff, pct, prev, next, changed. 1 é a linha vizinha. Em dados mensais, 12 compara com o mesmo mês do ano anterior
+  - `window` (3): Quantas linhas na janela. De 2 a 24. Aparece se `recipe` em mavg, msum. A linha atual e as anteriores. Em dados mensais, 3 é a média dos últimos 3 meses
+  - `target` ("new"): Resultado em. Opções: `new`, `existing`
+  - `column` ("nova_coluna"): Nome da coluna nova. Aparece se `target` em new
+  - `existing` (""): Coluna a alterar [nome de coluna]. Aparece se `target` em existing
+  - `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
+  - `expression` (""): Expressão [fórmula]. Aparece se `recipe` em custom. Use [Row-1:coluna] para a linha de cima e [Row+1:coluna] para a de baixo; [Row-2:…] olha duas acima. Na própria coluna, [Row-1:…] usa o valor já calculado. Ex.: IF IsNull([uf]) THEN [Row-1:uf] ELSE [uf] ENDIF
 - `order_by` ([]): Ordenar por. Em que ordem olhar as linhas: "a anterior" depende disso. Vazio = a ordem em que chegam
   - `column` (""): Coluna [nome de coluna]
   - `descending` (false): Decrescente
 - `group_by` ([]): Agrupar por [lista de colunas]. Opcional: as referências não atravessam grupos. Vazio = a tabela inteira é um grupo só
-- `target` ("new"): Resultado em. Opções: `new`, `existing`
-- `column` ("nova_coluna"): Nome da coluna nova. Aparece se `target` em new
-- `existing` (""): Coluna a alterar [nome de coluna]. Aparece se `target` em existing
-- `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
-- `expression` (""): Expressão [fórmula]. Aparece se `recipe` em custom. Use [Row-1:coluna] para a linha anterior e [Row+1:coluna] para a seguinte. Na própria coluna, [Row-1:…] usa o valor já calculado. Ex.: IF IsNull([uf]) THEN [Row-1:uf] ELSE [uf] ENDIF
-- `missing` ("null"): Linha que não existe vale. Opções: `null`, `empty`. Aparece se `recipe` em custom, fill, diff, pct, prev, next, changed. Antes da primeira ou depois da última linha
+- `missing` ("null"): Linha que não existe vale. Opções: `null`, `empty`. Antes da primeira ou depois da última linha. A média e a soma móvel sempre usam vazio
 
 #### `prep.datetime`: DateTime
 

@@ -349,6 +349,54 @@ def referenced_columns(expression: str) -> list[str]:
     return list(dict.fromkeys(_COLUMN_REF.findall(masked)))
 
 
+def rule_target(rule: dict[str, Any]) -> str:
+    """A coluna que a fórmula grava: a nova ou a que ela altera."""
+    return (rule.get("existing" if rule.get("target") == "existing" else "column") or "").strip()
+
+
+def later_columns(rules: list[dict[str, Any]], columns: list[str]) -> list[dict[str, int]]:
+    """Para cada fórmula, as colunas que só as de baixo criam: nome → número da fórmula (1, 2…) que cria (RF-6302)."""
+    known = set(columns)
+    first: dict[str, int] = {}
+    for at, rule in enumerate(rules, start=1):
+        target = rule_target(rule)
+        creates = rule.get("target") != "existing" and (rule.get("expression") or "").strip()
+        if creates and target and target not in known and target not in first:
+            first[target] = at
+    return [{name: at for name, at in first.items() if at > i} for i in range(1, len(rules) + 1)]
+
+
+def check_order(references: list[str], later: dict[str, int]) -> None:
+    """Erro claro quando a fórmula cita uma coluna que só uma fórmula de baixo cria (spec 063, RF-6302)."""
+    for name in references:
+        if name in later:
+            raise FormulaError(
+                f"[{name}] só existe a partir da fórmula {later[name]}: suba esta fórmula ou mude a ordem."
+            )
+
+
+# Família da tela para o tipo DuckDB do resultado (spec 063: o tipo da coluna criada em cima).
+_FAMILIES = (
+    ("BOOLEAN", "Boolean"),
+    ("TIMESTAMP", "Datetime"),
+    ("DATE", "Date"),
+    ("TIME", "Time"),
+    ("INTERVAL", "Duration"),
+    ("DECIMAL", "Float64"),
+    ("DOUBLE", "Float64"),
+    ("FLOAT", "Float64"),
+    ("REAL", "Float64"),
+    ("INT", "Int64"),
+)
+
+
+def family_of(kind: str | None) -> str:
+    """``BIGINT`` → ``Int64``, ``TIMESTAMP`` → ``Datetime``; o que não for conhecido é texto. A ordem da lista
+    importa: ``INTERVAL`` antes de ``INT`` e ``TIMESTAMP`` antes de ``TIME``."""
+    upper = (kind or "").upper()
+    return next((family for part, family in _FAMILIES if part in upper), "String")
+
+
 def transpile(expression: str) -> str:
     """Converte uma expressão estilo Alteryx em uma expressão SQL do DuckDB."""
     if not expression or not expression.strip():
@@ -536,20 +584,28 @@ def typed_for(expression: str, types: dict[str, str], cast: str | None = None) -
         return sql, describe(sql)
 
 
-def evaluate_columns(df: pl.DataFrame, formulas: list[dict[str, Any]]) -> pl.DataFrame:
+def evaluate_columns(
+    df: pl.DataFrame, formulas: list[dict[str, Any]], stop: int | None = None
+) -> pl.DataFrame:
     """Aplica, em sequência, uma lista de fórmulas ``{column, expression, type, target?, existing?}``.
 
     ``target="existing"`` grava em ``existing`` (uma coluna que já existe), mantendo a posição dela.
+    ``stop``: para depois desta fórmula (0 é a primeira), para a prévia (spec 063); a ordem olha a lista inteira.
     """
+    later = later_columns(formulas, df.columns)
     with connect() as con:
         current = df
-        for rule in formulas:
+        for at, (rule, after) in enumerate(zip(formulas, later, strict=True)):
+            if stop is not None and at > stop:
+                break
             replace = rule.get("target") == "existing"
-            column = (rule.get("existing" if replace else "column") or "").strip()
+            column = rule_target(rule)
             expression = (rule.get("expression") or "").strip()
             if not column or not expression:
                 continue
+            check_order([c for c in referenced_columns(expression) if c not in current.columns], after)
             if replace and column not in current.columns:
+                check_order([column], after)
                 raise FormulaError(f"A coluna [{column}] não existe para ser alterada.")
             check_columns(expression, current.columns)
             sql = transpile(expression)
@@ -595,11 +651,13 @@ def validate(expression: str, columns: list[dict[str, str]]) -> dict[str, Any]:
         )
         with connect() as con:
             _one_command(con, sql)
-            sql = typed_sql(sql, describer(con, prefix))
+            describe = describer(con, prefix)
+            sql = typed_sql(sql, describe)
             con.execute(f"{prefix}SELECT {sql} FROM t")
-        return {"valid": True, "error": None, "sql": sql}
+            kind = describe(sql)
+        return {"valid": True, "error": None, "sql": sql, "type": family_of(kind)}
     except (FormulaError, duckdb.Error) as exc:
-        return {"valid": False, "error": _clean(exc), "sql": None}
+        return {"valid": False, "error": _clean(exc), "sql": None, "type": None}
 
 
 def _clean(exc: Exception) -> str:

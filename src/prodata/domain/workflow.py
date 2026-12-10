@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
+from prodata.domain.config_upgrades import upgrade_config
 from prodata.domain.constants import Constant, ConstantValue
 from prodata.domain.dashboard import Dashboard
 from prodata.domain.display_formats import ColumnFormats
@@ -47,6 +48,12 @@ class Node(BaseModel):
     cache_refresh: Literal["changes", "daily", "hourly"] = "changes"
     # Compacta (spec 041): só o ícone e as portas no canvas. Só desenho; não muda a execução.
     collapsed: bool = False
+
+    @model_validator(mode="after")
+    def _upgrade_config(self) -> Node:
+        """Configuração gravada num formato antigo passa ao de hoje (spec 063: a Multi-Row de uma fórmula)."""
+        self.config = upgrade_config(self.type, self.config)
+        return self
 
 
 class Edge(BaseModel):

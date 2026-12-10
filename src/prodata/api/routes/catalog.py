@@ -68,7 +68,12 @@ def validate_formula(req: ValidateFormulaRequest, services: ServicesDep) -> dict
             "valid": False,
             "error": f"A constante [#{missing[0]}] não existe: cadastre na vista Dados ou nas constantes do fluxo.",
             "sql": None,
+            "type": None,
         }
     expression = constants_engine.fill_expression(req.expression, known)
-    expression = multirow.for_validation(expression) if req.multirow else expression
+    if req.multirow:
+        try:
+            expression = multirow.for_validation(expression)
+        except ValueError as exc:  # distância 0 ou acima de 100 (spec 063, RF-6323)
+            return {"valid": False, "error": str(exc), "sql": None, "type": None}
     return formula.validate(expression, req.columns)

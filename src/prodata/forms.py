@@ -17,6 +17,7 @@ def ui(
     source: str | None = None,
     max_items: int | None = None,
     multirow: bool = False,
+    chain: bool = False,
     options_by_type: dict[str, list[str]] | None = None,
     show_if_types: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
@@ -30,6 +31,7 @@ def ui(
     - ``source``: campo com o nome da coluna cujos valores o widget lista (``column_values``).
     - ``max_items``: quantos itens podem ser escolhidos no máximo.
     - ``multirow``: a expressão aceita ``[Row-1:coluna]``.
+    - ``chain``: lista de fórmulas em que cada uma enxerga as colunas criadas pelas de cima (spec 063).
     - ``options_by_type``: opções que valem para cada tipo da coluna indicada em ``source``.
     - ``show_if_types``: ``{"campo": [tipos]}``; aparece só se as colunas escolhidas nesses campos têm esses tipos.
     """
@@ -43,6 +45,7 @@ def ui(
         "step": step,
         "source": source,
         "multirow": multirow or None,
+        "chain": chain or None,
         "options_by_type": options_by_type,
         "show_if_types": show_if_types,
         "max_items": max_items,

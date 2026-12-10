@@ -29,7 +29,7 @@ from prodata.ingestion import DatasetStore
 from prodata.main import build_services
 from prodata.nodes import REGISTRY, NodeContext
 from prodata.nodes.bi import ChartConfig, KpiConfig
-from prodata.nodes.prep import MultiRowConfig
+from prodata.nodes.prep_multirow import MultiRowConfig
 from prodata.nodes.transform import AGG_BY_TYPE
 from prodata.services import audit
 
@@ -761,7 +761,8 @@ def test_fill_down_into_a_new_column_covers_consecutive_blanks() -> None:
 
 def test_old_multirow_config_stays_free_formula() -> None:
     cfg = MultiRowConfig.model_validate({"column": "a", "expression": "[Row-1:v]"})
-    assert (cfg.recipe, cfg.base, cfg.distance, cfg.expression) == ("custom", "", 1, "[Row-1:v]")
+    (item,) = cfg.formulas  # spec 063: a fórmula solta vira uma lista de uma
+    assert (item.recipe, item.base, item.distance, item.expression) == ("custom", "", 1, "[Row-1:v]")
 
 
 @pytest.mark.parametrize("chart", ["bar", "hbar", "donut", "pareto"])

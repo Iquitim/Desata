@@ -1,8 +1,8 @@
 # Tarefas da spec 063
 
-- [ ] T01 Motor: erro da coluna criada mais abaixo, tipo na validação, distância na validação; `prep_multirow.py` com várias fórmulas, direção, leitura do fluxo antigo e o que fez para o verso (RF-6302, RF-6311..6313, RF-6315, RF-6323..6325)
-- [ ] T02 SQL da Multi-Row com várias fórmulas em `prep_multirow_sql.py`, e o erro da coluna de baixo no SQL da Formula; equivalência no DuckDB (RF-6302, RF-6316)
-- [ ] T03 API: tipo na validação e `/api/formula/preview` (RF-6301, RF-6305)
+- [x] T01 Motor: erro da coluna criada mais abaixo, tipo na validação, distância na validação; `prep_multirow.py` com várias fórmulas, direção, leitura do fluxo antigo e o que fez para o verso (RF-6302, RF-6311..6313, RF-6315, RF-6323..6325)
+- [x] T02 SQL da Multi-Row com várias fórmulas em `prep_multirow_sql.py`, e o erro da coluna de baixo no SQL da Formula; equivalência no DuckDB (RF-6302, RF-6316)
+- [x] T03 API: tipo na validação e `/api/formula/preview` (RF-6301, RF-6305)
 - [ ] T04 Tela da Formula: `list_field.js` e `formula_chain.js`; colunas de cima no editor, no assistente e em "Coluna a alterar"; erro da coluna de baixo; esquema previsto para as caixas de baixo (RF-6301, RF-6302, RF-6306)
 - [ ] T05 Renomear com Desfazer, remover com aviso e reordenar arrastando (RF-6303, RF-6304)
 - [ ] T06 Prévia por fórmula, na Formula e na Multi-Row (RF-6305)

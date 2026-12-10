@@ -10,6 +10,7 @@ from prodata.api.routes import (
     execution,
     files,
     folders,
+    formula_preview,
     jira,
     models,
     organization,
@@ -31,6 +32,7 @@ from prodata.api.routes import (
 
 routers = [
     catalog.router,
+    formula_preview.router,
     cleaning.router,
     datasets.router,
     folders.router,

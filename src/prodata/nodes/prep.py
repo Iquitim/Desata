@@ -8,7 +8,7 @@ from typing import Literal
 import polars as pl
 from pydantic import BaseModel, Field
 
-from prodata.engine import formula, multirow
+from prodata.engine import formula
 from prodata.engine.convert import (
     DurationUnit,
     NumberFormat,
@@ -419,7 +419,9 @@ class FormulaItem(BaseModel):
         ),
     )
     column: str = Field(
-        "nova_coluna", title="Nome da coluna nova", json_schema_extra=ui(show_if={"target": ["new"]})
+        "nova_coluna",
+        title="Nome da coluna nova",
+        json_schema_extra=ui(widget="new_column", show_if={"target": ["new"]}),
     )
     existing: str = Field(
         "", title="Coluna a alterar", json_schema_extra=ui(widget="column", show_if={"target": ["existing"]})
@@ -437,6 +439,7 @@ class FormulaConfig(ToolConfig):
         default_factory=lambda: [FormulaItem()],
         title="Fórmulas",
         description="Aplicadas em ordem; uma fórmula pode usar colunas criadas pelas anteriores.",
+        json_schema_extra=ui(chain=True),
     )
 
 
@@ -460,115 +463,6 @@ def formula_columns(ctx: NodeContext, cfg: FormulaConfig) -> NodeOutput:
 class SortItem(BaseModel):
     column: str = Field("", title="Coluna", json_schema_extra=ui(widget="column"))
     descending: bool = Field(False, title="Decrescente")
-
-
-_GUIDED_RECIPES = ["fill", "diff", "pct", "prev", "next", "changed", "mavg", "msum"]
-_WINDOW_RECIPES = ["mavg", "msum"]  # média e soma móvel (spec 044)
-MAX_WINDOW = 24
-
-
-class MultiRowConfig(ToolConfig):
-    # A receita só escreve a fórmula, na tela: o motor e o SQL leem ``expression``. Fluxos antigos abrem em "custom".
-    recipe: Literal["custom", "fill", "diff", "pct", "prev", "next", "changed", "mavg", "msum"] = Field(
-        "custom", title="O que você quer fazer?", json_schema_extra=ui(widget="recipe_cards")
-    )
-    base: str = Field(
-        "",
-        title="Coluna",
-        json_schema_extra=ui(widget="column", show_if={"recipe": _GUIDED_RECIPES}),
-    )
-    distance: int = Field(
-        1,
-        ge=1,
-        le=multirow.MAX_OFFSET,
-        title="Quantas linhas de distância",
-        description="1 é a linha vizinha. Em dados mensais, 12 compara com o mesmo mês do ano anterior.",
-        json_schema_extra=ui(show_if={"recipe": ["diff", "pct", "prev", "next", "changed"]}),
-    )
-    window: int = Field(
-        3,
-        ge=2,
-        le=MAX_WINDOW,
-        title="Quantas linhas na janela",
-        description="A linha atual e as anteriores. Em dados mensais, 3 é a média dos últimos 3 meses.",
-        json_schema_extra=ui(show_if={"recipe": _WINDOW_RECIPES}),
-    )
-    order_by: list[SortItem] = Field(
-        default_factory=list,
-        title="Ordenar por",
-        description='Em que ordem olhar as linhas: "a anterior" depende disso. Vazio = a ordem em que chegam.',
-    )
-    group_by: list[str] = Field(
-        default_factory=list,
-        title="Agrupar por",
-        description="Opcional: as referências não atravessam grupos. Vazio = a tabela inteira é um grupo só.",
-        json_schema_extra=ui(widget="columns"),
-    )
-    target: Literal["new", "existing"] = Field(
-        "new",
-        title="Resultado em",
-        json_schema_extra=ui(
-            labels={"new": "Uma coluna nova", "existing": "Uma coluna existente (troca os valores)"}
-        ),
-    )
-    column: str = Field(
-        "nova_coluna", title="Nome da coluna nova", json_schema_extra=ui(show_if={"target": ["new"]})
-    )
-    existing: str = Field(
-        "", title="Coluna a alterar", json_schema_extra=ui(widget="column", show_if={"target": ["existing"]})
-    )
-    type: ResultType = Field(
-        "Auto",
-        title="Tipo",
-        json_schema_extra=ui(labels={"Auto": "Automático", **{k: v for k, v in _TYPE_LABELS.items() if k}}),
-    )
-    expression: str = Field(
-        "",
-        title="Expressão",
-        description=(
-            "Use [Row-1:coluna] para a linha anterior e [Row+1:coluna] para a seguinte. Na própria coluna, "
-            "[Row-1:…] usa o valor já calculado. Ex.: IF IsNull([uf]) THEN [Row-1:uf] ELSE [uf] ENDIF."
-        ),
-        json_schema_extra=ui(widget="expression", multirow=True, show_if={"recipe": ["custom"]}),
-    )
-    missing: Literal["null", "empty"] = Field(
-        "null",
-        title="Linha que não existe vale",
-        description="Antes da primeira ou depois da última linha.",
-        # Média e soma móvel: com 0 no lugar da linha que falta, a conta sairia errada; a receita fixa "vazio".
-        json_schema_extra=ui(
-            labels={"null": "Vazio (nulo)", "empty": "0 ou texto vazio"},
-            show_if={"recipe": ["custom", *(r for r in _GUIDED_RECIPES if r not in _WINDOW_RECIPES)]},
-        ),
-    )
-
-
-@tool(
-    type="prep.multirow",
-    name="Multi-Row Formula",
-    category="prep",
-    icon="function",
-    description=(
-        "Olha outras linhas: preencher para baixo, diferença e variação para a anterior, o que mudou, "
-        "média e soma móvel (LAG, LEAD e janelas)."
-    ),
-    config=MultiRowConfig,
-    explainer="multirow",
-    annotate=lambda c: c.existing if c.target == "existing" else c.column,
-)
-def multirow_formula(ctx: NodeContext, cfg: MultiRowConfig) -> NodeOutput:
-    df = ctx.input()
-    order = [i for i in cfg.order_by if i.column]
-    if missing := [i.column for i in order if i.column not in df.columns]:
-        raise ValueError(f"Coluna(s) de ordenação inexistente(s): {', '.join(missing)}")
-    if order:
-        df = df.sort(
-            [i.column for i in order],
-            descending=[i.descending for i in order],
-            nulls_last=True,
-            maintain_order=True,
-        )
-    return NodeOutput(tables={"out": multirow.evaluate(df, cfg.model_dump(), cfg.group_by, cfg.missing)})
 
 
 # ------------------------------------------------------------------ Data Cleansing

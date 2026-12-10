@@ -14,6 +14,8 @@ from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
     loop,
     ml,
     prep,
+    prep_multirow,
+    prep_multirow_sql,
     prep_sql,
     public_data,
     quality,
@@ -52,6 +54,7 @@ def _after(moved: str, anchor: str) -> None:
 
 
 _after("transform.join_multi", "transform.join")  # spec 060: o Multiple Join ao lado do Join
+_after("prep.multirow", "prep.formula")  # spec 063: a Multi-Row num módulo próprio, no mesmo lugar
 _after("prep.datetime", "prep.multirow")  # spec 062: a caixa Data e hora perto das fórmulas
 
 __all__ = [
