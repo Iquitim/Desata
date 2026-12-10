@@ -123,3 +123,23 @@ def test_busy_waits_for_retry_after(fake: FakeFabric, client: FabricClient) -> N
 def test_names_work_like_ids_on_onelake(fake: FakeFabric, client: FabricClient) -> None:
     (fake.folder(WS_VENDAS, LH_VENDAS) / "Files" / "a.txt").write_text("oi", encoding="utf-8")
     assert client.read("Vendas", "lh_vendas.Lakehouse", "Files/a.txt") == b"oi"
+
+
+def test_delta_table_read_through_onelake(fake: FakeFabric, client: FabricClient) -> None:
+    import polars as pl
+
+    from delta_build import DeltaTable
+    from prodata.connectors.delta_log import snapshot
+    from prodata.connectors.delta_read import Condition, read
+    from prodata.connectors.fabric import TableFiles
+
+    t = DeltaTable(
+        fake.folder(WS_VENDAS, LH_VENDAS) / "Tables" / "pedidos", {"id": pl.Int64(), "uf": pl.String()}
+    )
+    t.write(pl.DataFrame({"id": [1, 2], "uf": ["SP", "RJ"]}))
+    t.write(pl.DataFrame({"id": [3], "uf": ["SP"]}))
+    files = TableFiles(client, WS_VENDAS, LH_VENDAS, "Tables/pedidos")
+    snap = snapshot(files)
+    df, _ = read(files, snap, ["id"], [Condition("uf", "==", "SP")])
+    assert sorted(df["id"].to_list()) == [1, 3] and snap.version == 2
+    assert all(c["metodo"] in ("GET", "HEAD") for c in fake.calls)

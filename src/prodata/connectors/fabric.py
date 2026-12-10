@@ -257,3 +257,18 @@ class FabricClient:
             if size == 0:
                 return
             yield self.read(workspace, item_id, path, start, min(start + chunk, size))
+
+
+class TableFiles:
+    """Os arquivos de uma pasta do OneLake (uma tabela Delta, por exemplo), com caminhos relativos a ela: o que o
+    leitor do Delta precisa (``delta_log.DeltaFiles``)."""
+
+    def __init__(self, client: FabricClient, workspace: str, item_id: str, base: str) -> None:
+        self.client, self.workspace, self.item_id = client, workspace, item_id
+        self.base = base.strip("/")
+
+    def list(self, directory: str) -> list[dict[str, Any]]:
+        return self.client.list(self.workspace, self.item_id, f"{self.base}/{directory.strip('/')}")
+
+    def read(self, path: str, start: int | None = None, end: int | None = None) -> bytes:
+        return self.client.read(self.workspace, self.item_id, f"{self.base}/{path.lstrip('/')}", start, end)

@@ -8,7 +8,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
   cofre, Sair da conta, último uso, login vencido) e testes (RF-6401..6403)
 - [x] T03 Cliente do Fabric e do OneLake, só leitura, erros do RF-6441, `fabric_address` (RF-6414), o Fabric falso e
   os testes (RF-6441, RF-6451)
-- [ ] T04 Leitor do Delta: log e checkpoints, recursos aceitos, column mapping, deletion vectors, leitura por faixas,
+- [x] T04 Leitor do Delta: log e checkpoints, recursos aceitos, column mapping, deletion vectors, leitura por faixas,
   partições e estatísticas, tipos; `tests/delta_build.py` (RF-6422, RF-6423, RF-6427)
 - [ ] T05 SQL endpoint: mssql-python com token, só leitura, consultas em T-SQL, lotes Arrow, tabelas do Warehouse; o
   SQL endpoint falso com DuckDB (RF-6422, RF-6426, RF-6427)
