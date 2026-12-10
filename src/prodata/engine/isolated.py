@@ -488,6 +488,12 @@ def run_node(
     """Roda a caixa no processo principal ou, quando há ganho (RF-5211), no processo separado."""
     from prodata.nodes.base import NodeOutput
 
+    if node.type == "code.python":  # sempre num processo novo, nunca no do programa (spec 065, RF-6521)
+        from prodata.nodes import python_box
+
+        return python_box.run_in_process(
+            runner, workflow, node, cfg, ctx, progress, flow_started, default_time_limit_s
+        )
     before = runner.cache.get(workflow.id, node.id)  # o tempo da execução anterior desta caixa
     force = bool(getattr(cfg, "isolate", False))
     has_node_limit = bool(getattr(cfg, "limit_seconds", 0) or getattr(cfg, "limit_memory_mb", 0))

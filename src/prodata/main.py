@@ -57,6 +57,7 @@ from prodata.services.audit import setup_audit
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
 from prodata.services.perf_settings import PerfSettings
+from prodata.services.python_approvals import PythonApprovals
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.source_catalog import SourceCatalog
@@ -134,7 +135,8 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
     catalog.downloads.after_download = partial(
         cnpj.finish, folders=datasets.folders, organization=organization
     )
-    return Services(
+    approvals = PythonApprovals(settings.storage_dir / "python" / "aprovacoes.json")  # spec 065
+    services = Services(
         settings=settings,
         datasets=datasets,
         cache=cache,
@@ -180,7 +182,10 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         catalog=catalog,
         perf=perf,
         sources=SourceCatalog(settings.storage_dir / "catalogo_fontes.json", datasets),
+        python_approvals=approvals,
     )
+    services.runner.python_approvals = approvals  # o runner confere antes de abrir o processo (RF-6511)
+    return services
 
 
 def _uses_removed_tools(workflow: Workflow) -> bool:

@@ -95,6 +95,10 @@ def node_refs(node_type: str, config: Any, extra_texts: list[str] | None = None)
                 walk(item)
 
     walk(config)
+    if node_type == "code.python" and isinstance(config, dict):  # constantes["nome"] no código (spec 065)
+        from prodata.nodes.python_box import constant_refs
+
+        found.update(constant_refs(str(config.get("codigo", ""))))
     for text in extra_texts or []:
         found.update(_refs_in(text, False))
     return found

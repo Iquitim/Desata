@@ -250,6 +250,8 @@ def summary(
             if not text:
                 continue
             item = {"kind": "formula", "detail": " ".join(text.split())[:120], "missing": False}
+        elif node.type == "code.python":  # a aprovação do código é à parte, por caixa (spec 065, RF-6516)
+            item = {"kind": "python", "detail": "roda código Python (pede aprovação)", "missing": False}
         elif node.type == "io.output_data":
             folder = str(cfg.get("folder") or "pasta padrão de exportações")
             template = f" · lê o modelo {cfg['template']}" if cfg.get("template") else ""

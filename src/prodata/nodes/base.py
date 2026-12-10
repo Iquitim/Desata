@@ -36,6 +36,7 @@ CATEGORIES: list[dict[str, str]] = [
     {"id": "control", "label": "Conferência e reúso"},
     {"id": "bi", "label": "BI e indicadores"},
     {"id": "ml", "label": "Machine Learning"},
+    {"id": "advanced", "label": "Avançado"},  # caixa Python (spec 065)
 ]
 
 
@@ -97,6 +98,8 @@ class Port:
     # Ponto de várias entradas (spec 060): as portas do mesmo grupo (in1, in2…) viram um ponto só na tela, e cada
     # fio ligado nele fica com a próxima porta livre. A ordem das entradas é o número da porta.
     group: str | None = None
+    # Rótulo vindo da configuração (spec 065): "nomes[1]" mostra o nome que a pessoa deu à saída, no lugar do número.
+    label_from: str | None = None
 
 
 def group_ports(group: str, count: int, title: str = "Entrada") -> list[Port]:

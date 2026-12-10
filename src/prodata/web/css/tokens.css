@@ -43,6 +43,7 @@
   --cat-control: #0e7490;
   --cat-bi: #b7740f;
   --cat-ml: #138496;
+  --cat-advanced: #3b5b85;
   --cat-org: #64748b;
 
   /* Paleta categórica de gráficos (ordem fixa, validada para daltonismo). */
@@ -132,6 +133,7 @@
     --cat-control: #f1fa8c;
     --cat-bi: #ffb86c;
     --cat-ml: #ff79c6;
+    --cat-advanced: #a9bde0;
     --cat-org: #a5adcb;
     --series-1: #8be9fd;
     --series-2: #ffb86c;
@@ -203,6 +205,7 @@
   --cat-control: #f1fa8c;
   --cat-bi: #ffb86c;
   --cat-ml: #ff79c6;
+  --cat-advanced: #a9bde0;
   --cat-org: #a5adcb;
   --series-1: #8be9fd;
   --series-2: #ffb86c;
@@ -245,4 +248,5 @@
 [data-category="control"] { --cat: var(--cat-control); }
 [data-category="bi"] { --cat: var(--cat-bi); }
 [data-category="ml"] { --cat: var(--cat-ml); }
+[data-category="advanced"] { --cat: var(--cat-advanced); }
 [data-category="org"] { --cat: var(--cat-org); }

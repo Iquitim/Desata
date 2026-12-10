@@ -43,6 +43,9 @@ def state(services: Services, workflow: Workflow) -> dict[str, Any]:
     )  # espaço da equipe: só o que mudou de sensível (spec 047, RF-4741)
     if only is not None:
         items = [i for i in items if i["node_id"] in only]
+    pending = set(services.python_approvals.pending(workflow))
+    for item in (i for i in items if i["kind"] == "python" and i["node_id"] not in pending):
+        item["detail"] = "roda código Python (já aprovado neste computador)"
     return {
         "protected": True,
         "summary": items,

@@ -7,9 +7,9 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 - [x] T02 Processo da caixa: `engine/python_child.py` e `engine/python_run.py` (pedido, Arrow, ambiente limpo,
   `entrada`/`saida`/`constantes`, conversões, mensagens, erros com a linha, por arquivo, limites e Parar) e os testes
   do motor (RF-6502, RF-6506, RF-6508, RF-6521..6523, RF-6532)
-- [ ] T03 Ferramenta `code.python`: portas (grupo de entradas, saídas com `when` e `label_from`), `PythonConfig`,
+- [x] T03 Ferramenta `code.python`: portas (grupo de entradas, saídas com `when` e `label_from`), `PythonConfig`,
   esquema da última execução, aviso na exportação para SQL (RF-6501, RF-6509, RF-6524)
-- [ ] T04 Aprovação: `services/python_approvals.py`, rotas, bloqueio no runner (executar, Testar, agendamento, linha
+- [x] T04 Aprovação: `services/python_approvals.py`, rotas, bloqueio no runner (executar, Testar, agendamento, linha
   de comando), colar caixa aprovada, pontos de atenção por `ast`, abertura protegida e testes (RF-6511..6516, RF-6536,
   RF-6557)
 - [ ] T05 Texto para o script: `ler_texto`/`ler_linhas`/`ler_bytes`, arquivos e pasta, rota do Texto do arquivo e

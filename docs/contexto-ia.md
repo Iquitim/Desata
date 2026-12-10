@@ -1050,6 +1050,25 @@ Entradas: nenhuma. Saídas: `M` (Modelo), `I` (Importância das variáveis).
 
 - `model` (""): Modelo. Um modelo da biblioteca deste computador: guardado por um Model Trainer ou importado de um arquivo .modelo
 
+### Avançado
+
+#### `code.python`: Python
+
+Seu código Python transforma as tabelas e os arquivos de texto em até 5 tabelas. Roda num processo separado e só depois de aprovado neste computador.
+
+Entradas: `in1` (Entrada 1, opcional), `in2` (Entrada 2, opcional), `in3` (Entrada 3, opcional), `in4` (Entrada 4, opcional), `in5` (Entrada 5, opcional). Saídas: `out1` (Saída 1), `out2` (Saída 2, conforme a configuração), `out3` (Saída 3, conforme a configuração), `out4` (Saída 4, conforme a configuração), `out5` (Saída 5, conforme a configuração).
+
+- `codigo` ("# entrada[1] é a tabela que chega na entrada #1 (polars). Devolva com saida[1] = tabela.\ntabela = entrada[1]\nsaida[1] = tabela\n"): Código
+- `saidas` (1): Saídas. De 1 a 5
+- `nomes` ([]): Nomes
+- `formato` ("polars"): Tabelas em. Opções: `polars`, `pandas`
+- `arquivos` ([]): Arquivos
+- `por_arquivo` (false): Por arquivo
+- `bibliotecas` ([]): Bibliotecas
+  - `nome` (""): Nome
+  - `versao` (""): Versao
+- `amostra` (1000): Amostra. De 10 a 1000000
+
 ### Ferramentas antigas
 
 Ainda abrem em fluxos antigos, mas não use em caixas novas: `io.database_input`, `io.input_folder`.

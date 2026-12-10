@@ -159,6 +159,12 @@ def _translate(
     translator = SQL_REGISTRY.get(node.type)
     if spec is None:
         return NO_SQL, f"Ferramenta desconhecida: {node.type}", {}
+    if translator is None and node.type == "code.python":  # spec 065, RF-6524
+        return (
+            NO_SQL,
+            "A caixa Python roda código Python: não tem equivalente em SQL. Exporte o resto do fluxo.",
+            {},
+        )
     if translator is None:
         return NO_SQL, f"{spec.name} não tem equivalente em SQL.", {}
     try:

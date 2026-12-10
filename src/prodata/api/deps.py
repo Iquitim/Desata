@@ -20,6 +20,7 @@ from prodata.scheduling.service import SchedulingService
 from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
 from prodata.services.perf_settings import PerfSettings
+from prodata.services.python_approvals import PythonApprovals
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.source_catalog import SourceCatalog
@@ -53,6 +54,7 @@ class Services:
     catalog: CatalogService
     perf: PerfSettings  # spec 054: o perfil do programa e a memória para os resultados
     sources: SourceCatalog  # spec 066: colunas, linhas e quando cada fonte foi lida
+    python_approvals: PythonApprovals  # spec 065: códigos Python aprovados neste computador
 
 
 def get_services(request: Request) -> Services:

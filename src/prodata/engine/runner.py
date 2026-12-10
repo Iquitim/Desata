@@ -156,6 +156,7 @@ class WorkflowRunner:
         # Catálogo de dados públicos (spec 049): pasta do catálogo; feriados da equipe num fluxo do espaço.
         self.catalog_root = catalog_root
         self.storage_dir = storage_dir
+        self.python_approvals: Any = None  # códigos Python aprovados neste computador (spec 065)
         self.team_holidays: Any = None
         self.memory_ok: frozenset[str] = frozenset()  # liberadas para passar de 1/4 da memória (spec 049)
         # Spec 033: estado das caixas entre execuções, biblioteca (subfluxos) e chave do Mask.
@@ -412,10 +413,9 @@ class WorkflowRunner:
                 "dica": exc.tip,
                 "grande_volume": exc.large,  # o botão Usar o modo grande volume (spec 053)
             }
-        if isinstance(
-            exc, limits.LimitExceededError
-        ):  # sugestão e link para mudar o limite (spec 052, RF-5234)
-            extra.update(exc.extra_dict())
+        # Limite (spec 052) e aprovação do código Python (spec 065): o que a tela precisa para oferecer a saída.
+        if callable(more := getattr(exc, "extra_dict", None)):
+            extra.update(more())
         return NodeResult(
             status="error",
             error=friendly.message,

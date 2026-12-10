@@ -18,6 +18,7 @@ from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
     prep_multirow_sql,
     prep_sql,
     public_data,
+    python_box,
     quality,
     quality_sql,
     reshape,
