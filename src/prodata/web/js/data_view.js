@@ -15,7 +15,7 @@ import { addPublicNode } from './public_data_box.js';
 import { refreshSaved } from './public_news.js';
 import { PUBLIC_PREFIX, publicSavedDetail, publicSection, savePublic } from './public_saved.js';
 import { sourceDetail } from './data_detail.js';
-import { refreshCatalog, scanCatalogOnce } from './data_catalog.js';
+import { refreshCatalog, scanCatalog } from './data_catalog.js';
 import { markOpened, organizedList } from './data_folders.js';
 import { prefs, savePrefs } from './data_prefs.js';
 import { refreshTabUsage } from './flow_usage.js';
@@ -357,6 +357,7 @@ export function initDataView(el, opts) {
   on('data:open', (key) => { openInData(key); renderDataView(); }); // o detalhe de uma aba abre o arquivo, e vice-versa (spec 056)
   on('pdfs', () => refreshKeepingEditor());
   on('catalog', () => refreshKeepingEditor()); // as colunas e as linhas das fontes (spec 066)
+  on('datasets', () => { scanCatalog(); }); // um arquivo enviado ou trocado com o programa aberto entra no catálogo
   on('numbers', () => refreshKeepingEditor());
   on('sources', () => refreshKeepingEditor()); // o que falta neste computador (spec 040)
 }
@@ -365,6 +366,6 @@ export function initDataView(el, opts) {
 export async function showDataView() {
   renderDataView();
   await Promise.all([refreshUsage(), refreshTeamDefinitions(), refreshSaved(), refreshTabUsage(), refreshCatalog()]); // as abas: Por fluxo (spec 061)
-  scanCatalogOnce(); // os arquivos que mudaram são lidos em segundo plano (spec 066)
+  scanCatalog(); // os arquivos novos ou que mudaram são lidos em segundo plano (spec 066)
   renderDataView();
 }

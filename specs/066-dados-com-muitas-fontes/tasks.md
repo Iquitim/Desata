@@ -8,5 +8,5 @@
 - [x] T06 Subpastas na tela: árvore, nova subpasta, arrastar pasta para dentro, Recolher e Abrir tudo, contagem e alerta, Ver só esta pasta; no seletor de fonte e no painel Fontes (RF-6611..6614)
 - [x] T07 Séries na tela: a linha da série, a ordem do calendário, os buracos, Empilhar todos, Marcar todos, Separar e desligar (RF-6621..6623)
 - [x] T08 Recentes, Arquivadas e a sugestão de arquivar (RF-6641..6643)
-- [ ] T09 Testes, mutação, conferência de tela com 300 e 2.000 fontes nas duas marcas e suíte completa (RF-6651, RF-6652)
-- [ ] T10 Guia e prints; manual e `contexto-ia.md` (RF-6653). PDFs no fechamento da 1.0.0
+- [x] T09 Testes, mutação, conferência de tela com 300 e 2.000 fontes nas duas marcas e suíte completa (RF-6651, RF-6652)
+- [x] T10 Guia e prints; manual e `contexto-ia.md` (RF-6653). PDFs no fechamento da 1.0.0

@@ -426,7 +426,7 @@
   </figure>
   <h3>Organizar em pastas</h3>
   <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="organizar">Mostrar onde fica</button></div>
-  <p>Com muitas fontes, agrupe por <strong>assunto</strong>: uma pasta <em>Vendas</em>, outra <em>Metas e indicadores</em>, outra <em>Numerário</em>. Uma pasta junta fontes de qualquer tipo, como o arquivo, a consulta do banco e a API do mesmo tema. Crie com <strong>Nova pasta</strong>, no fim da lista, e <strong>arraste os cartões</strong> até ela. Para levar várias de uma vez, marque-as (veja <em>Várias fontes de uma vez</em>, logo abaixo) e use <em>Mover para</em> na barra que aparece. O botão direito no cartão também move e fixa.</p>
+  <p>Com muitas fontes, agrupe por <strong>assunto</strong>: uma pasta <em>Vendas</em>, outra <em>Metas e indicadores</em>, outra <em>Numerário</em>. Uma pasta junta fontes de qualquer tipo, como o arquivo, a consulta do banco e a API do mesmo tema. Crie com <strong>Nova pasta</strong>, no fim da lista, e <strong>arraste as fontes</strong> até ela. Dentro de uma pasta cabem <strong>subpastas</strong>, até três níveis (<em>Financeiro › Fechamento › 2026</em>): use <em>Nova subpasta…</em> no menu <strong>⋯</strong> da pasta, ou arraste uma pasta para dentro de outra. Para levar várias de uma vez, marque-as (veja <em>Várias fontes de uma vez</em>, logo abaixo) e use <em>Mover para</em> na barra que aparece. O botão direito no cartão também move e fixa.</p>
   <figure>
     <div class="frame"><img src="../../src/prodata/web/manual/img/dados-pastas.png" alt="Vista Dados organizada em pastas"></div>
     <figcaption>Fontes por assunto, com uma fixada no topo. A fonte aberta tem nome de exibição, descrição e responsável.</figcaption>
@@ -439,11 +439,12 @@
   </figure>
   <table>
     <tr><th>Na lista</th><th>Para que serve</th></tr>
-    <tr><td class="tool">Pastas · Tipos · Fluxos</td><td>Agrupa por assunto, por tipo de fonte ou pelos fluxos que usam cada fonte. Em <em>Tipos</em>, cada cartão mostra a pasta dele.</td></tr>
+    <tr><td class="tool">Lista · Cartões</td><td>Os dois botões ao lado da busca. A <em>Lista</em> põe uma fonte por linha, com colunas; os <em>Cartões</em> mostram mais de cada uma. Com 30 fontes ou mais, a vista já abre na Lista (veja <em>Muitas fontes</em>, logo abaixo).</td></tr>
+    <tr><td class="tool">Agrupar por</td><td>No botão à direita, que mostra o jeito de agora: <em>Pastas</em> (por assunto), <em>Tipos</em> (arquivo, banco, API…) ou <em>Fluxos</em> (quem usa cada fonte).</td></tr>
     <tr><td class="tool">Com problema</td><td>Só o que precisa de atenção: arquivo não encontrado, conexão sem senha, segredo ou token faltando, carga do Jira parada.</td></tr>
     <tr><td class="tool">Sem uso</td><td>Fontes que nenhum fluxo da biblioteca lê: candidatas a limpeza.</td></tr>
     <tr><td class="tool">Fixadas</td><td>As fontes do dia a dia, sempre no topo, com uma estrela.</td></tr>
-    <tr><td class="tool">Ordem</td><td><em>Nome</em>, <em>Mais usadas</em> (em mais fluxos) ou <em>Mais recentes</em> (arquivo modificado ou fonte aberta há pouco).</td></tr>
+    <tr><td class="tool">Ordenar por</td><td>No mesmo botão: <em>Nome</em>, <em>Mais usadas</em> (em mais fluxos), <em>Mais recentes</em> (aberta ou usada há pouco), <em>Atualizada</em>, <em>Tamanho</em>, <em>Linhas</em>, <em>Tipo</em> ou <em>Pasta</em>, e <em>Inverter a ordem</em>. Na Lista, um clique no título da coluna faz o mesmo.</td></tr>
   </table>
   <figure class="m50" style="max-width:36%">
     <div class="frame"><img src="../../src/prodata/web/manual/img/dados-nova-pasta.png" alt="Janela de nova pasta"></div>
@@ -489,12 +490,59 @@
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-por-fluxo.png" alt="Vista Dados agrupada por fluxo"></div><figcaption>A aba aberta, ainda não salva, já conta: a fonte de fevereiro aparece nela antes de qualquer fluxo salvo.</figcaption></figure>
   </div>
+  <h3>Muitas fontes</h3>
+  <div class="manual-only m-acts"><button type="button" class="manual-only m-act" data-show="organizar">Mostrar onde fica</button></div>
+  <p>Com dezenas ou centenas de fontes, a <strong>Lista</strong> mostra uma fonte por linha, com <em>Tipo</em>, <em>Usada por</em>, <em>Atualizada</em>, <em>Tamanho</em>, <em>Linhas</em> e <em>Pasta</em>. A partir de <strong>30 fontes</strong> a vista já abre nela; os botões ao lado da busca trocam entre Lista e Cartões, e o {{produto}} lembra a escolha. Sem fonte aberta e com 20 fontes ou mais, a Lista ocupa a tela toda, com todas as colunas. Clique numa fonte e ela vai para o lado, mais estreita, só com o nome e em quantos fluxos é usada. O botão de ampliar, no alto, traz a tela toda de volta, e <kbd>Esc</kbd> volta.</p>
+  <figure>
+    <div class="frame"><img src="../../src/prodata/web/manual/img/dados-lista.png" alt="Lista ampliada com pastas, subpastas e colunas"></div>
+    <figcaption>A Lista sem fonte aberta: Recentes no topo, Financeiro › Fechamento › 2026 e os doze fechamentos do ano numa linha só.</figcaption>
+  </figure>
+  <ul>
+    <li><strong>Colunas:</strong> clique no título para ordenar por ela, e de novo para inverter. O botão no fim do cabeçalho escolhe quais aparecem. Arraste a <strong>divisória</strong> entre a lista e o detalhe para mais colunas caberem ao lado; dois cliques nela voltam à largura padrão.</li>
+    <li><strong>Pastas abertas e recolhidas:</strong> clique na pasta para recolher. O {{produto}} lembra como cada uma ficou. <em>Recolher tudo</em> e <em>Abrir tudo</em> ficam no botão de agrupar. Uma pasta recolhida com alguma fonte com problema ganha um ponto vermelho.</li>
+    <li><strong>Ver só esta pasta</strong>, no menu <strong>⋯</strong>: a lista mostra só ela e as subpastas, com o caminho no alto e <em>Voltar</em>.</li>
+    <li><strong>Recentes:</strong> as últimas oito fontes que você abriu ou pôs num fluxo, numa faixa no topo. Um clique abre.</li>
+  </ul>
+  <div class="side">
+    <div>
+      <p><strong>Arquivos do mesmo jeito viram uma série.</strong> <code>fechamento_2026-01.csv</code> a <code>fechamento_2026-12.csv</code> aparecem numa linha só, recolhida, com quantos arquivos são e de que mês a que mês. Se faltar um no meio, a linha avisa: <em>falta: jul/2026</em>. Abra a série para ver os arquivos, cada um com o mês ao lado do nome. O menu da série tem:</p>
+      <ul>
+        <li><strong>Empilhar todos no fluxo:</strong> um <em>Input Data</em> por arquivo e um <em>Union</em> juntando todos;</li>
+        <li><strong>Marcar todos</strong>, para mover ou arquivar de uma vez;</li>
+        <li><strong>Separar esta série</strong>, para ver os arquivos soltos. Para nenhuma virar série, desligue <em>Juntar arquivos em séries</em> no botão de agrupar.</li>
+      </ul>
+      <p>A série nasce com três arquivos ou mais e reconhece números (<code>_01</code>, <code>_02</code>), meses (<code>_jan</code>, <code>_fev</code>), mês e ano (<code>2026-01</code>, <code>jan2026</code>) e datas (<code>2026-01-31</code>). Os arquivos continuam sendo fontes separadas: os fluxos não mudam.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-serie.png" alt="Série de arquivos aberta, com o menu"></div><figcaption>Onze fechamentos de 2026: julho não está lá, e a série avisa.</figcaption></figure>
+  </div>
+  <p><strong>Buscar e filtrar.</strong> A busca acha a fonte pelo nome, pelo nome de exibição, pela descrição, pelo responsável, pela pasta, pelo fluxo que a usa e pelas <strong>colunas</strong>: digite <em>vencimento</em> e aparecem as fontes com uma coluna assim. Cada linha diz onde achou (<em>coluna: vencimento</em>), com o trecho em destaque. Para buscar só nas colunas, escreva <code>coluna:cnpj</code>; junto com outra palavra, como <code>fechamento coluna:cnpj</code>, valem as duas. Na linha de baixo ficam os filtros: <em>Com problema</em>, <em>Sem uso</em> e <em>Fixadas</em>, e os menus <em>Tipo</em>, <em>Fluxo</em> e <em>Atualizada</em> (hoje, nesta semana, há mais de 30 ou de 90 dias). Eles se somam, e cada filtro ligado vira uma etiqueta com <strong>×</strong>. A contagem diz quantas sobraram, como <em>2 de 33 fontes</em>, e <em>Limpar filtros</em> tira tudo.</p>
+  <figure>
+    <div class="frame"><img src="../../src/prodata/web/manual/img/dados-filtros.png" alt="Busca por coluna com o filtro Tipo Arquivo"></div>
+    <figcaption>Os arquivos com a coluna vencimento: dois de 33, com o trecho achado em destaque.</figcaption>
+  </figure>
+  <p>As colunas e as linhas vêm de quando um fluxo leu a fonte. Os arquivos o {{produto}} lê sozinho, em segundo plano, assim que entram ou mudam: só os nomes das colunas e a contagem de linhas, nunca os valores. Bancos, APIs e consultas do Jira entram na busca por coluna depois da primeira execução.</p>
+  <div class="side">
+    <div>
+      <p><strong>Arquivar tira da lista sem excluir.</strong> A fonte de um projeto encerrado ou o relatório do ano passado: no menu da fonte, ou na barra das marcadas, use <strong>Arquivar</strong>. Ela sai das pastas e vai para o grupo <strong>Arquivadas</strong>, recolhido no fim da lista. Os fluxos que a usam continuam funcionando, e ela continua aparecendo no <em>Input Data</em>.</p>
+      <ul>
+        <li>A busca e os filtros deixam as arquivadas de fora. Ligue <em>Incluir arquivadas</em> para procurar nelas também.</li>
+        <li><strong>Desarquivar</strong> devolve a fonte para a pasta em que estava.</li>
+        <li>Quando há 10 fontes ou mais sem uso em nenhum fluxo e paradas há mais de 90 dias, uma linha discreta sugere revisar, no máximo uma vez por semana. <em>Revisar</em> mostra só elas; a decisão é sua.</li>
+      </ul>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/dados-arquivadas.png" alt="Menu da fonte com Arquivar e o grupo Arquivadas"></div><figcaption>As pastas recolhidas, o menu com Arquivar e, no fim, as três arquivadas.</figcaption></figure>
+  </div>
+  <figure>
+    <div class="frame"><img src="../../src/prodata/web/manual/img/dados-lista-lado.png" alt="Fonte aberta com a Lista estreita ao lado"></div>
+    <figcaption>Com uma fonte aberta, a Lista fica ao lado, só com o nome e o uso. A divisória entre as duas aumenta a lista.</figcaption>
+  </figure>
+  <div class="callout ok"><strong>Com 2.000 fontes também</strong>A Lista só desenha as linhas que estão na tela, e a busca e os filtros respondem enquanto você digita. Marcar com <kbd>Shift</kbd>+clique, <kbd>Ctrl</kbd>+<kbd>A</kbd> e o retângulo do mouse funcionam na Lista do mesmo jeito que nos Cartões.</div>
   <h3>Escolher a fonte no Input Data</h3>
   <div class="side">
     <div>
       <p>No <em>Input Data</em>, a fonte aparece num <strong>cartão</strong>: o nome que você deu na vista Dados, o tipo e o tamanho. <strong>Trocar</strong> abre uma janela como a de abrir arquivo do Windows:</p>
       <ul>
-        <li>à esquerda, as <strong>pastas da vista Dados</strong>, as fixadas, as recentes e os tipos (arquivo, pasta, PDF, banco, API, Jira);</li>
+        <li>à esquerda, as <strong>pastas da vista Dados</strong>, com as subpastas, as fixadas, as recentes, os tipos (arquivo, pasta, PDF, banco, API, Jira) e as arquivadas;</li>
         <li>no centro, a lista com <strong>busca</strong> por nome, descrição, pasta ou fluxo, e em quantos fluxos cada fonte é usada;</li>
         <li>à direita, a <strong>prévia</strong> das primeiras linhas.</li>
       </ul>

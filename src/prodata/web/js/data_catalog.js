@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { emit } from './store.js';
 
 export const catalog = { entries: {}, loaded: false };
-let scanned = false;
+let scanning = null;
 
 export async function refreshCatalog() {
   try {
@@ -15,14 +15,30 @@ export async function refreshCatalog() {
   } catch { /* sem catálogo, a busca por coluna só não acha nada */ }
 }
 
-/** Uma vez por sessão, pede ao servidor para ler os arquivos que mudaram, e busca de novo quando ele termina. */
-export async function scanCatalogOnce() {
-  if (scanned) return;
-  scanned = true;
-  try {
-    const { pending } = await api.scanCatalog();
-    if (pending) setTimeout(refreshCatalog, Math.min(15000, 1500 + pending * 300));
-  } catch { /* fica com o que já está guardado */ }
+/**
+ * Pede ao servidor para ler os arquivos novos ou que mudaram, e busca o catálogo de novo enquanto ele lê. Vale ao
+ * abrir a vista e a cada mudança nos arquivos (um arquivo enviado com o programa aberto também ganha colunas e
+ * linhas). Para quando não falta nada ou quando uma leitura inteira não diminui o que falta: um arquivo que não abre
+ * fica de fora.
+ */
+export function scanCatalog() {
+  if (scanning) return scanning;
+  scanning = (async () => {
+    try {
+      let left = Infinity;
+      for (let turn = 0; turn < 60; turn += 1) {
+        const { pending, started } = await api.scanCatalog();
+        if (!pending) break;
+        await new Promise((ok) => { setTimeout(ok, Math.min(6000, 1200 + pending * 250)); });
+        await refreshCatalog();
+        // `started`: a leitura que acabou de rodar começou nesta volta; se nem assim falta menos, o que sobrou não abre
+        if (started && pending >= left) break;
+        left = Math.min(left, pending);
+      }
+    } catch { /* fica com o que já está guardado */ }
+    scanning = null;
+  })();
+  return scanning;
 }
 
 const entryOf = (source) => (source.usageKey ? catalog.entries[source.usageKey] : null);

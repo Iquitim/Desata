@@ -243,6 +243,15 @@ def _group(pg: Page, title: str):
     return pg.locator(".dl-body .dl-group", has=pg.locator("strong", has_text=title)).first
 
 
+def _catalog_done(pg: Page) -> None:
+    """Espera o servidor terminar de ler os arquivos para o catálogo (até 60 s)."""
+    pg.evaluate(
+        """async () => { for (let i = 0; i < 60; i += 1) {
+          const s = await (await fetch('/api/sources/catalog/scan', { method: 'POST' })).json();
+          if (!s.pending) return; await new Promise((ok) => setTimeout(ok, 1000)); } throw new Error('catálogo não terminou'); }"""
+    )
+
+
 def _narrow(pg: Page) -> None:
     """Fecha a Lista ampliada e a sugestão, para a lista ficar ao lado do detalhe."""
     if pg.evaluate("() => document.querySelector('.data-view').classList.contains('dv-wide')"):
@@ -256,11 +265,7 @@ def _narrow(pg: Page) -> None:
 def filtros(pg: Page) -> None:
     """RF-6631..6633: a busca por coluna com contagem e destaque, os filtros Tipo e Atualizada em etiquetas, Limpar."""
     _seed(pg)
-    pg.evaluate("() => fetch('/api/sources/catalog/scan', { method: 'POST' })")
-    pg.wait_for_function(
-        "() => fetch('/api/sources/catalog').then((r) => r.json()).then((c) => Object.keys(c.entries).length >= 280)",
-        timeout=60000,
-    )
+    _catalog_done(pg)
     _data_view(pg)
     box = pg.locator(".dv-list input[type=search]")
     box.fill("coluna:cnpj")
@@ -309,6 +314,37 @@ def filtros(pg: Page) -> None:
         pg.locator(".dl-tag").count() == 0 and not pg.locator(".dl-count").count(),
         "",
     )
+
+
+def catalogo(pg: Page) -> None:
+    """RF-6632: um arquivo enviado com a vista aberta ganha linhas e colunas sozinho, sem reabrir o programa."""
+    _seed(pg)
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    pg.wait_for_timeout(300)
+    _data_view(pg)  # abrir a vista pede a leitura dos arquivos; ela termina antes do envio
+    # o arquivo novo não pode pegar carona na leitura de quando a vista abriu
+    _catalog_done(pg)
+    pg.wait_for_timeout(8000)
+    pg.evaluate(
+        """async () => { const fd = new FormData();
+          const text = 'bandeira_cartao,valor\\n' + Array.from({ length: 57 }, (_, i) => `visa,${i}`).join('\\n') + '\\n';
+          fd.append('file', new File([text], 'conciliacao_cartao.csv', { type: 'text/csv' })); fd.append('overwrite', 'true');
+          await fetch('/api/datasets', { method: 'POST', body: fd }); await window.__DS.refreshDatasets(); }"""
+    )
+    box = pg.locator(".dv-list input[type=search]")
+    box.fill("coluna:bandeira_cartao")
+    found = pg.wait_for_function(
+        "() => document.querySelector('.dl-body .dl-item[data-key=\"file:conciliacao_cartao.csv\"]')",
+        timeout=20000,
+    )
+    check("o arquivo enviado agora é achado pela coluna", bool(found), "conciliacao_cartao.csv")
+    rows = pg.evaluate(
+        """() => [...document.querySelectorAll('.dl-body .dl-item[data-key="file:conciliacao_cartao.csv"] .dl-cell')]
+          .map((c) => c.textContent.trim())"""
+    )
+    check("e a coluna Linhas mostra quantas tem", "57" in rows, rows)
+    box.fill("")
+    pg.wait_for_timeout(300)
 
 
 def subpastas(pg: Page) -> None:
@@ -663,6 +699,7 @@ CHECKS_066 = {
     "sugestao": sugestao,
     "lista": lista,
     "filtros": filtros,
+    "catalogo": catalogo,
     "subpastas": subpastas,
     "series": series,
     "arquivadas": arquivadas,

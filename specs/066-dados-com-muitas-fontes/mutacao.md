@@ -55,3 +55,6 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T08 | Sugestão de arquivar só com 100 paradas | `sugestao` |
 | T08 | Arquivada também na pasta, com Incluir arquivadas. Escapou na primeira rodada; entrou a busca com Incluir arquivadas, que agora abre o grupo Arquivadas sozinho | `arquivadas` |
 | T08 | Com Incluir arquivadas, o grupo Arquivadas continua fechado na busca | `arquivadas` |
+| T10 | A vista não pede a leitura quando os arquivos mudam: o arquivo enviado com o programa aberto fica sem colunas e sem linhas. Achado ao gerar os prints do guia; a conferência nova escapava porque esperava a leitura de abertura com uma promessa (que passa na hora) e o arquivo pegava carona nela; corrigida | `catalogo` |
+| T10 | A leitura só é pedida uma vez por sessão (como era antes da correção) | `catalogo` |
+| T10 | Para depois da primeira volta, sem buscar o catálogo de novo quando a leitura termina | `catalogo` |
