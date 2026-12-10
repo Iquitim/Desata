@@ -50,6 +50,8 @@ class SqlContext:
     apis: ApiStore | None = None
     # Nome da caixa ligada em cada porta (spec 060): a coluna de origem do Union com o nome da caixa.
     labels: dict[str, str] = field(default_factory=dict)
+    # Spec 062: as edições de feriados que a execução usa (da pessoa ou da equipe), para os dias úteis no SQL.
+    holiday_edits: Any = None
 
     def input(self, port: str = "in") -> SqlInput:
         if port not in self.inputs:

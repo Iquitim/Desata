@@ -515,6 +515,45 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
 - `expression` (""): Expressão [fórmula]. Aparece se `recipe` em custom. Use [Row-1:coluna] para a linha anterior e [Row+1:coluna] para a seguinte. Na própria coluna, [Row-1:…] usa o valor já calculado. Ex.: IF IsNull([uf]) THEN [Row-1:uf] ELSE [uf] ENDIF
 - `missing` ("null"): Linha que não existe vale. Opções: `null`, `empty`. Aparece se `recipe` em custom, fill, diff, pct, prev, next, changed. Antes da primeira ou depois da última linha
 
+#### `prep.datetime`: DateTime
+
+Data e hora sem fórmula: converter texto, separar em partes, tempo entre duas, somar tempo, arredondar, juntar data e hora, faixas de horário e horário comercial.
+
+Entradas: `in` (Entrada). Saídas: `out` (Saída).
+
+- `recipe` ("convert"): O que você quer fazer?. Opções: `convert`, `parts`, `diff`, `shift`, `round`, `combine`, `bands`, `business`
+- `column` (""): Coluna [nome de coluna]. Aparece se `recipe` em convert, parts, shift, round, bands
+- `format` ("auto"): Formato. Aparece se `recipe` em convert. Automático: o programa acha o formato nas primeiras linhas. Ou escreva um, como %d/%m/%Y %H:%M
+- `result_type` ("Datetime"): Tipo do resultado. Opções: `Date`, `Datetime`, `Time`, `Duration`. Aparece se `recipe` em convert
+- `parts` ([{"part": "date", "name": ""}, {"part": "hour", "name": ""}]): Partes. Aparece se `recipe` em parts
+  - `part` ("year"): Parte. Opções: `date`, `time`, `year`, `month`, `month_name`, `day`, `weekday`, `weekday_name`, `week`, `quarter`, `hour`, `minute`, `year_month`
+  - `name` (""): Nome da coluna
+- `start` (""): Início [nome de coluna]. Aparece se `recipe` em diff, business
+- `end_now` (false): Até agora. Aparece se `recipe` em diff. O fim é o momento em que o fluxo roda
+- `end` (""): Fim [nome de coluna]. Aparece se `recipe` em diff, business. No horário comercial, vazio = dentro ou fora do expediente para o início
+- `unit` ("hours"): Resultado em. Opções: `minutes`, `hours`, `days`, `duration`. Aparece se `recipe` em diff, business
+- `business_days` (false): Só dias úteis. Aparece se `recipe` em diff. Conta os dias úteis do início até o fim, sem fins de semana e feriados
+- `amount` (1.0): Quanto. Aparece se `recipe` em shift
+- `amount_column` (""): Ou a quantidade de uma coluna [nome de coluna]. Aparece se `recipe` em shift
+- `shift_unit` ("days"): Unidade. Opções: `seconds`, `minutes`, `hours`, `days`, `business_days`, `weeks`, `months`, `years`. Aparece se `recipe` em shift
+- `period` ("hour"): Período. Opções: `minute`, `5min`, `15min`, `30min`, `hour`, `day`, `week`, `month`. Aparece se `recipe` em round
+- `round_mode` ("start"): Como. Opções: `start`, `nearest`. Aparece se `recipe` em round
+- `date_column` (""): Coluna da data [nome de coluna]. Aparece se `recipe` em combine
+- `time_column` (""): Coluna da hora [nome de coluna]. Aparece se `recipe` em combine
+- `empty_time` ("midnight"): Hora vazia. Opções: `midnight`, `null`. Aparece se `recipe` em combine
+- `bands` ([{"name": "Madrugada", "start": "00:00"}, {"name": "Manhã", "start": "06:00"}, {"name": "Tarde", "start": "12:00"}, {"name": "Noite", "start": "18:00"}]): Faixas. Aparece se `recipe` em bands. Cada faixa vai do seu começo até o começo da próxima; a última vai até a meia-noite
+  - `name` (""): Nome
+  - `start` ("00:00"): Começa às
+- `schedule` ([{"day": 0, "on": true, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 1, "on": true, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 2, "on": true, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 3, "on": true, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 4, "on": true, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 5, "on": false, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}, {"day": 6, "on": false, "start": "08:00", "end": "18:00", "lunch_start": "", "lunch_end": ""}]): Expediente. Aparece se `recipe` em business
+  - `day` (0): Dia. De 0 a 6
+  - `on` (true): Tem expediente
+  - `start` ("08:00"): Entrada
+  - `end` ("18:00"): Saída
+  - `lunch_start` (""): Almoço de
+  - `lunch_end` (""): Almoço até
+- `place` ("BR"): Feriados de. Aparece se `recipe` em diff, shift, business. BR, a sigla da UF ou o código do município (7 dígitos), como na caixa de feriados
+- `target` (""): Nome da coluna nova. Vazio = um nome sugerido. Na conversão, vazio troca a própria coluna
+
 #### `prep.cleanse`: Data Cleansing
 
 Limpeza comum em um passo: espaços, texto vazio, caixa e substituição de nulos.

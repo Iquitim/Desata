@@ -50,3 +50,24 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T08 | Pelo dia com a data anterior mais próxima ignorado (memória e SQL) | `test_join_time::test_pelo_dia_com_data_anterior_mais_proxima_diz_o_que_fazer` |
 | T08 | Summarize no SQL soma INTERVAL direto (o DuckDB recusa) | `test_join_time::test_resumo_soma_a_duracao_e_tira_a_media_da_hora` |
 | T08 | Média da hora no SQL volta como duração | `test_join_time::test_resumo_soma_a_duracao_e_tira_a_media_da_hora` |
+| T09 | Tempo útil sem descontar o almoço (motor) | `test_datetime_tool::test_sql_igual_ao_motor[business-abre-fecha-minutes]` |
+| T09 | Tempo útil sem pular feriado (motor) | `test_datetime_tool::test_sql_igual_ao_motor[business-abre-fecha-duration]` |
+| T09 | Tempo útil com o fim antes do início positivo | `test_datetime_tool::test_sql_igual_ao_motor[business-abre-fecha-duration]` |
+| T09 | Dentro do expediente sem tirar o almoço: escapou na primeira rodada (nenhum instante no almoço); entrou a tabela INSTANTES | `test_datetime_tool::test_dentro_do_expediente_no_almoco_na_saida_e_no_feriado` |
+| T09 | A hora da saída ainda dentro do expediente | `test_datetime_tool::test_dentro_do_expediente_no_almoco_na_saida_e_no_feriado` |
+| T09 | Dias úteis ao contrário como o Polars conta (não simétrico) | `test_datetime_tool::test_sql_igual_ao_motor[diff-dia-fecha-True]` |
+| T09 | Somar dias úteis a partir do sábado com o arredondamento para a frente | `test_datetime_tool::test_sql_igual_ao_motor[shift-abre-3-business_days]` |
+| T09 | Formato que nada acrescenta entra na lista | `test_datetime_tool::test_formatos_achados_nas_primeiras_linhas[values2-Date-expected2]` |
+| T09 | Arredondar para o mais próximo sem o meio período | `test_datetime_tool::test_sql_igual_ao_motor[round-abre-week-nearest]` |
+| T09 | Hora vazia não vira 00:00 ao juntar data e hora | `test_datetime_tool::test_sql_igual_ao_motor[combine-dia-hora_txt]` |
+| T09 | Faixas de horário testadas na ordem errada | `test_datetime_tool::test_sql_igual_ao_motor[bands-abre]` |
+| T09 | Hora somada sem voltar depois da meia-noite | `test_datetime_tool::test_grande_volume_igual_a_memoria[shift-entrada-2-hours]` |
+| T09 | SQL do tempo útil sem o almoço | `test_datetime_tool::test_sql_igual_ao_motor[business-abre-fecha-minutes]` |
+| T09 | SQL dos dias úteis contando o dia do fim | `test_datetime_tool::test_sql_igual_ao_motor[diff-dia-fecha-True]` |
+| T09 | SQL de somar dias úteis contando o próprio dia | `test_datetime_tool::test_sql_igual_ao_motor[shift-abre-3-business_days]` |
+| T09 | SQL só com o primeiro formato achado: escapou na primeira rodada; entrou a coluna de horas em formatos misturados | `test_datetime_tool::test_hora_com_formatos_misturados_no_motor_e_no_sql` |
+| T09 | SQL do mês mais próximo sempre no início do mês | `test_datetime_tool::test_sql_igual_ao_motor[round-abre-month-nearest]` |
+| T09 | SQL do dentro/fora sem o feriado: escapou na primeira rodada; entrou a Sexta-feira Santa | `test_datetime_tool::test_dentro_do_expediente_no_almoco_na_saida_e_no_feriado` |
+| T09 | Plano SQL sem as edições de feriados | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |
+| T09 | Caixa sem as edições de feriados | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |
+| T09 | Edições da equipe ignoradas (só as da pessoa) | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |

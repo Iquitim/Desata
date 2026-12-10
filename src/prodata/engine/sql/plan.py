@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import duckdb
 import polars as pl
@@ -57,6 +58,7 @@ class Env:
     # O resultado guardado ainda corresponde à configuração atual da caixa?
     fresh: Callable[[str], bool] = lambda _node: False
     apis: ApiStore | None = None
+    holiday_edits: Callable[[], Any] = lambda: None  # spec 062: os mesmos feriados da execução
 
 
 @dataclass
@@ -164,7 +166,15 @@ def _translate(
         from prodata.engine.node_context import input_labels  # o mesmo nome que a execução usa
 
         labels = input_labels(workflow, node_id)
-        ctx = SqlContext(inputs, env.datasets, env.queries, _sample(env, workflow, node_id), env.apis, labels)
+        ctx = SqlContext(
+            inputs,
+            env.datasets,
+            env.queries,
+            _sample(env, workflow, node_id),
+            env.apis,
+            labels,
+            env.holiday_edits(),
+        )
         return OK, "", translator(ctx, cfg)
     except NoTranslationError as exc:
         return NO_SQL, str(exc), {}

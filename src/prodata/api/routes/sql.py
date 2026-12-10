@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from prodata.api.deps import Services, ServicesDep
 from prodata.domain.workflow import ID_PATTERN, Workflow
+from prodata.engine import business_time
 from prodata.engine.graph import GraphError
 from prodata.engine.sql.dialects import Dialect, convert_parts
 from prodata.engine.sql.fragment import slug
@@ -51,6 +52,7 @@ def _env(services: Services, workflow: Workflow, expanded: Workflow | None = Non
         services.queries,
         lambda n: services.runner.is_fresh(workflow, original_id(n)),
         services.apis,
+        lambda: business_time.edits_for(services.runner.team_holidays, services.runner.catalog_root),
     )
 
 

@@ -3,6 +3,8 @@
 from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
     bi,
     control,
+    datetime_sql,
+    datetime_tool,
     flow,
     fuzzy,
     io,
@@ -49,6 +51,7 @@ def _after(moved: str, anchor: str) -> None:
 
 
 _after("transform.join_multi", "transform.join")  # spec 060: o Multiple Join ao lado do Join
+_after("prep.datetime", "prep.multirow")  # spec 062: a caixa Data e hora perto das fórmulas
 
 __all__ = [
     "CATEGORIES",
