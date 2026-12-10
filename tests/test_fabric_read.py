@@ -205,7 +205,7 @@ def test_without_login_the_box_says_to_sign_in(
     _source(client)
     client.post("/api/fabric/sair")
     result = client.post("/api/execute", json={"workflow": _flow()}).json()["node_results"]["i"]
-    assert result["status"] == "error" and "Entre" in result["error"]
+    assert result["status"] == "error" and "Entre" in result["error"] and result["extra"]["fabric_login"]
 
 
 def test_opening_the_flow_does_not_call_the_fabric(

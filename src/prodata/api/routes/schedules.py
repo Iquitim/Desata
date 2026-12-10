@@ -20,7 +20,40 @@ def list_schedules(services: ServicesDep) -> dict[str, Any]:
         "supported": supported(),
         "max_concurrent": services.schedules.max_concurrent(),
         "items": services.schedules.items(),
+        "fabric": fabric_notice(services),
     }
+
+
+def _uses_fabric(services: Any, workflow_id: str) -> bool:
+    try:
+        workflow = services.workflows.get(workflow_id)
+    except Exception:  # fluxo apagado, do espaço ou ilegível: sem aviso por ele
+        return False
+    return any(str(n.config.get("dataset") or "").startswith("fabric:") for n in workflow.nodes)
+
+
+def fabric_notice(services: Any) -> dict[str, Any] | None:
+    """O aviso do Fabric no painel (spec 064, RF-6403): só quando algum agendamento lê do Fabric. A Microsoft não diz
+    quando o acesso de uma pessoa vence: o aviso vem com mais de 75 dias sem uso, ou quando uma execução parou."""
+    schedules = [
+        s for s in services.schedules.store.list() if not s.space_id and _uses_fabric(services, s.workflow_id)
+    ]
+    if not schedules:
+        return None
+    last = services.schedules.store.last_runs()
+    stopped = [s.id for s in schedules if s.id in last and last[s.id].fabric_login]
+    account = services.fabric.account.account()
+    text = ""
+    if stopped:
+        text = "Uma execução agendada parou porque o acesso ao Microsoft Fabric venceu. Entre de novo."
+    elif account is None:
+        text = "Os agendamentos que leem do Microsoft Fabric precisam de uma conta conectada. Entre na conta."
+    elif account.get("vencendo"):
+        text = (
+            f"O acesso ao Microsoft Fabric está há {account['dias_sem_uso']} dias sem uso e cai por volta dos 90. "
+            "Entre de novo ou use o aplicativo da organização."
+        )
+    return {"agendamentos": [s.id for s in schedules], "parados": stopped, "conta": account, "aviso": text}
 
 
 class ScheduleConfigIn(BaseModel):

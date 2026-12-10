@@ -151,6 +151,7 @@ def _record(
                 ),
                 message=message[:500],
                 wait_seconds=round(max(0.0, wait_seconds), 1),
+                fabric_login=any(r.extra.get("fabric_login") for r in results),
                 python_caixa=next(
                     (
                         str(r.extra["python_aprovacao"].get("caixa", ""))

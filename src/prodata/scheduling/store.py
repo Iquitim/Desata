@@ -32,6 +32,7 @@ class RunRecord(BaseModel):
     message: str = ""
     wait_seconds: float = 0.0
     python_caixa: str = ""  # a caixa Python que parou aguardando aprovação (spec 065, RF-6514)
+    fabric_login: bool = False  # parou por acesso ao Fabric vencido ou ausente (spec 064, RF-6403)
 
 
 class ScheduleStore:
