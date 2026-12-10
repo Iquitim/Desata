@@ -25,6 +25,7 @@ from prodata.engine.sql.fragment import (
     text_cast,
     text_of,
 )
+from prodata.nodes import filter_time
 from prodata.nodes.prep import (
     CleanseConfig,
     FilterConfig,
@@ -181,6 +182,10 @@ def _simple_condition(source: SqlInput, cfg: FilterConfig) -> str:
         )
     column = q(cfg.column)
     kind = source.kinds[cfg.column]
+    if cfg.operator in filter_time.TIME_OPERATORS:  # spec 062: as mesmas regras do motor, lado a lado
+        return filter_time.time_sql(column, kind, cfg)
+    if kind in ("Time", "Duration") and cfg.operator in ("==", "!=", ">", ">=", "<", "<="):
+        return filter_time.compare_sql(column, kind, cfg.operator, cfg.value, cfg.column)
     if cfg.operator == "is_null":
         return f"{column} IS NULL"
     if cfg.operator == "is_not_null":

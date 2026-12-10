@@ -475,8 +475,10 @@ Entradas: `in` (Entrada). Saídas: `T` (Verdadeiro), `F` (Falso).
 
 - `mode` ("simple"): Modo. Opções: `simple`, `expression`
 - `column` (""): Coluna [nome de coluna]. Aparece se `mode` em simple
-- `operator` ("=="): Operador. Opções: `==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `starts_with`, `is_null`, `is_not_null`, `is_empty`, `is_not_empty`. Aparece se `mode` em simple
-- `value` (""): Valor. Aparece se `mode` em simple; `operator` em ==, !=, >, >=, <, <=, contains, starts_with
+- `operator` ("=="): Operador. Opções: `==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `starts_with`, `is_null`, `is_not_null`, `is_empty`, `is_not_empty`, `between`, `last_n`, `today`, `yesterday`, `this_month`, `time_between`. Aparece se `mode` em simple
+- `value` (""): Valor. Aparece se `mode` em simple; `operator` em ==, !=, >, >=, <, <=, contains, starts_with, between, last_n, time_between
+- `value2` (""): Até. Aparece se `mode` em simple; `operator` em between, time_between
+- `unit` ("days"): Unidade. Opções: `hours`, `days`, `months`. Aparece se `operator` em last_n
 - `expression` (""): Expressão [fórmula]. Aparece se `mode` em expression. Linhas que satisfazem a expressão saem em [T]; as demais em [F]
 
 #### `prep.formula`: Formula

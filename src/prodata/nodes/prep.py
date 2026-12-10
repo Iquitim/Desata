@@ -22,6 +22,7 @@ from prodata.engine.convert import (
 )
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.forms import ui
+from prodata.nodes import filter_time
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
 
 CastType = Literal["", "Int64", "Float64", "String", "Boolean", "Date", "Datetime", "Time", "Duration"]
@@ -233,8 +234,15 @@ Operator = Literal[
     "is_not_null",
     "is_empty",
     "is_not_empty",
+    # spec 062: datas, horas e durações (filter_time.py)
+    "between",
+    "last_n",
+    "today",
+    "yesterday",
+    "this_month",
+    "time_between",
 ]
-_NO_VALUE = ("is_null", "is_not_null", "is_empty", "is_not_empty")
+_NO_VALUE = ("is_null", "is_not_null", "is_empty", "is_not_empty", *filter_time.NO_VALUE)
 
 
 class FilterConfig(ToolConfig):
@@ -249,20 +257,9 @@ class FilterConfig(ToolConfig):
         title="Operador",
         json_schema_extra=ui(
             show_if={"mode": ["simple"]},
-            labels={
-                "==": "igual a",
-                "!=": "diferente de",
-                ">": "maior que",
-                ">=": "maior ou igual a",
-                "<": "menor que",
-                "<=": "menor ou igual a",
-                "contains": "contém",
-                "starts_with": "começa com",
-                "is_null": "é nulo",
-                "is_not_null": "não é nulo",
-                "is_empty": "está vazio (nulo ou em branco)",
-                "is_not_empty": "está preenchido",
-            },
+            labels=filter_time.OPERATOR_LABELS,
+            options_by_type=filter_time.OPERATORS_BY_TYPE,
+            source="column",
         ),
     )
     value: str = Field(
@@ -273,9 +270,35 @@ class FilterConfig(ToolConfig):
             source="column",  # trocar a coluna redesenha o campo (texto ou calendário)
             show_if={
                 "mode": ["simple"],
-                "operator": ["==", "!=", ">", ">=", "<", "<=", "contains", "starts_with"],
+                "operator": [
+                    "==",
+                    "!=",
+                    ">",
+                    ">=",
+                    "<",
+                    "<=",
+                    "contains",
+                    "starts_with",
+                    "between",
+                    "last_n",
+                    "time_between",
+                ],
             },
         ),
+    )
+    value2: str = Field(
+        "",
+        title="Até",
+        json_schema_extra=ui(
+            widget="filter_value",
+            source="column",
+            show_if={"mode": ["simple"], "operator": ["between", "time_between"]},
+        ),
+    )
+    unit: Literal["hours", "days", "months"] = Field(
+        "days",
+        title="Unidade",
+        json_schema_extra=ui(labels=filter_time.UNITS, show_if={"operator": ["last_n"]}),
     )
     expression: str = Field(
         "",
@@ -297,6 +320,11 @@ def simple_condition(schema: pl.Schema, cfg: FilterConfig) -> pl.Expr:
         )
     s = pl.col(cfg.column)
     dtype = schema[cfg.column]
+    kind = filter_time.family(dtype)
+    if cfg.operator in filter_time.TIME_OPERATORS:  # spec 062
+        return filter_time.time_expr(s, kind, cfg)
+    if kind in ("Time", "Duration") and cfg.operator in ("==", "!=", ">", ">=", "<", "<="):
+        return filter_time.compare_expr(s, kind, cfg.operator, cfg.value, cfg.column)
     if cfg.operator == "is_null":
         return s.is_null()
     if cfg.operator == "is_not_null":
@@ -347,6 +375,8 @@ def simple_condition(schema: pl.Schema, cfg: FilterConfig) -> pl.Expr:
 def _filter_annotation(c: FilterConfig) -> str:
     if c.mode == "expression":
         return c.expression
+    if c.operator in filter_time.TIME_OPERATORS:
+        return filter_time.annotation(c.column, c.operator, c.value, c.value2, c.unit)
     if c.operator in _NO_VALUE:
         return f"[{c.column}] {c.operator.replace('_', ' ')}"
     return f"[{c.column}] {c.operator} {c.value}"

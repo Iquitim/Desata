@@ -12,7 +12,8 @@ import { RECIPES } from './multirow_recipes.js';
 import { rankMethod } from './rank_ui.js';
 import { qualityRulesField } from './quality_ui.js';
 import { regexBuilder } from './regex_builder.js';
-import { joinDateTime, parseDateText, sayDate, splitDateTime } from './date_hints.js';
+import { filterValue } from './filter_value.js';
+import { parseDateText } from './date_hints.js';
 import { allowedValuesField } from './quality_values.js';
 import { columnValues, renameLabels } from './fields_values.js';
 import { fileField, modelField, modelSaveField, modelVersionsField, subflowField } from './fields_extra.js';
@@ -36,7 +37,8 @@ function visible(field, values, ctx, fields) {
   });
 }
 
-const TYPE_WORD = { String: 'texto', Date: 'data', Boolean: 'verdadeiro/falso' };
+const TYPE_WORD = { String: 'texto', Date: 'data', Boolean: 'verdadeiro/falso', Int64: 'número', Float64: 'número',
+  Datetime: 'data e hora', Time: 'hora', Duration: 'duração' };
 
 /** Só as opções que valem para o tipo da coluna escolhida (spec 026). Sem saber o tipo, mostra todas. */
 function typedOptions(field, values, ctx) {
@@ -128,24 +130,6 @@ function dateField(field, value, set, _ctx, id) {
 }
 
 /** Valor do Filter básico (spec 040, RF-4001): coluna de data ganha calendário e grava AAAA-MM-DD. */
-function filterValue(field, value, set, ctx, id, values) {
-  const col = (ctx.columns?.('in') || []).find((c) => c.name === values?.column);
-  if (!col || !['Date', 'Datetime'].includes(col.type)) return text(field, value, set, ctx, id);
-  const withTime = col.type === 'Datetime'; // RF-4007: hora opcional; sem hora, o dia inteiro
-  const { day, time, parsed } = splitDateTime(value);
-  const canonical = joinDateTime(day, withTime ? time : '');
-  if (canonical && canonical !== value) queueMicrotask(() => set(canonical)); // fluxo antigo com 07/08/2026: grava na forma do calendário
-  const dayInput = h('input', { id, class: 'input', type: 'date', value: day, 'aria-label': `Data para comparar com ${col.name}`,
-    onchange: (e) => set(joinDateTime(e.target.value, withTime ? timeInput?.value : '')) });
-  const timeInput = withTime ? h('input', { class: 'input date-time', type: 'time', step: 60, value: time, 'aria-label': 'Hora (opcional)',
-    title: 'Opcional. Sem hora, vale o dia inteiro.', onchange: (e) => set(joinDateTime(dayInput.value, e.target.value)) }) : null;
-  const help = !day ? '' : withTime && !time ? `${sayDate(parsed)} (o dia inteiro)` : sayDate(parsed);
-  return h('div', { class: 'date-value' },
-    h('div', { class: 'date-row' }, dayInput, timeInput),
-    value && !day ? h('p', { class: 'field-warn' }, icon('alert', 13), ` “${value}” não é uma data: escolha no calendário.`) : null,
-    help ? h('small', { class: 'field-help' }, help) : null);
-}
-
 function text(field, value, set, _ctx, id) {
   return h('input', {
     id, class: 'input', value: value ?? '', placeholder: field.placeholder || '',

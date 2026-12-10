@@ -29,3 +29,9 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T06 | `excel_ready` sem converter a duração | `test_temporal_output::test_excel_com_modelo_faz_o_mesmo` (e as outras duas do Excel) |
 | T06 | Formato padrão da data e hora sem os segundos | `test_temporal_output::test_excel_com_modelo_faz_o_mesmo` |
 | T06 | CSV do grande volume sem o formato da hora | `test_temporal_output::test_csv_em_partes_grava_o_mesmo_arquivo` |
+| T07 | Hora do dia que passa a meia-noite com E no lugar de OU (motor) | `test_filter_time::test_sql_igual_ao_motor[quando-time_between]` (e `test_hora_entre_atravessa_a_meia_noite`) |
+| T07 | Fim da hora do dia incluído (06:00 entraria) | `test_filter_time::test_sql_igual_ao_motor[hora-time_between1]` |
+| T07 | "Ontem" no SQL igual a hoje | `test_filter_time::test_sql_igual_ao_motor[quando-yesterday]` |
+| T07 | Data e hora com valor sem hora comparada pelo instante (motor) | `test_filter_time::test_sql_igual_ao_motor[quando-between0]` |
+| T07 | Meia-noite no SQL sem o OU | `test_filter_time::test_sql_igual_ao_motor[quando-time_between]` |
+| T07 | "Nas últimas" no SQL sempre em dias | `test_filter_time::test_sql_igual_ao_motor[dia-last_n]` |
