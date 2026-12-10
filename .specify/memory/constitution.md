@@ -4,7 +4,7 @@ Princípios não negociáveis do projeto. Toda spec, plano e PR deve ser compat�
 com eles; quando um princípio precisar mudar, altere este arquivo primeiro, em PR
 separado, com justificativa.
 
-Versão: 1.8.1 · Ratificada: 2026-10-28 · Emendada: 2026-11-22 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049)
+Versão: 1.9.0 · Ratificada: 2026-10-28 · Emendada: 2026-12-10 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049; caixa Python com código aprovado e bibliotecas extras — spec 065)
 
 ## I. Spec antes do código (SDD)
 
@@ -67,6 +67,28 @@ exceto widgets especializados reutilizáveis.
   compartilhamento oficial, igual para todos e publicado pelo órgão, não é credencial e pode ficar no código). Arquivos grandes baixados do catálogo vão para uma pasta
   escolhida explicitamente pela pessoa (caminho absoluto, já existente, nomes fixos e saneados), nunca para a
   pasta de um espaço da equipe. Sem catálogo aberto e sem fonte do catálogo, o programa não acessa a rede.
+- A **caixa Python** (spec 065) é o único lugar em que o programa executa código Python escrito por uma pessoa
+  (fórmulas e SQL seguem fechados). Regras:
+  - **Aprovação por computador.** O código só roda aprovado neste computador. A aprovação vale para o resumo
+    SHA-256 do código, das bibliotecas que ele pede e dos arquivos que ele lê, naquela caixa, e fica na pasta de
+    dados do computador: nunca vai no arquivo do fluxo, na pasta da equipe nem numa versão. O código escrito ou
+    editado aqui fica aprovado por quem o escreveu; o que chegou de outro lugar (arquivo, equipe, versão de outra
+    pessoa) espera a aprovação de quem vai rodar, depois de ver o código. Mudar um caractere pede nova aprovação.
+    Agendamentos e a versão oficial assinada só executam código aprovado aqui.
+  - **Processo separado**, com limite de tempo e de memória e Parar na hora. O processo não recebe os segredos do
+    cofre nem variáveis de ambiente com senha, token ou chave.
+  - Os **arquivos lidos pelo script** seguem a regra dos arquivos vinculados (caminho absoluto, existente,
+    escolhido pela pessoa; o programa não grava neles), mas aceitam qualquer extensão, porque o script é que
+    entende o formato.
+  - **Bibliotecas extras** ficam numa pasta própria da pasta de dados do computador e são instaladas só pela ação
+    explícita da pessoa em Configurações, com confirmação. Só rodas prontas (`.whl`): nada é compilado nem
+    executado na instalação. A internet é usada só nesse momento, a pedido da pessoa, e só do índice escolhido (o
+    PyPI, por padrão, ou o índice interno da organização, com a senha no cofre); um `.whl` do computador instala
+    sem rede. Um fluxo nunca instala nada: ele só diz do que precisa. As bibliotecas extras são carregadas só pelo
+    processo da caixa Python, nunca pelo programa, e não substituem as do pacote.
+  - **Honestidade sobre o limite** (princípio VI): o programa não impede que um código aprovado leia ou grave
+    arquivos, acesse a rede ou rode programas, e não garante que uma biblioteca baixada é segura. A janela de
+    aprovação e a tela de instalação dizem isso com todas as letras.
 - Uploads têm lista de extensões permitidas e tamanho máximo.
 - Segredos (senhas de banco, chaves de API) nunca são salvos em workflows,
   arquivos do projeto ou logs, nem devolvidos pela API. Ficam no cofre do
