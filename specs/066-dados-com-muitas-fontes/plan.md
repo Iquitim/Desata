@@ -70,8 +70,9 @@
   uma sequência plana de cabeçalhos de grupo, séries e fontes, com a altura de cada uma). As colunas aparecem conforme
   a largura; o cabeçalho ordena (de novo inverte); o menu escolhe as colunas. Marcar, arrastar, menu, teclado e laço
   seguem os cartões: as funções de marcar saem de `data_folders.js` para um módulo comum (`data_pick.js`).
-- **Divisória arrastável** entre a lista e o detalhe, com a largura lembrada. **Ampliar a lista**: sem fonte aberta, ou
-  pelo botão, a lista ocupa a área do detalhe, com todas as colunas; Esc ou clicar numa fonte volta.
+- **Divisória arrastável** entre a lista e o detalhe, com a largura lembrada. **Ampliar a lista**: pelo botão, ou sozinha
+  quando não há fonte aberta e há 20 fontes ou mais (com menos, ficam as boas-vindas), a lista ocupa a área do
+  detalhe, com todas as colunas; Esc ou clicar numa fonte volta.
 - **Subpastas na lista:** recuo por nível; "Nova subpasta" no menu da pasta; arrastar o título de uma pasta para outra
   a põe dentro; **Recolher tudo** e **Abrir tudo** no menu da lista; recolhida, a pasta mostra a contagem com as
   subpastas e um ponto de alerta. **Ver só esta pasta** mostra o caminho com Voltar, e a busca e os filtros passam a
