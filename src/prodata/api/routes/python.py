@@ -49,6 +49,24 @@ def _box_state(services: Any, fluxo: str, caixa: str, config: dict[str, Any]) ->
     }
 
 
+def _origin(services: Any, workflow: Workflow) -> dict[str, Any]:
+    """De onde veio o fluxo (RF-6512): numa pasta da equipe, quem salvou, quando e se a assinatura confere."""
+    space = services.trust.space_of(workflow.id)
+    out: dict[str, Any] = {
+        "fluxo": workflow.name,
+        "espaco": space,
+        "protegido": services.trust.is_blocked(workflow.id),
+    }
+    if space:
+        try:
+            latest = services.team.latest(space, workflow.id) or {}
+            out["salvo_por"], out["quando"] = latest.get("nome"), latest.get("quando")
+            out["assinatura"] = services.team.get(space, workflow.id)[1]  # None: confere
+        except Exception:  # a origem é informação: sem a pasta, a janela mostra sem ela
+            out["assinatura"] = "Não deu para conferir a pasta da equipe agora."
+    return out
+
+
 @router.post("/escrito")
 def written(req: WrittenRequest, services: ServicesDep) -> dict[str, Any]:
     """O editor mudou a caixa aqui: aprova só se o código de antes já era aprovado (RF-6511, RF-6536, RF-6557)."""
@@ -77,17 +95,18 @@ def review(req: ReviewRequest, services: ServicesDep) -> dict[str, Any]:
 
     cfg = PythonConfig.model_validate(node.config or {})
     last = services.python_approvals.last(req.workflow.id, node.id)
-    space = services.trust.space_of(req.workflow.id)
     return {
         "codigo": cfg.codigo,
         "resumo": pa.digest(node.config),
         "aprovado": services.python_approvals.is_approved(req.workflow.id, node.id, node.config),
-        "ultimo": {"quando": last.quando, "origem": last.origem, "trecho": last.trecho} if last else None,
-        "origem": {
-            "fluxo": req.workflow.name,
-            "espaco": space,
-            "protegido": services.trust.is_blocked(req.workflow.id),
-        },
+        "ultimo": {
+            "quando": last.quando,
+            "origem": last.origem,
+            "codigo": services.python_approvals.last_code(req.workflow.id, node.id),
+        }
+        if last
+        else None,
+        "origem": _origin(services, req.workflow),
         "pontos": pa.attention_points(cfg.codigo),
         "bibliotecas": [lib.model_dump() for lib in cfg.bibliotecas],
         "arquivos": cfg.arquivos,
@@ -156,3 +175,23 @@ def stop_try(req: dict[str, str]) -> dict[str, bool]:
 def file_text(req: TextRequest) -> dict[str, Any]:
     """Painel Texto do arquivo (RF-6533): as primeiras linhas, a codificação e o tamanho."""
     return python_try.file_text(req.workflow, req.caixa, req.caminho, req.linhas)
+
+
+@router.get("/modelos")
+def models() -> list[dict[str, Any]]:
+    """Os modelos para começar (RF-6504), cada um com o arquivo de exemplo."""
+    from prodata.samples import python_models
+
+    return python_models.listing()
+
+
+@router.post("/modelos/{model_id}")
+def use_model(model_id: str, services: ServicesDep) -> dict[str, Any]:
+    """Grava o arquivo de exemplo na pasta de dados e devolve a configuração da caixa com o modelo."""
+    from prodata.errors import NotFoundError
+    from prodata.samples import python_models
+
+    try:
+        return python_models.apply(model_id, services.settings.storage_dir / "python" / "exemplos")
+    except KeyError as exc:
+        raise NotFoundError("Modelo não encontrado.") from exc

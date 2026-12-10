@@ -8,6 +8,7 @@ import { store } from './store.js';
 import { brandNotice } from './run_notice.js';
 import { openScheduleDialog } from './schedule_dialog.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
+import { findTabById, openTab, switchTab } from './tabs.js';
 
 const STATUS = { ok: 'deu certo', failed: 'falhou', refused: 'recusado' };
 const when = (iso) => {
@@ -38,7 +39,7 @@ function row(item, refresh) {
       ` Última: ${when(item.last.finished_at)} · ${STATUS[item.last.status]} · ${seconds(item.last.started_at, item.last.finished_at)} s`,
       item.last.wait_text ? ` · ${item.last.wait_text}` : '',
       item.last.files ? ` · ${item.last.files} arquivo(s)` : '',
-      item.last.message ? h('div', { class: 'sch-last-msg' }, item.last.message) : null)
+      item.last.python_caixa ? pythonWaiting(item) : item.last.message ? h('div', { class: 'sch-last-msg' }, item.last.message) : null)
     : h('div', { class: 'sch-last muted' }, 'Ainda não rodou.');
   const actions = h('div', { class: 'sch-actions' },
     button({ icon: 'play', title: 'Executar agora', size: 'sm', variant: 'ghost', disabled: item.task === 'missing', onClick: async () => {
@@ -73,6 +74,24 @@ function row(item, refresh) {
       item.task === 'missing' ? h('div', { class: 'sch-missing' }, icon('alert', 13), ' Removido no Agendador do Windows. ',
         button({ label: 'Recriar', size: 'sm', onClick: act(() => api.recreateSchedule(item.id), 'Tarefa recriada') })) : null),
     h('div', { class: 'sch-side' }, active, actions));
+}
+
+/** Parou numa caixa Python sem aprovação (spec 065, RF-6514): o motivo e o caminho para revisar e aprovar. */
+function pythonWaiting(item) {
+  const fromLibrary = item.workflow_id && !item.space_id && !item.file_path;
+  const review = async () => {
+    try {
+      const at = findTabById(item.workflow_id);
+      if (at >= 0) switchTab(at); else openTab(await api.workflow(item.workflow_id));
+      document.querySelector('dialog[open]')?.close();
+      const { openApproval } = await import('./python_approve.js');
+      openApproval(item.last.python_caixa);
+    } catch (err) { toastError(err, 'Não foi possível abrir o fluxo'); }
+  };
+  return h('div', { class: 'sch-last-msg' }, icon('shield', 13),
+    ' Parou: caixa Python aguardando aprovação neste computador. ',
+    fromLibrary ? button({ label: 'Revisar e aprovar', size: 'sm', variant: 'primary', onClick: review })
+      : h('span', {}, 'Abra o fluxo, clique na caixa Python e escolha Revisar e aprovar.'));
 }
 
 /** Excluir, com confirmação (na lista e no Editar). */

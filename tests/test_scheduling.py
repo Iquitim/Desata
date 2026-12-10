@@ -264,3 +264,28 @@ def test_api_preview_and_list(client: TestClient) -> None:
     listed = client.get("/api/schedules").json()
     assert listed["items"] == [] and "supported" in listed
     assert client.post("/api/schedules/preview", json={**body, "every_hours": 5}).status_code == 422
+
+
+def test_python_box_waiting_is_recorded(service: SchedulingService, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Spec 065, RF-6514: o agendamento que parou numa caixa Python sem aprovação guarda qual caixa, para a lista
+    mostrar o motivo e o botão Revisar e aprovar."""
+    from prodata.domain.execution import ExecutionReport, NodeResult
+
+    item = service.create(plan())
+    args = cli.parser().parse_args(["run", "meu_fluxo", "--agendamento", item["id"]])
+    monkeypatch.setenv("PRODATA_STORAGE_DIR", str(service.store.path.parent))
+    waiting = NodeResult(
+        status="error",
+        error="Aguardando aprovação",
+        extra={"python_aprovacao": {"fluxo": "meu_fluxo", "caixa": "py1"}},
+    )
+    report = ExecutionReport(
+        workflow_id="meu_fluxo",
+        total_elapsed_ms=1,
+        node_results={"py1": waiting},
+        edge_telemetry={},
+        bi_widgets=[],
+        logs=[],
+    )
+    cli._record(args, NOW, "failed", "Meu fluxo", "Aguardando aprovação", report)
+    assert service.items()[0]["last"]["python_caixa"] == "py1"

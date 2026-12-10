@@ -31,6 +31,7 @@ class RunRecord(BaseModel):
     files: int = 0
     message: str = ""
     wait_seconds: float = 0.0
+    python_caixa: str = ""  # a caixa Python que parou aguardando aprovação (spec 065, RF-6514)
 
 
 class ScheduleStore:

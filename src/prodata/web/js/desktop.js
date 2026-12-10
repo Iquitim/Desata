@@ -65,6 +65,12 @@ export async function choosePdfFile(start = '') {
   return askPath({ title: 'Escolher PDF', label: 'Arquivo PDF', placeholder: 'D:\\Relatorios\\outubro.pdf' });
 }
 
+/** Biblioteca Python baixada (.whl), spec 065. No navegador, o caminho é digitado. */
+export async function chooseWheelFile(start = '') {
+  if (native()) return call('open_wheel_file', start);
+  return askPath({ title: 'Instalar de um arquivo', label: 'Arquivo .whl', placeholder: 'D:\\Downloads\\biblioteca-1.0-py3-none-any.whl' });
+}
+
 export async function chooseOpenFile(start = '') {
   if (native()) return call('open_file', start);
   return askPath({ title: 'Abrir fluxo de arquivo', label: 'Arquivo', placeholder: `D:\\Fluxos\\vendas${flowExt()}` });

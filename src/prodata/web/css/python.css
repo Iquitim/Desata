@@ -1,0 +1,183 @@
+/* Caixa Python (spec 065): o editor, o painel, o Testar, o texto do arquivo, a janela Aprovar o código e a janela
+   Python… As cores do código vêm dos tokens da fórmula (--fx-*), que já têm a versão escura. */
+
+.py-panel { display: flex; flex-direction: column; gap: 10px; padding: 2px 0 6px; container-type: inline-size; }
+.py-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.py-toolbar small { margin-left: auto; }
+.py-block { display: flex; flex-direction: column; gap: 6px; }
+.py-block > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }
+.py-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.py-row.space-between { justify-content: space-between; }
+.py-check { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.py-seal-host:empty { display: none; }
+.py-seal-host { display: flex; flex-direction: column; gap: 6px; }
+.inspector .py-panel .banner { margin: 0; }
+
+/* selo na caixa do canvas */
+.node-approval {
+  position: absolute; top: -10px; left: -8px; z-index: 4; display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px;
+  border: 0; border-radius: 999px; background: var(--warn); color: var(--surface); font: inherit; font-size: var(--fs-2xs); font-weight: 700;
+  box-shadow: var(--shadow-sm); cursor: pointer;
+}
+.node-approval:hover { filter: brightness(1.08); }
+.node-approval:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- editor */
+
+.py-main { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; align-items: stretch; }
+.py-ed { --py-line: 20px; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.py-ed:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px var(--accent-weak); }
+.py-frame { display: flex; min-height: 0; flex: 1; }
+.py-gutter-wrap { width: 38px; flex: none; overflow: hidden; background: var(--surface-2); border-right: 1px solid var(--border); }
+.py-gutter { display: flex; flex-direction: column; padding: 6px 0; font: var(--fs-xs)/var(--py-line) var(--mono); color: var(--text-3); text-align: right; user-select: none; }
+.py-gutter span { padding-right: 6px; height: var(--py-line); }
+.py-gutter .py-bad { color: var(--err); font-weight: 700; }
+.py-box { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.py-hl, .py-area {
+  margin: 0; padding: 6px 8px; font: var(--fs-sm)/var(--py-line) var(--mono); tab-size: 4; white-space: pre; letter-spacing: 0;
+  border: 0; box-sizing: border-box;
+}
+.py-hl { position: absolute; inset: 0 auto auto 0; min-width: 100%; color: var(--text); pointer-events: none; }
+.py-area {
+  position: relative; display: block; width: 100%; min-height: calc(var(--py-line) * 8 + 12px); resize: vertical;
+  background: transparent; color: transparent; caret-color: var(--text); outline: none; overflow: auto;
+}
+.py-area::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: transparent; }
+.py-mark { position: absolute; left: 0; right: 0; top: 6px; height: var(--py-line); background: var(--err-weak); border-left: 3px solid var(--err); pointer-events: none; }
+.py-ed-large .py-area { min-height: calc(100vh - 300px); resize: none; }
+.dialog-xl .dialog-body:has(> .py-large) { padding: 12px 14px; }
+.py-large { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 10px; min-height: 0; }
+.py-large .py-side { max-height: none; }
+
+.py-com { color: var(--text-3); font-style: italic; }
+.py-str { color: var(--fx-str); }
+.py-num { color: var(--fx-num); }
+.py-kw { color: var(--fx-kw); font-weight: 600; }
+.py-help { color: var(--fx-col); font-weight: 600; }
+.py-bi { color: var(--fx-fn); }
+
+.py-find { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.py-find[hidden] { display: none; }
+.py-find-input { flex: 1; min-width: 80px; height: 26px; }
+
+/* colunas das entradas, ao lado do editor */
+.py-side { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; font-size: var(--fs-xs); }
+.py-side-group { display: flex; flex-direction: column; gap: 1px; }
+.py-side-title, .py-side-col {
+  display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 3px 6px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; min-width: 0;
+}
+.py-side-title { font-weight: 600; background: var(--surface-2); }
+.py-side-title code { font-family: var(--mono); color: var(--fx-col); flex: none; }
+.py-side-col small { margin-left: auto; color: var(--text-3); flex: none; }
+.py-side-title:hover, .py-side-col:hover { background: var(--accent-weak); }
+.py-side-title:focus-visible, .py-side-col:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.py-trace pre, .py-regex { margin: 4px 0 0; padding: 8px; max-height: 220px; overflow: auto; font: var(--fs-xs)/1.45 var(--mono); background: var(--surface-2); border-radius: var(--radius-sm); white-space: pre-wrap; }
+.py-trace > summary { cursor: pointer; font-size: var(--fs-sm); }
+
+/* saídas e arquivos */
+.py-names { display: flex; flex-direction: column; gap: 4px; }
+.py-name { display: flex; align-items: center; gap: 6px; }
+.py-name .input { flex: 1; }
+.py-port { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3); font-size: var(--fs-xs); font-weight: 600; }
+.py-count { width: 64px; }
+.py-row > .field-label { display: flex; align-items: center; gap: 6px; }
+.py-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.py-files li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.py-files li .ellipsis { flex: 1; }
+
+/* ---------------------------------------------------------------- Testar e mensagens */
+
+.py-sample { width: 96px; }
+.py-try-out:empty { display: none; }
+.py-result { display: flex; flex-direction: column; gap: 10px; }
+.py-stats { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: var(--fs-sm); }
+.py-notes { margin: 0; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--text-2); }
+.py-out { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.py-out-left { border-color: var(--warn); }
+.py-out-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; background: var(--surface-2); font-size: var(--fs-sm); }
+.py-out > .field-help { margin: 6px 8px; }
+.py-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; background: var(--warn-weak); color: var(--warn); font-size: var(--fs-xs); }
+.py-out-scroll { max-height: 260px; overflow: auto; }
+.py-table { border-collapse: collapse; font-size: var(--fs-xs); width: max-content; min-width: 100%; }
+.py-table th, .py-table td { padding: 3px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.py-table th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+.py-table th small { display: block; font-weight: 400; color: var(--text-3); }
+.py-msgs { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; font: var(--fs-xs)/1.5 var(--mono); }
+.py-msgs li { display: flex; gap: 8px; white-space: pre-wrap; }
+.py-msgs time { color: var(--text-3); flex: none; }
+.py-msg-err { color: var(--err); }
+
+/* texto do arquivo */
+.py-text-body { margin: 0; max-height: 320px; overflow: auto; padding: 6px 0; font: var(--fs-xs)/1.5 var(--mono); background: var(--surface-2); border-radius: var(--radius-sm); white-space: pre; tab-size: 8; }
+.py-text-line i { display: inline-block; width: 44px; padding-right: 8px; text-align: right; color: var(--text-3); font-style: normal; user-select: none; }
+
+/* ---------------------------------------------------------------- janela Aprovar o código */
+
+.dialog-xl .dialog-body:has(> .py-review) { display: block; padding: 16px 18px; }
+.py-review { display: flex; flex-direction: column; gap: 14px; }
+.py-review-sec { display: flex; flex-direction: column; gap: 6px; }
+.py-review-sec > h3 { margin: 0; font-size: var(--fs-md); }
+.py-origin { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); padding: 8px 10px; border-radius: var(--radius); background: var(--surface-2); }
+.py-origin-ok { color: var(--ok); display: flex; align-items: center; gap: 4px; }
+.py-origin-bad { color: var(--err); display: flex; align-items: center; gap: 4px; }
+.py-points { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.py-points li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.py-points code, .py-review-list code { font-family: var(--mono); font-size: var(--fs-xs); }
+.py-review-code, .py-diff { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); font: var(--fs-xs)/1.6 var(--mono); padding: 4px 0; }
+.py-review-code:focus-visible, .py-diff:focus-visible { outline: 2px solid var(--focus); }
+.py-review-line, .py-diff-line { display: flex; white-space: pre; padding-right: 8px; }
+.py-review-line code, .py-diff-line code { font: inherit; }
+.py-diff-num { width: 40px; flex: none; padding-right: 8px; text-align: right; color: var(--text-3); user-select: none; }
+.py-diff-sign { width: 14px; flex: none; color: var(--text-3); user-select: none; }
+.py-diff-add { background: var(--ok-weak); }
+.py-diff-add .py-diff-sign { color: var(--ok); }
+.py-diff-del { background: var(--err-weak); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--err) 50%, transparent); }
+.py-diff-del .py-diff-sign { color: var(--err); }
+.py-diff-skip { padding: 2px 0 2px 54px; color: var(--text-3); font-family: var(--font); font-size: var(--fs-xs); }
+.py-review-mark { background: var(--warn-weak); }
+.py-review-flash { outline: 2px solid var(--focus); outline-offset: -2px; }
+.py-review-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.py-review-list { margin: 0; padding-left: 18px; font-size: var(--fs-sm); word-break: break-all; }
+
+/* ---------------------------------------------------------------- janela Python… */
+
+.py-window { display: flex; flex-direction: column; gap: 12px; }
+.py-window > .segmented { align-self: flex-start; }
+.py-window-body, .py-libs, .py-approved-wrap { display: flex; flex-direction: column; gap: 14px; }
+.py-install-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.py-install-row .input { flex: 1; min-width: 200px; font-family: var(--mono); }
+.py-progress { display: flex; flex-direction: column; gap: 4px; }
+.py-progress[hidden] { display: none; }
+.py-progress-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.py-progress-head .btn { margin-left: auto; }
+.py-log { margin: 0; max-height: 140px; overflow: auto; padding: 6px 8px; font: var(--fs-2xs)/1.45 var(--mono); background: var(--surface-2); border-radius: var(--radius-sm); white-space: pre-wrap; }
+.py-log:empty { display: none; }
+.py-plan { display: flex; flex-direction: column; gap: 8px; }
+.py-plan:empty { display: none; }
+.py-plan h3 { margin: 0; font-size: var(--fs-md); }
+.py-plan-table { border-collapse: collapse; font-size: var(--fs-sm); }
+.py-plan-table th, .py-plan-table td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--border); text-align: left; }
+.py-plan-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.py-lib-list, .py-approved { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.py-lib-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.py-lib-name { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+.py-lib-actions { display: flex; gap: 4px; flex: none; }
+.py-index > summary { cursor: pointer; font-size: var(--fs-sm); }
+.py-index[open] { display: flex; flex-direction: column; gap: 8px; }
+.py-approved li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.py-approved-head { min-width: 0; }
+.py-approved-code { grid-column: 1; font: var(--fs-2xs)/1.4 var(--mono); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.py-approved li > .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+
+@media (max-width: 720px) {
+  .py-large, .py-review-cols { grid-template-columns: 1fr; }
+}
+
+/* painel estreito (o inspetor ao lado do canvas): as colunas descem para baixo do editor, e o editor fica inteiro */
+@container (max-width: 460px) {
+  .py-main { grid-template-columns: 1fr; }
+  .py-side { max-height: 150px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); }
+  .py-toolbar small { margin-left: 0; width: 100%; }
+}

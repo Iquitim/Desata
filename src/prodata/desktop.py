@@ -179,6 +179,16 @@ class DesktopApi:
             file_types=("Documentos PDF (*.pdf)", "Todos os arquivos (*.*)"),
         )
 
+    def open_wheel_file(self, start: str = "") -> str | None:
+        """Uma biblioteca Python baixada (.whl) para a aba Bibliotecas da janela Python… (spec 065, RF-6553)."""
+        import webview
+
+        return self._dialog(
+            webview.FileDialog.OPEN,
+            directory=start if Path(start).is_dir() else "",
+            file_types=("Bibliotecas Python (*.whl)",),
+        )
+
     def save_png(self, suggested: str, data: str) -> str | None:
         """Imagem do dashboard (spec 014, RF-1452): "Salvar como" do Windows e grava o PNG escolhido."""
         import webview
@@ -270,7 +280,7 @@ def _save_types(suggested: str) -> tuple[str, tuple[str, ...]]:
 
 
 _PNG_FILTER = "Imagem PNG (*.png)"
-_DATA_FILTER = "Planilhas e dados (*.csv;*.txt;*.tsv;*.tab;*.xlsx;*.xlsm;*.xls;*.xlsb;*.parquet;*.pq;*.json;*.jsonl;*.ndjson;*.arrow;*.feather)"
+_DATA_FILTER = "Planilhas e dados (*.csv;*.txt;*.tsv;*.tab;*.xlsx;*.xlsm;*.xls;*.xlsb;*.parquet;*.pq;*.json;*.jsonl;*.ndjson;*.arrow;*.feather;*.log;*.dat;*.prn;*.xml)"
 _SQL_FILTER = "Código SQL (*.sql)"
 _ZIP_FILTER = "Arquivo compactado (*.zip)"
 _GENERATED_FILTERS = {

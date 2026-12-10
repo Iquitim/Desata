@@ -151,6 +151,14 @@ def _record(
                 ),
                 message=message[:500],
                 wait_seconds=round(max(0.0, wait_seconds), 1),
+                python_caixa=next(
+                    (
+                        str(r.extra["python_aprovacao"].get("caixa", ""))
+                        for r in results
+                        if r.extra.get("python_aprovacao")
+                    ),
+                    "",
+                ),
             )
         )
     except OSError as exc:

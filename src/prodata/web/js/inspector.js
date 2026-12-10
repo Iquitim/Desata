@@ -27,6 +27,7 @@ import { showMenu, toast, toastError } from './ui.js';
 import { commentItems } from './team_comments.js';
 import { schemaNotice } from './schema_notice.js';
 import { errorDetails } from './error_panel.js';
+import './python_box.js'; // registra o painel da caixa Python (spec 065)
 
 let root;
 let handlers = {};

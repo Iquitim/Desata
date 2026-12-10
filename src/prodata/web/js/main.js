@@ -3,9 +3,7 @@
 import { refreshJira } from './jira_ui.js';
 import { duplicateNode, removeContainer, removeEdge, removeNodes } from './actions.js';
 import { api } from './api.js';
-import {
-  addContainerAtCenter, canvasTool, currentZoom, fitView, heldBy, initCanvas, NODE_W, pointerWorld, render as renderCanvas, revealNode, setCanvasTool, showProgress, zoomBy,
-} from './canvas.js';
+import { addContainerAtCenter, canvasTool, currentZoom, fitView, heldBy, initCanvas, NODE_W, pointerWorld, render as renderCanvas, revealNode, setCanvasTool, showProgress, zoomBy } from './canvas.js';
 import { copySelection, cutSelection, paste } from './clipboard.js';
 import { handleDashboardKey, initDashboard, render as renderDashboard } from './dashboard.js';
 import { askExports } from './exports_ask.js';
@@ -63,6 +61,7 @@ import { startSession } from './session_start.js';
 import { flipToolbarButton } from './canvas_flip.js';
 import { flipAll, flipOn } from './perf_state.js';
 import { mountStatusSummary } from './perf_status.js';
+import { flushWritten } from './python_state.js';
 
 const LAST_WORKFLOW = 'prodata.lastWorkflow'; // versões anteriores (antes das abas)
 
@@ -109,6 +108,7 @@ async function run(targetNodeId = null, { auto = false, memoryOk = [], resume = 
   const stop = watchProgress(wfId);
   let report = null;
   try {
+    await flushWritten(); // o código Python escrito agora chega antes da conferência (spec 065)
     report = await api.execute(workflow, targetNodeId, auto, spaceId, memoryOk, resume, mode);
     const onActive = store.workflow?.id === wfId;
     if (onActive) setExecution(report, Object.keys(report.node_results));

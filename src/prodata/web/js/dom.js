@@ -9,7 +9,8 @@ import { icon } from './icons.js';
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
-    if (value === null || value === undefined || value === false) continue;
+    // false só vale para propriedades booleanas do elemento (spellcheck, draggable…): nos atributos, é ausência
+    if (value === null || value === undefined || (value === false && typeof el[key] !== 'boolean')) continue;
     if (key.startsWith('on') && typeof value === 'function') {
       el.addEventListener(key.slice(2).toLowerCase(), value);
     } else if (key === 'class') {

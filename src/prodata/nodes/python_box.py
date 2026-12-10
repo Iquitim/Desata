@@ -36,7 +36,7 @@ class Library(BaseModel):
 
 
 class PythonConfig(ToolConfig):
-    codigo: str = Field(STARTER, title="Código", json_schema_extra=ui(widget="hidden"))
+    codigo: str = Field(STARTER, title="Código", json_schema_extra=ui(widget="python_box"))
     saidas: int = Field(1, ge=1, le=MAX_OUTPUTS, title="Saídas", json_schema_extra=ui(widget="hidden"))
     nomes: list[str] = Field(
         default_factory=list, max_length=MAX_OUTPUTS, json_schema_extra=ui(widget="hidden")

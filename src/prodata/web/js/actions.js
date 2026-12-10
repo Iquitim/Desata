@@ -3,6 +3,7 @@
 import { upgradeConfig } from './config_upgrades.js';
 import { uid } from './dom.js';
 import { descendants, groupEdges, groupOf, inspect, mutate, node, select, store } from './store.js';
+import { notePasted } from './python_state.js';
 import { toast } from './ui.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -158,10 +159,12 @@ export function removeEdge(edgeId) {
 export function duplicateNode(id) {
   const original = node(id);
   if (!original) return null;
-  return addNode(original.type, original.x + 40, original.y + 60, {
+  const created = addNode(original.type, original.x + 40, original.y + 60, {
     ...clone(original.config),
     __label: `${original.label} (cópia)`,
   });
+  if (created) notePasted([created]); // caixa Python: a cópia de um código aprovado continua aprovada (spec 065)
+  return created;
 }
 
 export function toggleDisabled(id) {

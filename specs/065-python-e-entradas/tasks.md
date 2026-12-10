@@ -20,9 +20,9 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 - [x] T07 Input Data com texto: modos Uma linha por registro, Largura fixa (cortes sugeridos e leiaute colado), Blocos,
   XML e Texto bruto; extensões novas e texto de extensão desconhecida; sugestão do modo; Input Folder e grande volume
   (RF-6535, RF-6541..6546)
-- [ ] T08 Tela da caixa: editor Python, painel, modelos com os arquivos de exemplo, Testar, Mensagens do script, Texto
+- [x] T08 Tela da caixa: editor Python, painel, modelos com os arquivos de exemplo, Testar, Mensagens do script, Texto
   do arquivo com Copiar como exemplo e Criar expressão regular, selo Aguardando aprovação (RF-6503..6506, RF-6533)
-- [ ] T09 Tela da aprovação e da janela Python…: Aprovar o código (diferença, origem, pontos, bibliotecas, arquivos),
+- [x] T09 Tela da aprovação e da janela Python…: Aprovar o código (diferença, origem, pontos, bibliotecas, arquivos),
   abas Bibliotecas e Códigos aprovados, faixa da abertura protegida, agendamento parado com Revisar e aprovar
   (RF-6512, RF-6514..6516, RF-6551, RF-6556)
 - [ ] T10 Tela do Como ler: os modos de texto, a régua da largura fixa, Colar leiaute, a árvore do XML (RF-6541..6545)

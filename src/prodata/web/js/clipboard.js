@@ -6,6 +6,7 @@ import { nodesInside, removeContainerWithNodes, removeNodes } from './actions.js
 import { upgradeNode } from './config_upgrades.js';
 import { persist, storage, uid } from './dom.js';
 import { mutate, node, select, selectedIds, selectMany, store } from './store.js';
+import { notePasted } from './python_state.js';
 import { toast } from './ui.js';
 
 const KEY = 'prodata.clipboard';
@@ -93,5 +94,6 @@ export function paste(at = null) {
   }, { affects: nodes.map((n) => n.id), structural: true });
   if (containers.length) select(null, null, containers[0].id);
   else selectMany(nodes.map((n) => n.id));
+  notePasted(nodes); // caixa Python colada: o mesmo código aprovado aqui continua aprovado (spec 065, RF-6511)
   return true;
 }

@@ -14,6 +14,7 @@ from prodata.engine.runner import WorkflowRunner
 from prodata.engine.sql.plan import NO_SQL, Env, build_plan
 from prodata.ingestion import DatasetStore
 from prodata.nodes import CATEGORIES, REGISTRY
+from prodata.nodes.python_box import STARTER
 from prodata.services import python_approvals as pa
 from prodata.services.python_approvals import PythonApprovals
 from prodata.services.trust import summary
@@ -230,3 +231,22 @@ def test_routes_review_approve_list_and_revoke(client: TestClient) -> None:
         "revogados": 1
     }
     assert client.post("/api/python/estado", json=box).json()["aprovado"] is False
+
+
+def test_new_box_with_starter_code_is_not_waiting(approvals: PythonApprovals) -> None:
+    flow = _flow()
+    flow.nodes[2].config = {}  # caixa recém-posta: o código inicial é do próprio programa
+    assert approvals.pending(flow) == []
+    assert approvals.is_approved("f", "nova", {"codigo": STARTER})
+
+
+def test_last_approved_code_kept_for_the_diff(approvals: PythonApprovals, tmp_path: Path) -> None:
+    first = {"codigo": "x = 1\ny = 2\n"}
+    approvals.approve("f", "py", first, "aprovado")
+    assert approvals.last_code("f", "py") == "x = 1\ny = 2\n"
+    assert approvals.last_code("f", "outra") is None
+    approvals.approve("f", "py", {"codigo": "x = 3\n"}, "escrito")
+    assert approvals.last_code("f", "py") == "x = 3\n"  # a última aprovação desta caixa
+    approvals.revoke("f", "py")
+    assert approvals.last_code("f", "py") is None
+    assert not list((tmp_path / "python" / "aprovados").glob("*.py"))  # revogar tudo apaga o código guardado

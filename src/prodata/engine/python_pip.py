@@ -39,6 +39,19 @@ def _sizes(report_path: str) -> None:
     path.write_text(json.dumps(report), encoding="utf-8")
 
 
+def _frozen_resources() -> None:
+    """No executável, a ``distlib`` do pip não conhece o carregador do PyInstaller: sem isto, instalar uma roda
+    falha com "Unable to locate finder". Os arquivos dela vão junto no pacote (``collect_data_files("pip")``)."""
+    if not getattr(sys, "frozen", False):
+        return
+    import pip._vendor.distlib as distlib
+    from pip._vendor.distlib import resources
+
+    loader = getattr(distlib.__spec__, "loader", None)
+    if loader is not None:
+        resources.register_finder(loader, resources.ResourceFinder)
+
+
 def _child(args: list[str], env: dict[str, str], log_path: str, report_path: str) -> None:
     from prodata.engine.python_child import clean_environment
 
@@ -49,6 +62,7 @@ def _child(args: list[str], env: dict[str, str], log_path: str, report_path: str
     )
     with Path(log_path).open("w", encoding="utf-8", buffering=1) as log:
         sys.stdout = sys.stderr = log
+        _frozen_resources()
         from pip._internal.cli.main import main
 
         code = main(args)

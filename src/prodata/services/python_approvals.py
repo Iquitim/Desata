@@ -88,7 +88,8 @@ class Approval:
 
 
 class PythonApprovals:
-    """Os códigos aprovados neste computador. Só identificações e um trecho do código para a lista."""
+    """Os códigos aprovados neste computador: identificações e um trecho do código para a lista, e o último código
+    aprovado de cada caixa (``aprovados/``) para a diferença linha a linha na revisão (RF-6512)."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -112,7 +113,9 @@ class PythonApprovals:
     # ------------------------------------------------------------------ consultas
 
     def is_approved(self, workflow_id: str, node_id: str, config: dict[str, Any]) -> bool:
-        return self._has(workflow_id, node_id, digest(config))
+        # O código inicial de uma caixa nova é do próprio programa: não pede aprovação.
+        resumo = digest(config)
+        return resumo == starter_digest() or self._has(workflow_id, node_id, resumo)
 
     def _has(self, workflow_id: str, node_id: str, resumo: str) -> bool:
         with self._lock:
@@ -128,6 +131,19 @@ class PythonApprovals:
         with self._lock:
             mine = [i for i in self._items if i.fluxo == workflow_id and i.caixa == node_id]
         return mine[-1] if mine else None
+
+    def _code_path(self, workflow_id: str, node_id: str) -> Path:
+        name = hashlib.sha256(f"{workflow_id}|{node_id}".encode()).hexdigest()[:32]
+        return self.path.parent / "aprovados" / f"{name}.py"
+
+    def last_code(self, workflow_id: str, node_id: str) -> str | None:
+        """O código inteiro da última aprovação desta caixa, para a diferença (``None`` se nunca houve)."""
+        if self.last(workflow_id, node_id) is None:
+            return None
+        try:
+            return self._code_path(workflow_id, node_id).read_text(encoding="utf-8")
+        except OSError:
+            return None
 
     def items(self) -> list[Approval]:
         with self._lock:
@@ -162,6 +178,12 @@ class PythonApprovals:
             ]
             self._items.append(item)
             self._save()
+            target = self._code_path(workflow_id, node_id)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(str(_clean(config)["codigo"]), encoding="utf-8")
+            except OSError:
+                log.warning("Não deu para guardar o código aprovado: a revisão mostra sem a diferença")
         return item
 
     def written(
@@ -193,6 +215,8 @@ class PythonApprovals:
             if gone:
                 self._items = keep
                 self._save()
+            if not any(i.fluxo == workflow_id and i.caixa == node_id for i in self._items):
+                self._code_path(workflow_id, node_id).unlink(missing_ok=True)
         return gone
 
 

@@ -18,6 +18,7 @@ import { newsOf } from './public_news.js';
 import { flipButton, flipKey, nodeBack } from './canvas_flip.js';
 import { isFlipped } from './perf_state.js';
 import { heatOf, heatTitle, refreshHeat } from './canvas_heat.js';
+import { isWaiting } from './python_state.js';
 
 const ANNOT_CHARS = 19; // o que cabe na caixa, em letras: não depende de a fonte já ter carregado
 const ANNOT_TAIL = 8;
@@ -140,6 +141,7 @@ function buildNode(n, hidden) {
   commentBadge(n),
   cleaningBadge(n),
   newsBadge(n),
+  approvalBadge(n),
   n.cache_point ? h('span', {
     class: 'node-cache', title: res?.extra?.frozen_at
       ? `Ponto de cache · resultado guardado em ${new Date(res.extra.frozen_at).toLocaleString('pt-BR')}`
@@ -165,7 +167,8 @@ function nodeKey(n, hidden) {
     commentCount(n.id), cleaningCount(n.id), newsOf(n.id)?.novo ? newsOf(n.id).texto : null, // comentários abertos e recomendações de limpeza (spec 048)
     Boolean(res?.extra?.plano), // parte do mesmo plano (spec 053)
     flipKey(n.id), // o verso da caixa (spec 051): a opção e os números, não o lado virado
-    heatOf(n.id)?.level || null, heatTitle(n.id)]); // mapa de calor (spec 051)
+    heatOf(n.id)?.level || null, heatTitle(n.id), // mapa de calor (spec 051)
+    isWaiting(n.id)]); // caixa Python aguardando aprovação (spec 065)
 }
 
 /**
@@ -326,4 +329,15 @@ function cleaningBadge(n) {
     onclick: (ev) => { ev.stopPropagation(); select(n.id); inspect(n.id); emit('show:profile'); },
     onpointerdown: (ev) => ev.stopPropagation(),
   }, icon('sparkles', 10));
+}
+
+/** Caixa Python aguardando aprovação neste computador (spec 065, RF-6511): o selo abre a janela Aprovar o código. */
+function approvalBadge(n) {
+  if (!isWaiting(n.id)) return null;
+  return h('button', {
+    type: 'button', class: 'node-approval', title: 'Este código chegou de outro lugar e não roda até você conferir e aprovar. Clique para revisar.',
+    'aria-label': `Revisar e aprovar o código de ${n.label || n.id}`,
+    onclick: (ev) => { ev.stopPropagation(); import('./python_approve.js').then((m) => m.openApproval(n.id)); },
+    onpointerdown: (ev) => ev.stopPropagation(),
+  }, icon('shield', 11), 'Aguardando aprovação');
 }

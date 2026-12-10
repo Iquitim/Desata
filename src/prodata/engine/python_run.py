@@ -38,6 +38,15 @@ class PythonBoxError(errors.ProdataError):
         super().__init__(message)
         self.detail = detail or {}
 
+    def extra_dict(self) -> dict[str, Any]:
+        """A linha para marcar no editor e o rastro completo para "Detalhes" (RF-6506)."""
+        out: dict[str, Any] = {}
+        if self.detail.get("linha"):
+            out["python_linha"] = int(self.detail["linha"])
+        if self.detail.get("detalhes"):
+            out["error_detail"] = str(self.detail["detalhes"])
+        return out
+
 
 class PythonStopped(errors.ProdataError):
     code = "python_stopped"
