@@ -151,12 +151,11 @@ def parse_layout(text: str) -> list[FixedCut]:
         found.append((" ".join(parts[:-2]), int(parts[-2]), int(parts[-1])))
     if not found:
         raise InvalidInputError('Cole o leiaute com uma coluna por linha: "nome, início, tamanho".')
-    shift = 1 if any(start == 0 for _, start, _ in found) else 0
-    cuts = [FixedCut(nome=name[:120] or f"coluna_{i}", inicio=start + shift, tamanho=size) for i, (name, start, size) in
-            enumerate(found, start=1)]  # fmt: skip
     if any(size < 1 for _, _, size in found):
         raise InvalidInputError("O leiaute tem uma coluna de tamanho 0.")
-    return cuts
+    shift = 1 if any(start == 0 for _, start, _ in found) else 0
+    return [FixedCut(nome=name[:120] or f"coluna_{i}", inicio=start + shift, tamanho=size) for i, (name, start, size) in
+            enumerate(found, start=1)]  # fmt: skip
 
 
 # ---------------------------------------------------------------------- blocos e texto bruto

@@ -209,6 +209,108 @@ def janela(pg: Page) -> None:
     check("revogar volta a pedir aprovação", pg.locator(".node-approval").count() == 1, "")
 
 
+FIXED = (
+    "12345678901JOSE DA SILVA       0000012,5020261201\n"
+    "98765432100MARIA SOUZA         0000300,0020261202\n"
+    "11122233344ANA PAULA           0000045,9920261203\n"
+    "55566677788PEDRO ALVES         0001000,0020261204\n"
+)
+XML = """<?xml version="1.0"?>
+<notas>
+  <nota numero="1"><cliente>José</cliente><item>caneta</item><item>lápis</item></nota>
+  <nota numero="2"><cliente>Ana</cliente><item>papel</item></nota>
+  <nota numero="3"><cliente>Bia</cliente><item>régua</item></nota>
+</notas>
+"""
+
+
+def _preview(pg: Page, name: str, text: str) -> None:
+    pg.evaluate(base.UPLOAD, [name, text])
+    pg.evaluate("n => import('/static/js/datasets.js').then((m) => m.openPreview(n))", name)
+    pg.locator("dialog[open] .preview-table table").wait_for(timeout=20000)
+
+
+def regua(pg: Page) -> None:
+    _preview(pg, "folha.txt", FIXED)  # .txt: o programa lê como CSV e sugere a largura fixa pelo conteúdo
+    dlg = pg.locator("dialog[open]")
+    hint = dlg.locator(".mode-hint")
+    check(
+        "o programa sugere ler como largura fixa",
+        hint.count() == 1 and "largura fixa" in hint.inner_text(),
+        "",
+    )
+    hint.locator("button").click()
+    dlg.locator(".fr-stage").wait_for(timeout=20000)
+    pg.wait_for_timeout(600)
+    cols = dlg.locator(".fr-col").count()
+    check("a régua mostra os cortes sugeridos", cols >= 2, cols)
+    heads = dlg.locator(".preview-table th").count()
+    check("a prévia tem uma coluna por faixa", heads == cols, (heads, cols))
+    _shots(pg, "065-regua", "dialog[open]")
+    stage = dlg.locator(".fr-stage")
+    box = stage.bounding_box()
+    cw = pg.evaluate(
+        "() => { const s = document.createElement('span'); s.className = 'fr-probe'; s.textContent = '0'.repeat(50);"
+        " document.querySelector('.fr').append(s); const w = s.getBoundingClientRect().width / 50; s.remove(); return w; }"
+    )
+    assert box is not None
+    pg.mouse.click(box["x"] + 8 + 3 * cw + 1, box["y"] + 30)  # um corte antes da 4ª posição
+    pg.wait_for_timeout(900)
+    after = dlg.locator(".fr-col").count()
+    check("clicar na régua põe um corte (uma coluna a mais)", after == cols + 1, (cols, after))
+    first = dlg.locator(".fr-col input").first
+    first.fill("cpf_inicio")
+    first.press("Tab")
+    pg.wait_for_timeout(900)
+    names = dlg.locator(".preview-table th").all_inner_texts()
+    check(
+        "o nome da faixa vira o nome da coluna",
+        any("cpf_inicio" in n for n in names),
+        (names[:5], dlg.locator(".preview-meta").inner_text()),
+    )
+    dlg.locator(".fr-tools button", has_text="Colar leiaute").click()
+    paste = pg.locator("dialog[open]").last
+    paste.locator("textarea").fill("cpf, 1, 11\nnome, 12, 20\nvalor, 32, 10\ndata, 42, 8")
+    paste.locator("button", has_text="Usar este leiaute").click()
+    pg.wait_for_timeout(1200)
+    names = dlg.locator(".preview-table th").all_inner_texts()
+    check(
+        "colar o leiaute troca as colunas",
+        [n.split("\n")[0] for n in names[:4]] == ["cpf", "nome", "valor", "data"],
+        names[:4],
+    )
+    check("nenhum 'null' escrito na janela", "null" not in dlg.inner_text(), "")
+    _shots(pg, "065-leiaute", "dialog[open]")
+    pg.keyboard.press("Escape")
+    base.new_flow(pg)
+    node = pg.evaluate(
+        "() => window.__A.addNode('io.input_data', 200, 200, { dataset: 'folha.txt', format: 'fixed' }).id"
+    )
+    base.configure(pg, node)
+    pg.locator("#leftPanel .fr-stage").wait_for(timeout=20000)
+    check("a régua aparece também no painel da caixa", pg.locator("#leftPanel .fr-col").count() >= 2, "")
+
+
+def xml(pg: Page) -> None:
+    _preview(pg, "notas.xml", XML)
+    dlg = pg.locator("dialog[open]")
+    dlg.locator(".xt-tree").wait_for(timeout=20000)
+    chosen = dlg.locator(".xt-node.on").inner_text()
+    check("a árvore do XML marca o elemento sugerido", "<nota>" in chosen and "sugerido" in chosen, chosen)
+    names = [n.split("\n")[0] for n in dlg.locator(".preview-table th").all_inner_texts()]
+    check(
+        "cada nota vira uma linha com os atributos e filhos",
+        names[:3] == ["numero", "cliente", "item"],
+        names,
+    )
+    dlg.locator(".xt-node", has_text="<item>").click()
+    pg.wait_for_timeout(1200)
+    rows = dlg.locator(".preview-table tbody tr").count()
+    check("escolher outro elemento muda as linhas", rows == 4, rows)
+    _shots(pg, "065-xml", "dialog[open]")
+    pg.keyboard.press("Escape")
+
+
 def _wheel(folder: Path, name: str = "demo_lib", version: str = "1.0") -> Path:
     """Uma roda pura mínima, com ``RECORD`` correto: instalar sem rede."""
     dist = f"{name}-{version}.dist-info"
@@ -249,6 +351,7 @@ def instalar(pg: Page) -> None:
         "mesmas permissões que você" in dlg.inner_text(),
         "",
     )
+    check("o plano de um .whl não escreve 'null'", "null" not in dlg.inner_text(), "")
     _shots(pg, "065-plano", "dialog[open]")
     dlg.locator(".py-plan .btn-primary", has_text="Instalar").click()
     dlg.locator(".py-lib-list li", has_text="demo-lib").wait_for(timeout=120000)
@@ -267,6 +370,8 @@ CHECKS_065 = {
     "modelos": modelos,
     "janela": janela,
     "instalar": instalar,
+    "regua": regua,
+    "xml": xml,
 }
 
 

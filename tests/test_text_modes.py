@@ -7,6 +7,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 
 from prodata.errors import InvalidInputError
 from prodata.ingestion import detect, text_modes, xml_read
@@ -152,7 +153,13 @@ def test_xml_repeated_element_becomes_rows(tmp_path: Path) -> None:
     assert df["item"].to_list() == ['["caneta", "lápis"]', "papel"]
     assert df["total"][0] == '{"moeda": "BRL", "texto": "10,50"}'
     tree = xml_read.tree(path)
-    assert tree["sugerido"] == "nota" and {"nivel": 1, "elemento": "notas", "vezes": 1} in tree["niveis"]
+    assert tree["sugerido"] == "nota"
+    assert [(n["caminho"], n["vezes"]) for n in tree["niveis"]][:4] == [
+        ("notas", 1),
+        ("notas/nota", 2),
+        ("notas/nota/cliente", 2),
+        ("notas/nota/item", 3),
+    ]
 
 
 def test_xml_with_entities_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,3 +229,15 @@ def test_blocks_and_xml_do_not_read_in_parts(tmp_path: Path) -> None:
     assert isinstance(
         read_table(_file(tmp_path, "c.txt", "a: 1"), ReadOptions(format="blocks")), pl.DataFrame
     )
+
+
+def test_paste_layout_route(client: TestClient) -> None:
+    got = client.post(
+        "/api/datasets/leiaute", json={"texto": "campo\tinicio\ttamanho\ncpf\t0\t11\nnome\t11\t20"}
+    )
+    assert got.json() == [
+        {"nome": "cpf", "inicio": 1, "tamanho": 11, "tipo": "texto"},
+        {"nome": "nome", "inicio": 12, "tamanho": 20, "tipo": "texto"},
+    ]
+    bad = client.post("/api/datasets/leiaute", json={"texto": "cpf, 1, 0"})
+    assert bad.status_code == 400 and "tamanho 0" in bad.json()["detail"]

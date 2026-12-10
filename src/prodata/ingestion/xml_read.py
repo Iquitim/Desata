@@ -63,26 +63,27 @@ def _has_forbidden(path: Path) -> bool:
 
 
 def tree(path: Path) -> dict[str, Any]:
-    """Os 3 primeiros níveis com a contagem de cada elemento, e o elemento sugerido (o que mais se repete)."""
-    depth = 0
-    counts: Counter[tuple[int, str]] = Counter()
+    """Os 3 primeiros níveis, na ordem em que aparecem, com o caminho e a contagem de cada elemento, e o elemento
+    sugerido (o que se repete mais perto da raiz)."""
+    stack: list[str] = []
+    counts: Counter[tuple[str, ...]] = Counter()
     seen = 0
     for event, elem in _events(path):
         if event == "start":
-            depth += 1
-            if depth <= 3:
-                counts[(depth, local(elem.tag))] += 1
+            stack.append(local(elem.tag))
+            if len(stack) <= 3:
+                counts[tuple(stack)] += 1
             seen += 1
             if seen >= TREE_ELEMENTS:
                 break
         else:
-            depth -= 1
-            if depth >= 2:
+            stack.pop()
+            if len(stack) >= 1:
                 elem.clear()
     nodes: list[dict[str, Any]] = [
-        {"nivel": d, "elemento": name, "vezes": n} for (d, name), n in counts.items()
+        {"caminho": "/".join(p), "nivel": len(p), "elemento": p[-1], "vezes": n} for p, n in counts.items()
     ]
-    repeated = [(n, d, name) for (d, name), n in counts.items() if n > 1 and d > 1]
+    repeated = [(n, len(p), p[-1]) for p, n in counts.items() if n > 1 and len(p) > 1]
     best = max(repeated, key=lambda r: (-r[1], r[0]))[2] if repeated else ""  # o mais perto da raiz
     return {"niveis": nodes, "sugerido": best}
 

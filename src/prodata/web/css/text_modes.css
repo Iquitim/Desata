@@ -1,0 +1,42 @@
+/* Como ler um texto fora do comum (spec 065): a régua da largura fixa, a árvore do XML e o modo sugerido. */
+
+/* a régua precisa de largura: na prévia do arquivo, o painel das opções cresce */
+.preview-layout:has(.fr) { grid-template-columns: minmax(420px, 46%) minmax(0, 1fr); }
+.fr { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fr-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.fr-scroll { overflow: auto; max-height: 320px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.fr-stage { position: relative; cursor: crosshair; padding: 4px 0 6px; }
+.fr-probe, .fr-ruler, .fr-lines { font: var(--fs-xs)/1.5 var(--mono); letter-spacing: 0; white-space: pre; }
+.fr-probe { position: absolute; visibility: hidden; }
+.fr-ruler, .fr-lines { position: relative; margin: 0; padding: 0 8px; }
+.fr-ruler { color: var(--text-3); border-bottom: 1px solid var(--border); padding-bottom: 2px; user-select: none; }
+.fr-lines { color: var(--text); padding-top: 2px; }
+.fr-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 9%, transparent); pointer-events: none; }
+.fr-band-alt { background: color-mix(in srgb, var(--cat-bi) 12%, transparent); }
+.fr-cut {
+  position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: ew-resize; touch-action: none; z-index: 1;
+  background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+}
+.fr-cut:hover, .fr-cut:focus-visible { background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 6px, transparent 6px); }
+.fr-cols { display: flex; flex-direction: column; gap: 4px; }
+.fr-col { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 96px; align-items: center; gap: 6px; }
+.fr-col small { font-family: var(--mono); font-size: var(--fs-2xs); }
+.fr-swatch { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.fr-swatch.fr-band-alt { background: color-mix(in srgb, var(--cat-bi) 40%, transparent); }
+
+.xt { display: flex; flex-direction: column; gap: 6px; }
+.xt-tree { display: flex; flex-direction: column; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 0; }
+.xt-node {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 8px; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.xt-node code { font-family: var(--mono); font-size: var(--fs-xs); }
+.xt-node small { margin-left: auto; }
+.xt-node:hover { background: var(--accent-weak); }
+.xt-node.on { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+.xt-node:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.xt-fixed { cursor: default; color: var(--text-2); }
+.xt-fixed:hover { background: none; }
+.xt-tag { padding: 0 6px; border-radius: 999px; background: var(--accent-weak); color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; }
+
+.mode-hint { margin-bottom: 8px; }

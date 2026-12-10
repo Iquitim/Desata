@@ -95,7 +95,7 @@ function libsTab(root, start) {
           h('td', {}, i.nome, i.pedida ? h('small', { class: 'muted' }, ' (pedida)') : h('small', { class: 'muted' }, ' (dependência)')),
           h('td', {}, i.versao), h('td', {}, size(i.tamanho) || '—'))))),
       h('p', { class: 'field-help' }, total ? `Total a baixar: ${size(total)}. ` : '', `Para o Python ${plan.python}. As bibliotecas do programa ficam como estão.`),
-      plan.pagina && !wheel ? h('p', {}, button({ icon: 'link', label: 'Ver a página da biblioteca', size: 'sm', variant: 'ghost', onClick: () => openLink(plan.pagina) })) : null,
+      plan.pagina && !wheel ? h('p', {}, button({ icon: 'link', label: 'Ver a página da biblioteca', size: 'sm', variant: 'ghost', onClick: () => openLink(plan.pagina) })) : '',
       h('div', { class: 'banner banner-warn', role: 'note' }, icon('shield', 15), h('div', { class: 'banner-body' }, LIB_WARNING)),
       h('div', { class: 'py-plan-actions' }, button({ label: 'Cancelar', onClick: () => planBox.replaceChildren() }), install));
   };

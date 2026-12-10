@@ -376,7 +376,7 @@ Entradas: nenhuma. Saídas: `out` (Dados).
 - `block_split` ("blank"): Um registro. Opções: `blank`, `starts`. Aparece se `$format` em blocks
 - `block_start` (""): Começa com. Aparece se `block_split` em starts; `$format` em blocks
 - `block_key` ("auto"): Chave e valor separados por. Opções: `auto`, `:`, `=`. Aparece se `$format` em blocks
-- `xml_element` (""): Elemento que se repete. Aparece se `$format` em xml. Cada ocorrência vira uma linha. Vazio = o mais frequente
+- `xml_element` (""): Elemento que se repete. Aparece se `$format` em xml. Cada ocorrência vira uma linha. Vazio = o sugerido (o que se repete mais perto da raiz)
 - `null_values` (""): Valores nulos. Aparece se `$format` em csv. Separados por vírgula, ex.: NA, NULL, -
 - `infer_schema_rows` (10000): Linhas para inferir tipos. De 0 a …. 0 = arquivo inteiro
 - `parse_dates` (true): Detectar datas. Aparece se `$format` em csv

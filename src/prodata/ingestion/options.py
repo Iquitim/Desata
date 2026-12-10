@@ -163,7 +163,7 @@ class ReadOptions(BaseModel):
         title="Colunas",
         description="Cada coluna: o nome, a posição em que começa (a primeira é 1) e o tamanho. Vazio = sugerir "
         "pelas colunas de espaço que se repetem em todas as linhas.",
-        json_schema_extra=ui(widget="list", group="Leitura", show_if={"$format": ["fixed"]}),
+        json_schema_extra=ui(widget="fixed_ruler", group="Leitura", show_if={"$format": ["fixed"]}),
     )
     block_split: Literal["blank", "starts"] = Field(
         "blank",
@@ -193,8 +193,8 @@ class ReadOptions(BaseModel):
         "",
         max_length=200,
         title="Elemento que se repete",
-        description="Cada ocorrência vira uma linha. Vazio = o mais frequente.",
-        json_schema_extra=ui(group="Leitura", show_if={"$format": ["xml"]}),
+        description="Cada ocorrência vira uma linha. Vazio = o sugerido (o que se repete mais perto da raiz).",
+        json_schema_extra=ui(widget="xml_tree", group="Leitura", show_if={"$format": ["xml"]}),
     )
     null_values: str = Field(
         "",

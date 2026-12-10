@@ -88,6 +88,7 @@ export const api = {
     request('POST', `/api/catalogo/feriados/${action}?local=${enc(local)}&ano=${ano}`, body),
 
   datasets: () => request('GET', '/api/datasets'),
+  fixedLayout: (texto) => request('POST', '/api/datasets/leiaute', { texto }), // Colar leiaute (spec 065)
   previewDataset: (name, options = {}, rows = 100) =>
     request('POST', `/api/datasets/${enc(name)}/preview?rows=${rows}`, options),
   deleteDataset: (name) => request('DELETE', `/api/datasets/${enc(name)}`),

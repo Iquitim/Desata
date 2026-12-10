@@ -16,9 +16,11 @@ import { brand } from './brand.js';
 import { askSheetsAfterUpload, dropSource } from './excel_sheets.js';
 import { headerBanner, withHeaderHint } from './header_hint.js';
 import { droppedFiles, isFlowName, splitFlowFiles } from './flow_files.js';
+import './fixed_ruler.js'; // régua da largura fixa e árvore do XML no Como ler (spec 065)
 
 const FORMAT_LABELS = {
   csv: 'CSV', excel: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'JSON Lines', arrow: 'Arrow',
+  lines: 'Uma linha por registro', fixed: 'Largura fixa', blocks: 'Blocos de linhas', xml: 'XML', raw: 'Texto bruto',
 };
 const ENCODING_LABELS = { 'utf-8': 'UTF-8', 'utf-8-sig': 'UTF-8 (BOM)', cp1252: 'Windows-1252', 'latin-1': 'ISO-8859-1' };
 const DELIMITER_LABELS = { ',': 'vírgula', ';': 'ponto e vírgula', '\t': 'tabulação', '|': 'barra vertical' };
@@ -189,6 +191,15 @@ function detectedSummary(preview) {
   return parts.join(' · ');
 }
 
+/** O modo sugerido pelo conteúdo, quando é outro (spec 065, RF-6541): um texto que parece largura fixa, blocos… */
+function modeHint(preview, use) {
+  const mode = preview.text?.modo;
+  if (!mode || mode === preview.options.format || !FORMAT_LABELS[mode]) return null;
+  return h('div', { class: 'banner banner-muted mode-hint' }, icon('sparkles', 14),
+    h('div', { class: 'banner-body' }, `Este texto parece ${FORMAT_LABELS[mode].toLowerCase()}.`,
+      h('div', { class: 'banner-action' }, button({ label: `Ler como ${FORMAT_LABELS[mode].toLowerCase()}`, size: 'sm', onClick: () => use(mode) }))));
+}
+
 export function previewTable(columns, rows) {
   // Na prévia, as contagens vêm das linhas mostradas.
   const spaces = (name) => {
@@ -280,7 +291,10 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
       load();
       if (['format', 'has_header'].includes(path[0])) drawForm();
       if (path[0] === 'sheet') drawSheets();
-    }, { format: preview?.options.format || formatOf(name, chosen), sheets: preview?.sheets || [] }));
+    }, {
+      format: preview?.options.format || formatOf(name, chosen), sheets: preview?.sheets || [],
+      textSample: async () => preview?.text, xmlTree: async () => preview?.xml_tree, // spec 065
+    }));
   };
 
   const load = debounce(async () => {
@@ -291,12 +305,12 @@ export function openPreview(name, { options = {}, onApply, applyLabel = 'Aplicar
       meta.replaceChildren(
         h('span', { class: 'badge' }, icon('check', 12), 'Detectado'),
         h('span', {}, detectedSummary(preview)),
-        h('span', { class: 'muted' }, `${preview.columns.length} colunas${rows} · ${fmt.bytes(preview.info.size_bytes)}`));
+        h('span', { class: 'muted' }, `${preview.columns.length} coluna${preview.columns.length === 1 ? '' : 's'}${rows} · ${fmt.bytes(preview.info.size_bytes)}`));
       tablePane.replaceChildren(previewTable(preview.columns, preview.rows));
       hint.replaceChildren(headerBanner(preview.header_guess, {
         dataset: name, sheet: chosen.sheet || '',
         onUse: (skip) => { chosen.skip_rows = skip; drawForm(); load(); },
-      }) || '');
+      }) || '', modeHint(preview, (mode) => { chosen.format = mode; drawnFor = ''; load(); }) || '');
       drawSheets();
       const formKey = `${preview.options.format}|${preview.sheets.join(',')}`;
       if (formKey !== drawnFor) drawForm();

@@ -32,6 +32,8 @@ import './python_box.js'; // registra o painel da caixa Python (spec 065)
 let root;
 let handlers = {};
 const sheetsCache = new Map();
+const textCache = new Map(); // primeiras linhas e árvore do XML por arquivo (spec 065)
+on('datasets', () => textCache.clear());
 
 export function initInspector(el, opts) {
   root = el;
@@ -346,6 +348,14 @@ function sourceContext(n, spec) {
     return ctx;
   }
   ctx.format = formatOf(cfg.dataset, cfg);
+  // A régua da largura fixa e a árvore do XML (spec 065): as primeiras linhas, lidas uma vez por arquivo e codificação.
+  const help = () => {
+    const key = `${cfg.dataset}|${cfg.encoding}|${cfg.skip_rows}|${ctx.format}`;
+    if (!textCache.has(key)) textCache.set(key, api.previewDataset(cfg.dataset, { format: ctx.format, encoding: cfg.encoding || 'auto', skip_rows: cfg.skip_rows || 0 }, 1).catch((err) => { textCache.delete(key); throw err; }));
+    return textCache.get(key);
+  };
+  ctx.textSample = () => help().then((p) => p.text);
+  ctx.xmlTree = () => help().then((p) => p.xml_tree);
   const known = store.datasets.find((d) => d.name === cfg.dataset); // abas e escolhidas vêm da lista (spec 056)
   ctx.sheets = known?.sheets || sheetsCache.get(cfg.dataset) || [];
   ctx.sheetChosen = known?.chosen || null;

@@ -135,6 +135,18 @@ def preview_dataset(
     return preview
 
 
+class LayoutRequest(BaseModel):
+    texto: str = Field(..., max_length=200_000)
+
+
+@router.post("/leiaute")
+def fixed_layout(req: LayoutRequest) -> list[dict[str, Any]]:
+    """Colar leiaute da largura fixa (spec 065, RF-6543): "nome, início, tamanho" por linha vira as colunas."""
+    from prodata.ingestion.text_modes import parse_layout
+
+    return [cut.model_dump() for cut in parse_layout(req.texto)]
+
+
 @router.delete("/{name}", status_code=204)
 def delete_dataset(name: str, services: ServicesDep) -> Response:
     services.datasets.delete(name)
