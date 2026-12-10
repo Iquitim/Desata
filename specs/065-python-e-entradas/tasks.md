@@ -2,9 +2,9 @@
 
 Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham com a conferência nas duas marcas.
 
-- [ ] T01 Pacote: `pandas` e `pip` nas dependências; biblioteca padrão, pandas e pip no `prodata.spec`; tamanho medido
+- [x] T01 Pacote: `pandas` e `pip` nas dependências; biblioteca padrão, pandas e pip no `prodata.spec`; tamanho medido
   antes e depois (seção F do plano; RF-6507)
-- [ ] T02 Processo da caixa: `engine/python_child.py` e `engine/python_run.py` (pedido, Arrow, ambiente limpo,
+- [x] T02 Processo da caixa: `engine/python_child.py` e `engine/python_run.py` (pedido, Arrow, ambiente limpo,
   `entrada`/`saida`/`constantes`, conversões, mensagens, erros com a linha, por arquivo, limites e Parar) e os testes
   do motor (RF-6502, RF-6506, RF-6508, RF-6521..6523, RF-6532)
 - [ ] T03 Ferramenta `code.python`: portas (grupo de entradas, saídas com `when` e `label_from`), `PythonConfig`,

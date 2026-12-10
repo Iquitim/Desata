@@ -159,6 +159,8 @@ Versão 1.0.0 · 2026-12-10 · Constituição 1.9.0 (emenda do princípio IV em 
   `idlelib`, `turtledemo`, `test`, `lib2to3` e `ensurepip`), `collect_submodules("pandas")` e
   `collect_submodules("pip")` com os dados do `pip` (certificados). O tamanho do pacote é medido antes e depois e
   anotado no fechamento.
+- Medido na T01 (Desata, sem instalador): a pasta do programa foi de 809 MB para 876 MB e o zip portátil de 371 MB
+  para 433 MB.
 - O teste `test_python_stdlib_bundle` confere, no executável gerado no fechamento, que `import` de uma amostra da
   biblioteca padrão (`re`, `csv`, `statistics`, `xml.etree`, `zoneinfo`, `sqlite3`, `decimal`, `fractions`) funciona no
   processo da caixa.

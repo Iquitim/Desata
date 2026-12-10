@@ -1,6 +1,7 @@
 # PyInstaller: aplicativo de desktop em pasta única (spec 008). Uso: uv run python packaging/build.py [--marca <id>]
 # ruff: noqa
 import os
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
@@ -31,6 +32,21 @@ def _external_brand() -> list[tuple[str, str]]:
     ]
 
 
+# A caixa Python (spec 065, RF-6507) oferece a biblioteca padrão inteira, e o PyInstaller só leva o que acha nos
+# import do programa. Ficam de fora só a interface gráfica do Python, os testes dele e o instalador do pip.
+_STDLIB_OUT = {"tkinter", "idlelib", "turtle", "turtledemo", "test", "lib2to3", "ensurepip", "pydoc_data", "this", "antigravity"}
+
+
+def _stdlib() -> list[str]:
+    names: list[str] = []
+    for name in sorted(sys.stdlib_module_names - _STDLIB_OUT):
+        try:
+            names += collect_submodules(name, filter=lambda m: ".test" not in m and ".tests" not in m)
+        except Exception:  # módulo de outro sistema (fcntl, termios…): não existe no Windows
+            pass
+    return names or sorted(sys.stdlib_module_names - _STDLIB_OUT)
+
+
 hiddenimports = (
     collect_submodules("prodata")  # ferramentas são registradas por import
     + collect_submodules("uvicorn")  # loops/protocolos escolhidos em tempo de execução
@@ -39,6 +55,9 @@ hiddenimports = (
     + collect_submodules("sklearn.linear_model")
     + collect_submodules("sqlglot")  # dialetos escolhidos por nome (spec 033)
     + collect_submodules("skops")  # arquivo .modelo, sem pickle (spec 033)
+    + _stdlib()  # biblioteca padrão para a caixa Python (spec 065)
+    + collect_submodules("pandas")  # entradas e saídas em pandas na caixa Python (spec 065)
+    + collect_submodules("pip")  # instalar bibliotecas extras, só rodas (spec 065)
     + ["keyring.backends.Windows", "sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes", "pyodbc"]
 )
 
@@ -49,9 +68,11 @@ datas = (
     + collect_data_files("webview")
     + collect_data_files("sklearn")
     + collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")  # versão do PDFium (spec 037)
+    + collect_data_files("pip")  # certificados do pip para baixar do índice (spec 065)
+    + collect_data_files("pandas")
     # Bibliotecas que leem a própria versão ou usam entry points (keyring acha o cofre do Windows assim).
     + [m for pkg in ("connectorx", "keyring", "polars", "duckdb", "fastexcel", "pywebview", "fastapi",
-                     "uvicorn", "pydantic", "scikit-learn", "pyarrow", "xlsxwriter", "pypdfium2")
+                     "uvicorn", "pydantic", "scikit-learn", "pyarrow", "xlsxwriter", "pypdfium2", "pandas", "pip", "numpy")
        for m in copy_metadata(pkg)]
 )
 
