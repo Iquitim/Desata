@@ -413,6 +413,7 @@ Entradas: `in` (Entrada), `in2` (Planilha 2, opcional, conforme a configuração
 - `folder` (""): Pasta de destino. Vazio = pasta padrão de exportações do Desata
 - `format` ("excel"): Formato. Opções: `parquet`, `csv`, `excel`, `json`, `arrow`
 - `decimal` ("."): Separador decimal. Opções: `.`, `,`. Aparece se `format` em csv. Vírgula abre direto no Excel em português. Quem já lê este arquivo com ponto não muda nada
+- `datetime_style` ("iso"): Datas no arquivo. Opções: `iso`, `br`. Aparece se `format` em csv. Brasileiro abre direto no Excel em português. A duração vai como 26:30:00 nos dois
 - `confidentiality` ("interno"): Rótulo de confidencialidade. Opções: `publico`, `interno`, `confidencial`, `restrito`. No Excel, fica nas propriedades do arquivo, na impressão e na cor da aba. Nos outros formatos, Confidencial e Restrito entram no nome do arquivo
 - `sheet_name` ("Dados"): Nome da planilha. Aparece se `format` em excel
 - `sheet_names` ({}): Planilhas das outras entradas. Aparece se `format` em excel. No Excel, ligue mais tabelas nesta caixa: cada uma vira uma planilha do mesmo arquivo

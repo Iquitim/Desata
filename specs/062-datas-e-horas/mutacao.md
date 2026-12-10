@@ -22,3 +22,10 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T04 | `to_duck` sem trocar a hora para microssegundos | `test_formula_time::test_sql_do_filtro_com_tempo_igual_ao_motor[[h] < ToTime('12:00')]` |
 | T02 (achado na T04) | Leitura em memória sem trocar a hora deduzida pela amostra por texto | `test_temporal_read::test_hora_com_e_sem_segundos_na_mesma_coluna[memoria]` e `test_grande_volume_da_o_mesmo_resultado` |
 | T02 (achado na T04) | Grande volume sem trocar a hora deduzida por texto | `test_temporal_read::test_hora_com_e_sem_segundos_na_mesma_coluna[grande_volume]` e `test_grande_volume_da_o_mesmo_resultado` |
+| T05 | `durationText` sem o sinal de menos | `test_time_format_js::test_duracao_da_tela_e_a_mesma_do_motor[-4500.7]` |
+| T05 | `hasSeconds` ignora a fração de segundo | `test_time_format_js::test_data_e_hora_hora_e_duracao_sem_formato` |
+| T05 | Hora AM/PM sem o 12 (meio-dia e meia-noite viram 0) | `test_temporal_output::test_formatos_de_hora_duracao_e_data_e_hora_na_tela` |
+| T05 | Relativo sempre "há" (o futuro também) | `test_temporal_output::test_formatos_de_hora_duracao_e_data_e_hora_na_tela` |
+| T06 | `excel_ready` sem converter a duração | `test_temporal_output::test_excel_com_modelo_faz_o_mesmo` (e as outras duas do Excel) |
+| T06 | Formato padrão da data e hora sem os segundos | `test_temporal_output::test_excel_com_modelo_faz_o_mesmo` |
+| T06 | CSV do grande volume sem o formato da hora | `test_temporal_output::test_csv_em_partes_grava_o_mesmo_arquivo` |

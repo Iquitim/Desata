@@ -4,7 +4,8 @@
 
 import { addNode, connect } from './actions.js';
 import { isAreaFree } from './canvas.js';
-import { compact, DATE_PATTERNS, DEFAULTS, describe, effectiveFormats, formatValue, kindsFor, MASKS, SYMBOLS, UNSAFE } from './col_format.js';
+import { compact, DATE_PATTERNS, DEFAULTS, describe, DURATION_PATTERNS, effectiveFormats, formatValue, kindsFor, MASKS, SYMBOLS, TIME_PATTERNS, UNSAFE } from './col_format.js';
+import { temporalText } from './time_format.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { mutate, node, store } from './store.js';
@@ -32,6 +33,8 @@ const KINDS = {
   percent: { label: 'Porcentagem', icon: 'percent', example: '15%' },
   document: { label: 'Documento', icon: 'fingerprint', example: '123.456.789-01' },
   date: { label: 'Data', icon: 'calendar', example: '26/11/2026' },
+  time: { label: 'Hora', icon: 'clock', example: '14:30' }, // spec 062
+  duration: { label: 'Duração', icon: 'hourglass', example: '1:15:00' },
 };
 
 /** Grava o formato (ou tira). Um Desfazer volta (RF-5007). */
@@ -80,8 +83,25 @@ export function textFormula(spec, column, type) {
       if (spec.pattern === 'long') {
         return `Concat(ToString(Day(${c})), ' de ', Substring('jan.fev.mar.abr.mai.jun.jul.ago.set.out.nov.dez.', (Month(${c}) - 1) * 4 + 1, 4), ' de ', ToString(Year(${c})))`;
       }
-      const f = { dmy: '%d/%m/%Y', my: '%m/%Y', dmy_hm: '%d/%m/%Y %H:%M', iso: '%Y-%m-%d' }[spec.pattern || 'dmy'];
+      if (spec.pattern === 'wd_dm_hm') return `Concat(Substring('segterquaquisexsábdom', (Weekday(${c}) - 1) * 3 + 1, 3), ' ', DateFormat(${c}, '%d/%m %H:%M'))`;
+      // "há 3 horas" muda com o tempo: o texto gravado leva a data exata
+      const f = { dmy: '%d/%m/%Y', my: '%m/%Y', dmy_hm: '%d/%m/%Y %H:%M', iso: '%Y-%m-%d', dm_h: '%d/%m %Hh', relative: '%d/%m/%Y %H:%M' }[spec.pattern || 'dmy'];
       return `DateFormat(${c}, '${f}')`;
+    }
+    case 'time': { // spec 062: a hora num dia qualquer, para o DateFormat
+      const f = { hm: '%H:%M', hms: '%H:%M:%S', ampm: '%I:%M %p' }[spec.clock || 'hm'];
+      const text = `DateFormat(DateTime('2000-01-01', ${c}), '${f}')`;
+      return spec.clock === 'ampm' ? `RegexReplace(${text}, '^0', '')` : text;
+    }
+    case 'duration': {
+      const whole = (x) => `ToString(ToInteger(${x}))`;
+      const two = (x) => `PadLeft(${whole(x)}, 2, '0')`;
+      switch (spec.shape || 'clock') {
+        case 'minutes': return `Concat(${whole(`TotalMinutes(${c})`)}, ' min')`;
+        case 'hours': return `Concat(FormatNumber(TotalHours(${c}), 2), ' h')`;
+        case 'words': return `Concat(${whole(`TotalHours(${c}) / 24`)}, ' d ', ${whole(`Mod(TotalHours(${c}), 24)`)}, ' h ', ${whole(`Mod(TotalMinutes(${c}), 60)`)}, ' min')`;
+        default: return `Concat(${whole(`TotalHours(${c})`)}, ':', ${two(`Mod(TotalMinutes(${c}), 60)`)}, ':', ${two(`Mod(TotalSeconds(${c}), 60)`)})`;
+      }
     }
     case 'document': {
       if (spec.mask === 'cnpj' && type === 'String') { // com letras (spec 058): AlnumOnly e letras nas 12 primeiras
@@ -147,6 +167,8 @@ export function openFormatDialog({ nodeId, port = 'out', column, rows = [], onDo
   const samples = [...new Set(rows.map((r) => r[column.name]).filter((v) => v !== null && v !== undefined).map((v) => JSON.stringify(v)))]
     .slice(0, 50).map((v) => JSON.parse(v));
 
+  // o valor guardado como a grade mostra sem formato (a duração vem em segundos da API: 5400 é 1:30:00)
+  const raw = (v) => temporalText(column.type, v, { seconds: true }) ?? String(v);
   const kindRow = h('div', { class: 'cf-kinds', role: 'radiogroup', 'aria-label': 'Tipo de formato' });
   const options = h('div', { class: 'cf-options' });
   const preview = h('div', { class: 'cf-preview' });
@@ -197,7 +219,13 @@ export function openFormatDialog({ nodeId, port = 'out', column, rows = [], onDo
         column.type === 'Int64' ? h('p', { class: 'field-help' }, 'Guardado como número, o zero à esquerda volta na tela.') : null];
       },
       date: () => [field('Como mostrar', h('select', { class: 'input', 'aria-label': 'Formato da data', onchange: (e) => set({ pattern: e.target.value }) },
-        Object.entries(DATE_PATTERNS).map(([k, label]) => h('option', { value: k, selected: spec.pattern === k }, label))))],
+        Object.entries(DATE_PATTERNS).map(([k, label]) => h('option', { value: k, selected: spec.pattern === k }, label)))),
+        spec.pattern === 'relative' ? h('p', { class: 'field-help' }, 'Conta a partir do momento em que a tela abre; a data exata fica na dica da célula. No Excel, sai como dd/mm/aaaa hh:mm.') : null],
+      time: () => [field('Como mostrar', h('select', { class: 'input', 'aria-label': 'Formato da hora', onchange: (e) => set({ clock: e.target.value }) },
+        Object.entries(TIME_PATTERNS).map(([k, label]) => h('option', { value: k, selected: spec.clock === k }, label))))],
+      duration: () => [field('Como mostrar', h('select', { class: 'input', 'aria-label': 'Formato da duração', onchange: (e) => set({ shape: e.target.value }) },
+        Object.entries(DURATION_PATTERNS).map(([k, label]) => h('option', { value: k, selected: spec.shape === k }, label)))),
+        ['hours', 'words'].includes(spec.shape) ? h('p', { class: 'field-help' }, 'No Excel, a duração sai como [h]:mm, para a soma continuar funcionando.') : null],
     };
     options.replaceChildren(...(parts[spec.kind] || parts.none)().filter(Boolean));
   }
@@ -216,16 +244,16 @@ export function openFormatDialog({ nodeId, port = 'out', column, rows = [], onDo
         h('thead', {}, h('tr', {}, h('th', {}, 'Como está'), h('th', {}, 'Como fica'))),
         h('tbody', {}, shown.length ? shown.map((v, i) => {
           const r = results[i];
-          return h('tr', {}, h('td', { class: 'mono' }, String(v)),
-            h('td', { class: [r?.bad && 'fmt-bad'], title: r?.bad || null }, r ? r.text : String(v), r?.bad ? h('span', { class: 'cf-why' }, ` ${r.bad}`) : null));
+          return h('tr', {}, h('td', { class: 'mono' }, raw(v)),
+            h('td', { class: [r?.bad && 'fmt-bad'], title: r?.bad || null }, r ? r.text : raw(v), r?.bad ? h('span', { class: 'cf-why' }, ` ${r.bad}`) : null));
         }) : h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'Sem valores na página aberta.')))),
       h('p', { class: ['field-help', bad && 'cf-warn'] }, bad
         ? `${fmt.int(bad)} de ${fmt.int(samples.length)} valores da página não cabem: aparecem como estão, marcados.`
         : samples.length ? `${fmt.int(samples.length)} ${samples.length === 1 ? 'valor conferido' : 'valores conferidos'} da página aberta.` : ''));
     const first = samples.find((v, i) => !results[i]?.bad) ?? samples[0];
-    const after = first === undefined ? '—' : spec.kind === 'none' ? String(first) : formatValue(spec, first)?.text ?? String(first);
+    const after = first === undefined ? '—' : spec.kind === 'none' ? raw(first) : formatValue(spec, first)?.text ?? raw(first);
     scheme.replaceChildren(
-      h('div', { class: 'cf-step' }, h('span', { class: 'muted' }, 'Guardado'), h('b', { class: 'mono' }, first === undefined ? '—' : String(first))),
+      h('div', { class: 'cf-step' }, h('span', { class: 'muted' }, 'Guardado'), h('b', { class: 'mono' }, first === undefined ? '—' : raw(first))),
       icon('chevron-right', 16),
       h('div', { class: 'cf-step cf-step-fmt' }, h('span', { class: 'muted' }, 'Formato'), h('b', {}, spec.kind === 'none' ? 'nenhum' : describe(spec))),
       icon('chevron-right', 16),

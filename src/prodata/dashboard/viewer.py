@@ -9,6 +9,7 @@ from pathlib import Path
 MODULES = (
     "icons.js",
     "dom.js",
+    "time_format.js",
     "col_format.js",
     "dash_look.js",
     "cell_focus.js",

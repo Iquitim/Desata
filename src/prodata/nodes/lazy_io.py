@@ -20,6 +20,7 @@ from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import read_definition_to_file, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import LABEL_NAMES
+from prodata.engine.convert import duration_text_expr
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.ingestion import arrow_parts, estimate
 from prodata.ingestion.folders import folder_warnings, source_folder_id
@@ -168,12 +169,22 @@ def output_lazy(ctx: NodeContext, cfg: OutputDataConfig) -> LazyOutput:
         raise NotStreamableError(
             "Só o Excel recebe várias tabelas, montado inteiro na memória antes de gravar."
         )
-    names = lf.collect_schema().names()
+    schema = lf.collect_schema()
+    names = schema.names()
     path, action = export_target(ctx, cfg)
     with atomic_path(path) as tmp:
         match cfg.format:
-            case "csv":
-                lf.sink_csv(tmp, separator=";", decimal_comma=cfg.decimal == ",")
+            case "csv":  # as mesmas regras do write_table_atomic (spec 062): duração em texto, data no estilo
+                durations = [c for c, t in schema.items() if isinstance(t, pl.Duration)]
+                br = cfg.datetime_style == "br"
+                lf.with_columns(duration_text_expr(pl.col(c)).alias(c) for c in durations).sink_csv(
+                    tmp,
+                    separator=";",
+                    decimal_comma=cfg.decimal == ",",
+                    datetime_format="%d/%m/%Y %H:%M:%S" if br else None,
+                    date_format="%d/%m/%Y" if br else None,
+                    time_format="%H:%M:%S",
+                )
             case "arrow":
                 lf.sink_ipc(tmp, compression="zstd")
             case _:

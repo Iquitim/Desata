@@ -34,7 +34,13 @@ _DATES = {
     "dmy_hm": "dd/mm/yyyy hh:mm",
     "long": '[$-416]d" de "mmm". de "yyyy',
     "iso": "yyyy-mm-dd",
+    "dm_h": 'dd/mm hh"h"',
+    "wd_dm_hm": "[$-416]ddd dd/mm hh:mm",
+    "relative": "dd/mm/yyyy hh:mm",  # o Excel não conta "há 3 horas": vai a data exata
 }
+# Spec 062 (RF-6213): a hora e a duração vão como fração do dia; o formato só muda a aparência.
+_TIMES = {"hm": "hh:mm", "hms": "hh:mm:ss", "ampm": "h:mm AM/PM"}
+_DURATIONS = {"clock": "[h]:mm:ss", "minutes": '[m]" min"', "hours": "[h]:mm", "words": "[h]:mm"}
 _PHONE = '[<=9999999999]"("00") "0000"-"0000;"("00") "00000"-"0000'
 
 
@@ -67,8 +73,12 @@ def excel_number_format(spec: DisplayFormat, dtype: pl.DataType) -> str | None:
             return f'"{spec.symbol}" {body};-"{spec.symbol}" {body}' if spec.symbol else body
         case "percent" if numeric:
             return f"0{decimals}%" if spec.base == "fraction" else f'0{decimals}"%"'
-        case "date" if dtype.is_temporal():
+        case "date" if dtype in (pl.Date, pl.Datetime) or isinstance(dtype, pl.Datetime):
             return _DATES[spec.pattern]
+        case "time" if dtype == pl.Time or dtype.is_float():
+            return _TIMES[spec.clock]
+        case "duration" if isinstance(dtype, pl.Duration) or dtype.is_float():
+            return _DURATIONS[spec.shape]
         case "document" if dtype.is_integer():
             if spec.mask == "phone":
                 return _PHONE
@@ -76,13 +86,43 @@ def excel_number_format(spec: DisplayFormat, dtype: pl.DataType) -> str | None:
     return None
 
 
+def _default_format(series: pl.Series) -> str | None:
+    """Spec 062 (RF-6213): sem formato escolhido, data, data e hora, hora e duração no jeito brasileiro."""
+    dtype = series.dtype
+    if dtype == pl.Date:
+        return "dd/mm/yyyy"
+    seconds = dtype == pl.Time or isinstance(dtype, pl.Datetime)
+    with_seconds = seconds and bool((series.drop_nulls().dt.second() != 0).any())
+    if isinstance(dtype, pl.Datetime):
+        return "dd/mm/yyyy hh:mm:ss" if with_seconds else "dd/mm/yyyy hh:mm"
+    if dtype == pl.Time:
+        return "hh:mm:ss" if with_seconds else "hh:mm"
+    if isinstance(dtype, pl.Duration):
+        return "[h]:mm:ss"
+    return None
+
+
 def excel_formats(df: pl.DataFrame, formats: dict[str, DisplayFormat] | None) -> dict[str, str]:
-    """Formato do Excel por coluna da tabela, só das colunas que têm formato e aceitam."""
+    """Formato do Excel por coluna da tabela: o escolhido, quando o tipo aceita, ou o padrão dos tipos de tempo.
+    Calcule antes do ``excel_ready``, com os tipos de verdade."""
     out: dict[str, str] = {}
-    for col, spec in (formats or {}).items():
-        if col in df.columns and (code := excel_number_format(spec, df.schema[col])):
+    for col in df.columns:
+        spec = (formats or {}).get(col)
+        code = excel_number_format(spec, df.schema[col]) if spec else None
+        if code := code or _default_format(df[col]):
             out[col] = code
     return out
+
+
+def excel_ready(df: pl.DataFrame) -> pl.DataFrame:
+    """A hora e a duração como fração do dia, como o Excel guarda: com o formato, somar uma duração funciona."""
+    exprs = []
+    for col, dtype in df.schema.items():
+        if dtype == pl.Time:
+            exprs.append((pl.col(col).cast(pl.Int64) / 86_400_000_000_000).alias(col))
+        elif isinstance(dtype, pl.Duration):
+            exprs.append((pl.col(col).dt.total_microseconds() / 86_400_000_000).alias(col))
+    return df.with_columns(exprs) if exprs else df
 
 
 def format_cells(
@@ -131,10 +171,12 @@ def _add_sheets_atomic(
             position = book.sheetnames.index(sheet)
             del book[sheet]
         ws = book.create_sheet(sheet, position)
+        codes = excel_formats(df, formats)
+        df = excel_ready(df)
         ws.append(df.columns)
         for row in df.iter_rows():
             ws.append(list(row))
-        format_cells(ws, df, excel_formats(df, formats), 2)
+        format_cells(ws, df, codes, 2)
         for i, col in enumerate(df.columns, start=1):  # largura aproximada, como o autofit do write_excel
             sample = [len(str(v)) for v in df[col].head(200).to_list() if v is not None]
             ws.column_dimensions[ws.cell(1, i).column_letter].width = min(60, max([len(col), *sample]) + 2)
@@ -206,5 +248,7 @@ def write_excel_book(
         book.set_custom_property(EXCEL_PROPERTY, name)
         for sheet_name, table in sheets:
             codes: dict[Any, str] = excel_formats(table, formats)  # polars aceita seletor como chave
-            table.write_excel(book, worksheet=sheet_name, autofit=True, column_formats=codes or None)
+            excel_ready(table).write_excel(
+                book, worksheet=sheet_name, autofit=True, column_formats=codes or None
+            )
             _label_new_sheet(book.get_worksheet_by_name(sheet_name), label)

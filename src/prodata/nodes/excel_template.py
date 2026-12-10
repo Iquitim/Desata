@@ -21,7 +21,7 @@ from prodata.domain.labels import (
 )
 from prodata.errors import InvalidInputError
 from prodata.nodes.atomic import atomic_path
-from prodata.nodes.excel_output import excel_formats, format_cells
+from prodata.nodes.excel_output import excel_formats, excel_ready, format_cells
 
 MAX_TEMPLATE_ROWS = 200_000
 _PLAIN = (str, int, float, bool, date, datetime, time)
@@ -130,8 +130,11 @@ def write_template(
     if ws is None:
         raise InvalidInputError("O modelo não tem planilha.")
 
-    last_row = _fill(ws, df, first_row, first_col, header, clear)
-    format_cells(ws, df, excel_formats(df, formats), first_row + (1 if header else 0), first_col)  # spec 050
+    codes = excel_formats(
+        df, formats
+    )  # spec 050; os tipos de tempo antes de virarem fração do dia (spec 062)
+    last_row = _fill(ws, excel_ready(df), first_row, first_col, header, clear)
+    format_cells(ws, df, codes, first_row + (1 if header else 0), first_col)
     last_col = first_col + max(df.width, 1) - 1
     # Tabela do Excel que começa na célula inicial acompanha o tamanho dos dados.
     for table in ws.tables.values():

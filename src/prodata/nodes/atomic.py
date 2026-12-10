@@ -15,6 +15,8 @@ from pathlib import Path
 
 import polars as pl
 
+from prodata.engine.convert import duration_text_expr
+
 # No Windows, a troca é negada enquanto alguém lê o arquivo (a tela lendo uma página do resultado em partes, spec 053;
 # um antivírus): tenta de novo por até ~2 s antes de desistir. Um arquivo aberto no Excel continua dando o erro.
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.6, 0.7)
@@ -47,12 +49,25 @@ def atomic_path(target: Path) -> Iterator[Path]:
         raise
 
 
-def write_table_atomic(df: pl.DataFrame, path: Path, fmt: str, *, decimal_comma: bool = False) -> None:
-    """Grava CSV, JSON, Arrow IPC ou Parquet de forma atômica (RF-5223)."""
+def write_table_atomic(
+    df: pl.DataFrame, path: Path, fmt: str, *, decimal_comma: bool = False, datetime_style: str = "iso"
+) -> None:
+    """Grava CSV, JSON, Arrow IPC ou Parquet de forma atômica (RF-5223). No CSV (spec 062, RF-6213), a duração vai
+    como texto "26:30:00" (o Polars não grava duração em CSV) e a data, no estilo escolhido."""
     with atomic_path(path) as tmp:
         match fmt:
             case "csv":
-                df.write_csv(tmp, separator=";", decimal_comma=decimal_comma)
+                durations = [c for c, t in df.schema.items() if isinstance(t, pl.Duration)]
+                table = df.with_columns(duration_text_expr(pl.col(c)).alias(c) for c in durations)
+                br = datetime_style == "br"
+                table.write_csv(
+                    tmp,
+                    separator=";",
+                    decimal_comma=decimal_comma,
+                    datetime_format="%d/%m/%Y %H:%M:%S" if br else None,
+                    date_format="%d/%m/%Y" if br else None,
+                    time_format="%H:%M:%S",  # sem os nanossegundos do Polars
+                )
             case "json":
                 df.write_json(tmp)
             case "arrow":

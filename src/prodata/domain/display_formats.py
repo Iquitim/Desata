@@ -1,4 +1,4 @@
-"""Formato de exibição da coluna (spec 050): moeda, número, porcentagem, documento e data.
+"""Formato de exibição da coluna (spec 050): moeda, número, porcentagem, documento e data; hora e duração (spec 062).
 
 O formato muda só a aparência: o dado, o tipo e o CSV ficam como estão. Fica no fluxo por caixa e por coluna e vale
 nas caixas seguintes enquanto a coluna mantém o nome (RF-5011). A mesma regra de herança existe em
@@ -13,7 +13,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-FormatKind = Literal["none", "number", "currency", "percent", "document", "date"]
+FormatKind = Literal["none", "number", "currency", "percent", "document", "date", "time", "duration"]
 DOCUMENT_MASKS = {
     "cpf": "###.###.###-##",
     "cnpj": "##.###.###/####-##",
@@ -34,7 +34,11 @@ class DisplayFormat(BaseModel):
     symbol: str = Field("R$", max_length=6)
     base: Literal["fraction", "hundred"] = "fraction"
     mask: str = Field("cpf", max_length=40)
-    pattern: Literal["dmy", "my", "dmy_hm", "long", "iso"] = "dmy"
+    pattern: Literal["dmy", "my", "dmy_hm", "long", "iso", "dm_h", "wd_dm_hm", "relative"] = "dmy"
+    clock: Literal["hm", "hms", "ampm"] = "hm"  # hora: 14:30, 14:30:15, 2:30 PM
+    shape: Literal["clock", "minutes", "hours", "words"] = (
+        "clock"  # duração: 1:15:00, 75 min, 1,25 h, 1 dia 2 h
+    )
 
     @field_validator("symbol")
     @classmethod
@@ -63,6 +67,8 @@ class DisplayFormat(BaseModel):
             "percent": ("decimals", "base"),
             "document": ("mask",),
             "date": ("pattern",),
+            "time": ("clock",),
+            "duration": ("shape",),
         }.get(self.kind, ())
         return {"kind": self.kind, **{k: getattr(self, k) for k in keep}}
 

@@ -4,14 +4,25 @@
 // tests/fixtures/formatos_heranca.json.
 
 import { fmt, localNumber } from './dom.js';
+import { durationText, durationWords } from './time_format.js';
 
 export const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
 export const MASKS = { cpf: '###.###.###-##', cnpj: '##.###.###/####-##', cep: '#####-###' };
 export const MASK_NAMES = { cpf: 'CPF', cnpj: 'CNPJ', cep: 'CEP', phone: 'Telefone' };
-export const DATE_PATTERNS = { dmy: 'dd/mm/aaaa', my: 'mm/aaaa', dmy_hm: 'dd/mm/aaaa hh:mm', long: '26 de nov. de 2026', iso: 'aaaa-mm-dd' };
+export const DATE_PATTERNS = {
+  dmy: 'dd/mm/aaaa', my: 'mm/aaaa', dmy_hm: 'dd/mm/aaaa hh:mm', long: '26 de nov. de 2026', iso: 'aaaa-mm-dd',
+  dm_h: 'dd/mm 14h', wd_dm_hm: 'seg dd/mm hh:mm', relative: 'há 3 horas (conta a partir de agora)',
+};
+// Spec 062 (RF-6212): hora e duração
+export const TIME_PATTERNS = { hm: '14:30', hms: '14:30:15', ampm: '2:30 PM' };
+export const DURATION_PATTERNS = { clock: '1:15:00', minutes: '75 min', hours: '1,25 h', words: '1 dia 2 h' };
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export const SYMBOLS = ['R$', 'US$', '€', '£', '¥'];
-export const DEFAULTS = { decimals: 2, thousands: true, symbol: 'R$', base: 'fraction', mask: 'cpf', pattern: 'dmy' };
-const KEEP = { number: ['decimals', 'thousands'], currency: ['decimals', 'symbol'], percent: ['decimals', 'base'], document: ['mask'], date: ['pattern'] };
+export const DEFAULTS = { decimals: 2, thousands: true, symbol: 'R$', base: 'fraction', mask: 'cpf', pattern: 'dmy', clock: 'hm', shape: 'clock' };
+const KEEP = {
+  number: ['decimals', 'thousands'], currency: ['decimals', 'symbol'], percent: ['decimals', 'base'], document: ['mask'], date: ['pattern'],
+  time: ['clock'], duration: ['shape'],
+};
 const NUMERIC = new Set(['Int64', 'Float64']);
 const VALUE_AGGS = new Set(['sum', 'mean', 'min', 'max', 'median']);
 // Os mesmos caracteres que o motor recusa (RF-5052): o texto vai para a tela, o HTML e o formato do Excel.
@@ -22,6 +33,8 @@ export function kindsFor(type) {
   if (NUMERIC.has(type)) return type === 'Int64' ? ['number', 'currency', 'percent', 'document'] : ['number', 'currency', 'percent'];
   if (type === 'String') return ['document'];
   if (type === 'Date' || type === 'Datetime') return ['date'];
+  if (type === 'Time') return ['time'];
+  if (type === 'Duration') return ['duration'];
   return [];
 }
 
@@ -76,31 +89,78 @@ function documentText(spec, value) {
   return { text: fill(mask, digits), bad: null };
 }
 
-const ISO = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T ](\d{2}):(\d{2}))?/;
+const ISO = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/;
+const CLOCK = /^(\d{2}):(\d{2})(?::(\d{2}))?/;
 
-function dateText(spec, value) {
+/** "há 3 horas", "em 2 dias": a distância até `now`, na maior unidade que cabe. */
+function relativeText(when, now) {
+  const minutes = Math.round((now - when) / 60000);
+  const size = Math.abs(minutes);
+  if (size < 1) return 'agora';
+  const [n, one, many] = size < 60 ? [size, 'minuto', 'minutos'] : size < 1440 ? [Math.floor(size / 60), 'hora', 'horas']
+    : size < 43200 ? [Math.floor(size / 1440), 'dia', 'dias'] : size < 525600 ? [Math.floor(size / 43200), 'mês', 'meses']
+      : [Math.floor(size / 525600), 'ano', 'anos'];
+  const words = `${n} ${n === 1 ? one : many}`;
+  return minutes > 0 ? `há ${words}` : `em ${words}`;
+}
+
+function dateText(spec, value, now) {
   const m = ISO.exec(String(value));
   if (!m) return { text: String(value), bad: 'não é uma data' };
-  const [, y, mo, d = '01', hh = '00', mi = '00'] = m;
+  const [, y, mo, d = '01', hh = '00', mi = '00', ss = '00'] = m;
   const pattern = spec.pattern || DEFAULTS.pattern;
+  const exact = `${d}/${mo}/${y} ${hh}:${mi}`;
+  if (pattern === 'relative') { // relativo ao momento da tela, com a data exata na dica (RF-6212)
+    const when = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mi), Number(ss));
+    return { text: relativeText(when, now ?? new Date()), bad: null, title: exact };
+  }
+  const weekday = WEEKDAYS[new Date(Number(y), Number(mo) - 1, Number(d)).getDay()];
   const text = {
     dmy: `${d}/${mo}/${y}`,
     my: `${mo}/${y}`,
-    dmy_hm: `${d}/${mo}/${y} ${hh}:${mi}`,
+    dmy_hm: exact,
     long: `${Number(d)} de ${MONTHS[Number(mo) - 1] || mo} de ${y}`,
     iso: `${y}-${mo}-${d}`,
+    dm_h: `${d}/${mo} ${hh}h`,
+    wd_dm_hm: `${weekday} ${d}/${mo} ${hh}:${mi}`,
   }[pattern];
   return { text: text ?? String(value), bad: null };
 }
 
+function timeText(spec, value) {
+  const m = CLOCK.exec(String(value));
+  if (!m) return { text: String(value), bad: 'não é uma hora' };
+  const [, hh, mi, ss = '00'] = m;
+  const clock = spec.clock || DEFAULTS.clock;
+  if (clock === 'ampm') {
+    const h = Number(hh);
+    return { text: `${h % 12 || 12}:${mi} ${h < 12 ? 'AM' : 'PM'}`, bad: null };
+  }
+  return { text: clock === 'hms' ? `${hh}:${mi}:${ss}` : `${hh}:${mi}`, bad: null };
+}
+
+function durationShape(spec, value) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (typeof value === 'boolean' || !Number.isFinite(n)) return { text: String(value), bad: 'não é uma duração' };
+  switch (spec.shape || DEFAULTS.shape) {
+    case 'minutes': return { text: `${fmt.number(Math.trunc(n / 60), 0)} min`, bad: null };
+    case 'hours': return { text: `${fmt.number(n / 3600, 2)} h`, bad: null };
+    case 'words': return { text: durationWords(n).replace(', ', ' '), bad: null };
+    default: return { text: durationText(n), bad: null };
+  }
+}
+
 /**
- * O valor no formato: `{ text, bad }`, com `bad` dizendo por que não coube (o texto volta como veio, RF-5031).
- * Sem formato (ou nulo): null, e quem chamou mostra como sempre mostrou. `compact`: eixo e rótulos (R$ 1,2 mi).
+ * O valor no formato: `{ text, bad, title? }`, com `bad` dizendo por que não coube (o texto volta como veio,
+ * RF-5031) e `title` a dica (a data exata do "há 3 horas"). Sem formato (ou nulo): null, e quem chamou mostra como
+ * sempre mostrou. `compact`: eixo e rótulos (R$ 1,2 mi). `now`: o momento do relativo (os testes fixam).
  */
-export function formatValue(spec, value, { compact: compactMode = false } = {}) {
+export function formatValue(spec, value, { compact: compactMode = false, now = null } = {}) {
   if (!spec || !spec.kind || spec.kind === 'none' || value === null || value === undefined) return null;
   if (spec.kind === 'document') return documentText(spec, value);
-  if (spec.kind === 'date') return dateText(spec, value);
+  if (spec.kind === 'date') return dateText(spec, value, now);
+  if (spec.kind === 'time') return timeText(spec, value);
+  if (spec.kind === 'duration') return durationShape(spec, value);
   const n = typeof value === 'number' ? value : Number(value);
   if (typeof value === 'boolean' || !Number.isFinite(n) || (typeof value === 'string' && !value.trim())) {
     return { text: String(value), bad: 'não é um número' };
@@ -118,7 +178,9 @@ export function badge(spec) {
     case 'percent': return '%';
     case 'number': return localNumber('1,2');
     case 'document': return MASK_NAMES[spec.mask] || '###';
-    case 'date': return { dmy: 'dd/mm', my: 'mm/aa', dmy_hm: 'dd/mm hh', long: 'nov.', iso: 'aaaa-mm' }[spec.pattern] || 'data';
+    case 'date': return { dmy: 'dd/mm', my: 'mm/aa', dmy_hm: 'dd/mm hh', long: 'nov.', iso: 'aaaa-mm', dm_h: 'dd/mm h', wd_dm_hm: 'seg', relative: 'há' }[spec.pattern] || 'data';
+    case 'time': return { hm: 'hh:mm', hms: 'hh:mm:ss', ampm: 'AM/PM' }[spec.clock] || 'hora';
+    case 'duration': return { clock: 'h:mm', minutes: 'min', hours: 'h', words: 'dias' }[spec.shape] || 'duração';
     default: return '';
   }
 }
@@ -134,6 +196,8 @@ export function describe(spec) {
     case 'number': return `Número, ${casas(s.decimals)}${s.thousands ? ', com milhar' : ', sem milhar'}`;
     case 'document': return MASK_NAMES[s.mask] ? `Documento: ${MASK_NAMES[s.mask]}` : `Documento: máscara ${s.mask}`;
     case 'date': return `Data: ${DATE_PATTERNS[s.pattern]}`;
+    case 'time': return `Hora: ${TIME_PATTERNS[s.clock]}`;
+    case 'duration': return `Duração: ${DURATION_PATTERNS[s.shape]}`;
     case 'none': return 'Sem formato';
     default: return '';
   }

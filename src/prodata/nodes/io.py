@@ -395,6 +395,16 @@ class OutputDataConfig(ToolConfig):
             show_if={"format": ["csv"]}, labels={".": "Ponto (1234.56)", ",": "Vírgula (1234,56)"}
         ),
     )
+    # spec 062 (RF-6213): ISO continua o padrão, como sempre foi
+    datetime_style: Literal["iso", "br"] = Field(
+        "iso",
+        title="Datas no arquivo",
+        description="Brasileiro abre direto no Excel em português. A duração vai como 26:30:00 nos dois.",
+        json_schema_extra=ui(
+            show_if={"format": ["csv"]},
+            labels={"iso": "ISO (2026-12-08 14:30:00)", "br": "Brasileiro (08/12/2026 14:30:00)"},
+        ),
+    )
     confidentiality: Confidentiality = Field(
         DEFAULT_LABEL,
         title="Rótulo de confidencialidade",
@@ -607,7 +617,9 @@ def _write_one(
                 sheets, path, cfg.if_exists == "add_sheet", cfg.confidentiality, ctx.column_formats
             )
         case _:
-            write_table_atomic(df, path, cfg.format, decimal_comma=cfg.decimal == ",")
+            write_table_atomic(
+                df, path, cfg.format, decimal_comma=cfg.decimal == ",", datetime_style=cfg.datetime_style
+            )
     extra: dict[str, Any] = {
         "exported_file": path.name,
         "export_action": action,

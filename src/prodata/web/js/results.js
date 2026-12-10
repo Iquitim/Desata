@@ -4,7 +4,7 @@ import { addNode, connect } from './actions.js';
 import { api } from './api.js';
 import { button, debounce, fmt, h, persist, storage } from './dom.js';
 import { isAreaFree } from './canvas.js';
-import { cell, spacesBadge } from './datasets.js';
+import { cell, secondsOf, spacesBadge } from './datasets.js';
 import { describe, openFilterEditor, toExpression } from './explore.js';
 import { icon } from './icons.js';
 import { panelControls } from './layout.js';
@@ -15,6 +15,7 @@ import { enableCellFocus } from './cell_focus.js';
 import { cleaningCard } from './cleaning_ui.js';
 import { recipeMenu } from './recipes_ui.js';
 import { badge, describe as describeFormat, formatValue } from './col_format.js';
+import { temporalText } from './time_format.js';
 import { nodeFormats, openFormatDialog, originText } from './col_format_ui.js';
 import { typeLabel, typeName } from './types.js';
 import { showMenu, toast } from './ui.js';
@@ -390,9 +391,10 @@ function dataView() {
     }, icon('filter', 12)),
     h('span', { class: 'th-type', title: typeName(c.type) }, typeLabel(c.type))),
   columnTotal(c, formats[c.name]), qualityBar(c), sparkline(c))));
+  const seconds = cols.map((c) => secondsOf(c, rows)); // spec 062: segundos quando a coluna tem
   const body = rows.length
     ? rows.map((r, i) => h('tr', {}, h('td', { class: 'rownum' }, state.data.offset + i + 1), cols.map((c, ci) => {
-      const td = cell(r[c.name], c.type, formats[c.name]);
+      const td = cell(r[c.name], c.type, formats[c.name], seconds[ci]);
       td.dataset.ci = ci;
       return td;
     })))
@@ -456,7 +458,8 @@ function profileView() {
     const numeric = s.mean !== undefined;
     // contagens ficam como número; média, desvio e soma de documento (CPF) também
     const plainFact = (k) => ['Distintos', 'Ocorrências'].includes(k) || (formats[c.name]?.kind === 'document' && ['Média', 'Desvio', 'Soma'].includes(k));
-    const show = (k, v) => (plainFact(k) ? null : formatValue(formats[c.name], v)?.text) ?? (typeof v === 'number' ? fmt.number(v) : v);
+    const show = (k, v) => (plainFact(k) ? null : formatValue(formats[c.name], v)?.text ?? temporalText(c.type, v, { seconds: true }))
+      ?? (typeof v === 'number' ? fmt.number(v) : v);
     const facts = numeric
       ? [['Mín', s.min], ['Média', s.mean], ['Mediana', s.median], ['Máx', s.max], ['Desvio', s.std], ['Soma', s.sum]]
       : [['Distintos', c.unique_count], ['Mais comum', s.top ?? '—'], ['Ocorrências', s.top_count ?? 0]];

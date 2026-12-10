@@ -2,6 +2,7 @@
 
 import { typeLabel, typeName } from './types.js';
 import { formatValue } from './col_format.js';
+import { hasSeconds, temporalText, temporalTitle } from './time_format.js';
 import { addNode } from './actions.js';
 import { api, ApiError } from './api.js';
 import { DND_DATASET, toWorld, viewportCenter } from './canvas.js';
@@ -197,17 +198,25 @@ export function previewTable(columns, rows) {
   return h('div', { class: 'table-wrap' }, h('table', { class: 'data-table compact' },
     h('thead', {}, h('tr', {}, columns.map((c) => h('th', {},
       h('div', { class: 'th-name' }, c.name, spacesBadge(...spaces(c.name))), h('div', { class: 'th-type', title: typeName(c.type) }, typeLabel(c.type)))))),
-    h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => cell(r[c.name], c.type)))))));
+    h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => cell(r[c.name], c.type, null, secondsOf(c, rows))))))));
 }
 
-/** Célula do resultado. `spec`: formato de exibição da coluna (spec 050); o que não cabe sai como veio, marcado. */
-export function cell(value, type, spec = null) {
+/** Se a coluna mostra os segundos (spec 062): algum valor da página tem segundos. */
+export const secondsOf = (column, rows) => hasSeconds(column.type, rows.map((r) => r[column.name]));
+
+/**
+ * Célula do resultado. `spec`: formato de exibição da coluna (spec 050); o que não cabe sai como veio, marcado.
+ * `seconds`: a coluna de data e hora ou de hora mostra os segundos (spec 062, `secondsOf`).
+ */
+export function cell(value, type, spec = null, seconds = false) {
   if (value === null || value === undefined) return h('td', { class: 'null' }, 'null');
   const numeric = type === 'Int64' || type === 'Float64';
   const shown = formatValue(spec, value);
   if (shown) {
-    return h('td', { class: [numeric && 'num', shown.bad && 'fmt-bad'], title: shown.bad ? `Não cabe no formato: ${shown.bad}. Aparece como veio.` : null }, shown.text);
+    return h('td', { class: [numeric && 'num', shown.bad && 'fmt-bad'], title: shown.bad ? `Não cabe no formato: ${shown.bad}. Aparece como veio.` : shown.title ?? null }, shown.text);
   }
+  const timed = temporalText(type, value, { seconds });
+  if (timed !== null) return h('td', { class: type === 'Duration' ? 'num' : '', title: temporalTitle(type, value) }, timed);
   const text = numeric ? fmt.number(value) : typeof value === 'boolean' ? (value ? 'verdadeiro' : 'falso') : String(value);
   if (typeof value === 'string') {
     // Espaços invisíveis ficam visíveis (spec 018): célula só com espaços e espaço no início/fim.
