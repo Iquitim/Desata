@@ -16,6 +16,7 @@ import duckdb
 import polars as pl
 
 from prodata.engine import limits
+from prodata.engine.duck_frame import to_polars
 from prodata.nodes.base import NodeContext, NodeOutput
 
 MIN_ROWS = 1_000_000
@@ -63,7 +64,7 @@ class Engine:
         watcher = threading.Thread(target=self._watch, args=(done,), daemon=True)
         watcher.start()
         try:
-            out = self.con.sql(sql).pl()
+            out = to_polars(self.con.sql(sql))
         finally:
             done.set()
             watcher.join()

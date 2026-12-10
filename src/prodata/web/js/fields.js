@@ -553,7 +553,11 @@ function sheetPorts(field, value, set, ctx) {
     }))));
 }
 
-const CASTS = [['', 'Manter'], ['Int64', 'Inteiro'], ['Float64', 'Decimal'], ['String', 'Texto'], ['Boolean', 'Booleano'], ['Date', 'Data']];
+const CASTS = [['', 'Manter'], ['Int64', 'Inteiro'], ['Float64', 'Decimal'], ['String', 'Texto'], ['Boolean', 'Booleano'], ['Date', 'Data'],
+  ['Datetime', 'Data e hora'], ['Time', 'Hora'], ['Duration', 'Duração']]; // spec 062
+// Número → duração: em que unidade o número está (spec 062, RF-6205).
+const DURATION_UNITS = [['seconds', 'segundos'], ['minutes', 'minutos'], ['hours', 'horas'], ['days', 'dias']];
+const isNumberType = (type) => type === 'Int64' || type === 'Float64';
 
 function selectColumns(field, value, set, ctx, _id, values) {
   // Ordem escolhida arrastando as linhas (spec 018); colunas novas da entrada vão para o fim.
@@ -621,8 +625,15 @@ function selectColumns(field, value, set, ctx, _id, values) {
         h('span', { class: 'mono ellipsis', title: `${c.name} (${typeName(c.type)})${c.side ? ` · vem de [${c.side}]` : ''}` },
           c.side ? h('b', { class: `side-tag side-${c.side}` }, c.side) : null, c.name, h('small', { class: 'type-tag' }, typeLabel(c.type))),
         h('input', { class: 'input input-sm mono', value: r.rename, placeholder: '—', onchange: (e) => save(c.name, { rename: e.target.value.trim() }) }),
-        h('select', { class: 'input input-sm', onchange: (e) => save(c.name, { cast: e.target.value }) },
-          CASTS.map(([v, l]) => h('option', { value: v, selected: v === r.cast }, l))));
+        h('div', { class: 'select-cast' },
+          h('select', { class: 'input input-sm', 'aria-label': `Tipo de ${c.name}`, onchange: (e) => save(c.name, { cast: e.target.value }) },
+            CASTS.map(([v, l]) => h('option', { value: v, selected: v === r.cast }, l))),
+          r.cast === 'Duration' && isNumberType(c.type)
+            ? h('select', {
+              class: 'input input-sm', 'aria-label': `Unidade do número de ${c.name}`, title: 'Em que unidade o número está',
+              onchange: (e) => save(c.name, { duration_unit: e.target.value }),
+            }, DURATION_UNITS.map(([v, l]) => h('option', { value: v, selected: v === (r.duration_unit || 'seconds') }, l)))
+            : null));
         return row;
       })));
 }

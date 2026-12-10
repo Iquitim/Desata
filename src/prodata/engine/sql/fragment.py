@@ -153,6 +153,8 @@ def text_cast(expr: str, kind: str) -> str:
         return f"strftime({expr}, '%Y-%m-%d %H:%M:%S.%f')"
     if kind == "Float":
         return f"pd_texto_decimal({expr})"
+    if kind == "Duration":
+        return f"pd_duracao_texto({expr})"
     return f"CAST({expr} AS VARCHAR)"
 
 
@@ -177,6 +179,10 @@ def kind_of(sql_type: str) -> str:
         return "Date"
     if t.startswith("TIMESTAMP"):
         return "Datetime"
+    if t in ("TIME", "TIME_NS"):  # spec 062: hora e duração com família própria (antes caíam em "Other")
+        return "Time"
+    if t == "INTERVAL":
+        return "Duration"
     if t in ("DOUBLE", "FLOAT", "REAL") or t.startswith("DECIMAL"):
         return "Float"
     if t.endswith("INT") or t in ("BIGINT", "INTEGER", "SMALLINT", "TINYINT", "HUGEINT", "UHUGEINT"):

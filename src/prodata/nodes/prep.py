@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from prodata.engine import formula, multirow
 from prodata.engine.convert import (
+    DurationUnit,
     NumberFormat,
     convert,
     convert_expr,
@@ -17,18 +18,22 @@ from prodata.engine.convert import (
     needs_number_format,
     number_votes,
     text_expr,
+    time_dropped_expr,
 )
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
 
-CastType = Literal["", "Int64", "Float64", "String", "Boolean", "Date"]
+CastType = Literal["", "Int64", "Float64", "String", "Boolean", "Date", "Datetime", "Time", "Duration"]
 _POLARS_TYPES: dict[str, type[pl.DataType]] = {
     "Int64": pl.Int64,
     "Float64": pl.Float64,
     "String": pl.String,
     "Boolean": pl.Boolean,
     "Date": pl.Date,
+    "Datetime": pl.Datetime,  # spec 062
+    "Time": pl.Time,
+    "Duration": pl.Duration,
 }
 _TYPE_LABELS = {
     "": "Manter",
@@ -37,7 +42,11 @@ _TYPE_LABELS = {
     "String": "Texto",
     "Boolean": "Booleano",
     "Date": "Data",
+    "Datetime": "Data e hora",
+    "Time": "Hora",
+    "Duration": "Duração",
 }
+DURATION_UNITS = {"seconds": "segundos", "minutes": "minutos", "hours": "horas", "days": "dias"}
 
 # ------------------------------------------------------------------ Select
 
@@ -47,6 +56,8 @@ class SelectField(BaseModel):
     keep: bool = True
     rename: str = ""
     cast: CastType = ""
+    # Número → duração (spec 062, RF-6205): em que unidade está o número ("90" minutos, "1,5" horas).
+    duration_unit: DurationUnit = "seconds"
 
 
 class SelectConfig(ToolConfig):
@@ -103,13 +114,23 @@ def apply_select(
         if rule is not None and rule.cast:
             # Conversão tolerante (spec 018): entende padrão brasileiro, datas em texto e do Excel,
             # e avisa o que não converteu em vez de perder em silêncio.
-            result = convert(series, _POLARS_TYPES[rule.cast], number_format)
+            result = convert(series, _POLARS_TYPES[rule.cast], number_format, rule.duration_unit)
             series = result.series
             warnings += cast_warnings(
                 col, rule.cast, number_format, result.number_format, result.failed, result.examples
             )
+            warnings += time_warning(col, result.time_dropped)
         out.append(series.alias((rule.rename.strip() if rule else "") or col))
     return (pl.DataFrame(out) if out else df.clear().select([])), warnings
+
+
+def time_warning(col: str, dropped: int) -> list[str]:
+    """RF-6206: data e hora → data descarta a hora; o aviso diz quantas linhas tinham hora."""
+    if not dropped:
+        return []
+    return [
+        f"[{col}] → Data: a hora foi descartada em {dropped} linha(s) que tinham hora diferente de 00:00."
+    ]
 
 
 def cast_warnings(
@@ -148,16 +169,19 @@ def apply_select_lazy(
     aggs: list[pl.Expr] = []
     for c, cast in casts.items():
         target, source = _POLARS_TYPES[cast], schema[c]
+        unit = by_name[c].duration_unit
         if needs_number_format(source, target) and number_format == "auto":
             us, br = number_votes(text_expr(pl.col(c)))
             aggs += [us.alias(f"__pd{key[c]}_us"), br.alias(f"__pd{key[c]}_br")]
             for fmt in ("br", "us"):
-                lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt), source)
+                lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt, unit), source)
                 aggs.append(lost.sum().alias(f"__pd{key[c]}_lost_{fmt}"))
         else:
             fmt = number_format if number_format != "auto" else "br"
-            lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt), source)
+            lost = lost_expr(pl.col(c), convert_expr(pl.col(c), source, target, fmt, unit), source)
             aggs.append(lost.sum().alias(f"__pd{key[c]}_lost_{fmt}"))
+        if (dropped := time_dropped_expr(pl.col(c), source, target)) is not None:
+            aggs.append(dropped.alias(f"__pd{key[c]}_hora"))
     stats = lf.select(aggs).collect(engine="streaming").row(0, named=True) if aggs else {}
     exprs: list[pl.Expr] = []
     warnings: list[str] = []
@@ -178,7 +202,7 @@ def apply_select_lazy(
                     else "br"
                 )
             decided = fmt
-        converted = convert_expr(pl.col(c), source, target, fmt)  # type: ignore[arg-type]
+        converted = convert_expr(pl.col(c), source, target, fmt, by_name[c].duration_unit)  # type: ignore[arg-type]
         failed = int(stats.get(f"__pd{key[c]}_lost_{fmt}") or 0)
         examples: list[str] = []
         if failed:
@@ -187,6 +211,7 @@ def apply_select_lazy(
                 str(v) for v in rows.unique(maintain_order=True).head(3).collect(engine="streaming")[c]
             ]
         warnings += cast_warnings(c, casts[c], number_format, decided, failed, examples)
+        warnings += time_warning(c, int(stats.get(f"__pd{key[c]}_hora") or 0))
         exprs.append(converted.alias(name))
     if not exprs:
         return lf.select([]).head(0), warnings

@@ -1,8 +1,8 @@
 # Tarefas da spec 062
 
-- [ ] T01 `simple_type` com Time e Duration, e a revisão dos usos (RF-6201)
-- [ ] T02 Leitura: `ingestion/temporal.py` (hora ou duração, formatos, fuso, Excel) e as partes do grande volume (RF-6202..6204)
-- [ ] T03 Conversão: `convert` para Datetime, Time e Duration; o Select e o SQL do Select; o aviso de perder a hora (RF-6205, RF-6206)
+- [x] T01 `simple_type` com Time e Duration, e a revisão dos usos (RF-6201)
+- [x] T02 Leitura: `ingestion/temporal.py` (hora ou duração, formatos, fuso, Excel) e as partes do grande volume (RF-6202..6204)
+- [x] T03 Conversão: `convert` para Datetime, Time e Duration; o Select e o SQL do Select; o aviso de perder a hora (RF-6205, RF-6206)
 - [ ] T04 Fórmulas: unidades, `typed_sql` com as variantes, INTERVAL, funções novas e tipos do resultado (RF-6221..6227)
 - [ ] T05 Mostrar: `types.js`, `time_format.js`, a grade e a prévia, os formatos de coluna (RF-6211, RF-6212)
 - [ ] T06 Gravar: Excel com os formatos nativos e CSV com Duração e o estilo de data (RF-6213)

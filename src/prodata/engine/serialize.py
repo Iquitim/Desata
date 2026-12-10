@@ -9,6 +9,8 @@ from typing import Any
 
 import polars as pl
 
+from prodata.engine.local_time import local_frame
+
 
 def json_value(value: Any) -> Any:
     if value is None or isinstance(value, bool | int | str):
@@ -31,4 +33,5 @@ def json_value(value: Any) -> Any:
 
 
 def json_rows(df: pl.DataFrame) -> list[dict[str, Any]]:
-    return [{k: json_value(v) for k, v in row.items()} for row in df.iter_rows(named=True)]
+    # Coluna com fuso quebrava aqui no Windows (o Python não tem a base de fusos): vai no horário do computador.
+    return [{k: json_value(v) for k, v in row.items()} for row in local_frame(df).iter_rows(named=True)]

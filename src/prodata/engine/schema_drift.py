@@ -24,9 +24,11 @@ from prodata.engine.profiling import simple_type
 # Caixas que leem uma fonte de fora: o formato delas é lembrado e comparado.
 SOURCE_TYPES = frozenset({"io.input_data", "io.input_folder", "io.database_input"})
 OUTPUT_TYPES = frozenset({"io.output_data"})
-_POLARS = {"Int64": pl.Int64, "Float64": pl.Float64, "Boolean": pl.Boolean, "Date": pl.Date,
+_POLARS = {"Int64": pl.Int64, "Float64": pl.Float64, "Boolean": pl.Boolean, "Date": pl.Date, "Time": pl.Time,
+           "Duration": pl.Duration,
            "Datetime": pl.Datetime, "String": pl.String}  # fmt: skip
 _ROW_PREFIX = re.compile(r"^(Row[+-]\d+:)(.+)$")
+_LEGACY_DATE = frozenset({"Time", "Duration"})
 
 
 def schema_of(df: pl.DataFrame) -> list[ColumnSpec]:
@@ -56,6 +58,11 @@ class SchemaDiff:
         return not (self.added or self.removed or self.retyped)
 
 
+def same_type(old: str, new: str) -> bool:
+    """Até a 0.9.8, hora e duração eram lembradas como "Date" (spec 062): não é mudança da fonte."""
+    return old == new or (old == "Date" and new in _LEGACY_DATE)
+
+
 def diff(old: list[ColumnSpec], new: list[ColumnSpec]) -> SchemaDiff:
     before = {c.name: c for c in old}
     after = {c.name: c for c in new}
@@ -63,7 +70,7 @@ def diff(old: list[ColumnSpec], new: list[ColumnSpec]) -> SchemaDiff:
         added=[c.name for c in new if c.name not in before],
         removed=[c.name for c in old if c.name not in after],
         retyped=[Retyped(c.name, before[c.name].type, c.type) for c in new
-                 if c.name in before and before[c.name].type != c.type],
+                 if c.name in before and not same_type(before[c.name].type, c.type)],
     )  # fmt: skip
     out.renames = rename_hints(old, new, out.removed, out.added)
     return out

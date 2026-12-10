@@ -10,10 +10,11 @@ from typing import Any
 import fastexcel
 import polars as pl
 
+from prodata.engine.local_time import local_frame
 from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError
-from prodata.ingestion import detect, mixed
+from prodata.ingestion import detect, mixed, temporal
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.sheets import sheet_names
 
@@ -61,9 +62,19 @@ def read_table_noted(
             df = _read_excel(path, opts, n_rows, notes)
         else:
             df = _READERS[opts.format](path, opts, n_rows)
+            # Parquet, Arrow e JSON trazem o tipo certo; só o fuso vai para o do computador
+            df = local_frame(df)
     except (pl.exceptions.PolarsError, fastexcel.FastExcelError, OSError, ValueError) as exc:
         raise InvalidInputError(f"Falha ao ler '{path.name}' como {opts.format}: {exc}") from exc
     return _skip_columns(df, opts), notes
+
+
+def _timed(df: pl.DataFrame, notes: list[str] | None, excel: bool = False) -> pl.DataFrame:
+    """Hora, duração e data com hora (spec 062): a coluna inteira decide, e a nota diz o que mudou."""
+    refined, _, said = temporal.refine(df, excel)
+    if notes is not None:
+        notes.extend(n for n in said if n not in notes)  # abas empilhadas repetiriam a mesma nota
+    return refined
 
 
 def _skip_columns(df: pl.DataFrame, opts: ReadOptions) -> pl.DataFrame:
@@ -265,7 +276,7 @@ def _read_csv(
             )
         if found:
             notes.append(mixed.note({c: found[c] for c in schema if c in found}))
-    return df
+    return _timed(df, notes)
 
 
 EXCEL_TYPE_ROWS = 1000  # as linhas que o fastexcel olha, por padrão, para decidir o tipo de cada coluna
@@ -292,7 +303,7 @@ def _read_excel(
     """O tipo de cada coluna vem da planilha inteira (spec 058, RF-5804): pelas primeiras 1.000 linhas, uma coluna
     de números com um texto mais abaixo (um CNPJ com letras) virava número, e o texto, vazio, sem aviso. Agora fica
     texto, com os números como foram digitados, e a nota diz qual coluna e dá um exemplo."""
-    df = _load_sheet(path, opts, n_rows, type_rows=None).to_polars()
+    df = _timed(_load_sheet(path, opts, n_rows, type_rows=None).to_polars(), notes, excel=True)
     if notes is None or df.height <= EXCEL_TYPE_ROWS:
         return df
     texts = [c for c, t in df.schema.items() if t == pl.String]

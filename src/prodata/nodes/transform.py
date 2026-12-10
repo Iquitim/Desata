@@ -10,6 +10,7 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from prodata.engine import sandbox
+from prodata.engine.duck_frame import to_polars
 from prodata.engine.profiling import simple_type
 from prodata.engine.sql.fragment import (
     ROW_POSITION,
@@ -316,6 +317,9 @@ AGG_BY_TYPE: dict[str, list[str]] = {
     "String": [*_ANY_TYPE, "concat", "min", "max"],
     "Date": [*_ANY_TYPE, "min", "max"],
     "Datetime": [*_ANY_TYPE, "min", "max"],
+    # Spec 062: a hora média de chegada faz sentido; somar horas do dia, não. Duração soma (tempo total).
+    "Time": [*_ANY_TYPE, "min", "max", "mean", "median"],
+    "Duration": [*_ANY_TYPE, "sum", "mean", "median", "min", "max"],
     "Boolean": [*_ANY_TYPE, "sum", "mean"],
 }
 
@@ -349,9 +353,12 @@ def _check_operation(item: Aggregation, schema: pl.Schema) -> None:
         "String": ("sum", "mean", "median", "std"),
         "Date": ("sum", "std"),
         "Datetime": ("sum", "std"),
+        "Time": ("sum", "std"),
+        "Duration": ("std",),
     }.get(kind, ())
     if item.agg in impossible:
-        name = {"String": "texto", "Date": "data", "Datetime": "data e hora"}[kind]
+        name = {"String": "texto", "Date": "data", "Datetime": "data e hora", "Time": "hora",
+                "Duration": "duração"}[kind]  # fmt: skip
         raise ValueError(
             f'"{_AGG_LABELS[item.agg]}" não se aplica à coluna [{item.column}], que é de {name}. '
             f"Escolha outra operação, como Contagem ou Valores distintos, ou converta a coluna com um Select."
@@ -531,7 +538,7 @@ def sql_query(ctx: NodeContext, cfg: SqlConfig) -> NodeOutput:
             con.register("input_2", ctx.inputs["in2"])
         sandbox.lock(con)
         try:
-            return NodeOutput(tables={"out": con.sql(cfg.sql).pl()})
+            return NodeOutput(tables={"out": to_polars(con.sql(cfg.sql))})
         except duckdb.Error as exc:
             if sandbox.is_blocked(exc):
                 raise ValueError(sandbox.BLOCKED_MESSAGE) from exc

@@ -15,6 +15,7 @@ import sqlglot
 from fastapi.testclient import TestClient
 
 from prodata.engine import formula
+from prodata.engine.duck_frame import to_polars
 from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, kind_of, q
 from prodata.engine.sql.macros import install_all
 from prodata.engine.sql.verify import DIFFERENT, SAME, compare
@@ -65,7 +66,7 @@ def run_both(
     try:
         ctx = SqlContext(_inputs(con, tables), sample=lambda port: tables.get(port))
         fragments = SQL_REGISTRY[tool](ctx, cfg)
-        return {port: (con.sql(f.sql).pl(), engine[port]) for port, f in fragments.items()}
+        return {port: (to_polars(con.sql(f.sql)), engine[port]) for port, f in fragments.items()}
     finally:
         con.close()
 

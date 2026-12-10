@@ -33,6 +33,11 @@ def simple_type(dtype: pl.DataType) -> str:
         return "Boolean"
     if isinstance(dtype, pl.Datetime):  # spec 040: data e hora tem calendário com hora no Filter básico
         return "Datetime"
+    # Spec 062 (RF-6201): hora do dia e duração têm nome próprio; antes caíam em "Date" e a tela as tratava como data.
+    if dtype == pl.Time:
+        return "Time"
+    if isinstance(dtype, pl.Duration):
+        return "Duration"
     if dtype.is_temporal():
         return "Date"
     return "String"

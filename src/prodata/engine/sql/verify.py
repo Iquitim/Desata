@@ -14,6 +14,7 @@ from typing import Any
 import duckdb
 import polars as pl
 
+from prodata.engine.duck_frame import to_polars
 from prodata.engine.sql.fragment import SourceInfo, arrow_safe, lit
 from prodata.engine.sql.macros import install_all
 from prodata.engine.sql.plan import OK, Env, Output, SqlPlan
@@ -59,6 +60,10 @@ def _family(dtype: pl.DataType) -> str:
         return "data"
     if isinstance(dtype, pl.Datetime):
         return "data e hora"
+    if dtype == pl.Time:
+        return "hora"
+    if isinstance(dtype, pl.Duration):
+        return "duração"
     return str(dtype)
 
 
@@ -76,6 +81,8 @@ def _normalize(df: pl.DataFrame) -> pl.DataFrame:
                 .cast(pl.String)
                 .alias(name)
             )
+        elif isinstance(dtype, pl.Duration):  # spec 062: em microssegundos, a resolução do DuckDB
+            exprs.append(col.dt.total_microseconds().alias(name))
         else:
             exprs.append(col.cast(pl.String, strict=False).alias(name))
     return df.select(exprs)
@@ -174,7 +181,7 @@ def _check_block(plan: SqlPlan, env: Env, block_id: str, con: duckdb.DuckDBPyCon
     try:
         for name, table in inputs.items():
             con.register(name, arrow_safe(table))
-        result = con.sql(fragment.sql).pl()
+        result = to_polars(con.sql(fragment.sql))
     except duckdb.PermissionException:
         return BlockCheck(UNCHECKED, "Não conferido: a consulta lê arquivos por conta própria.")
     except duckdb.Error as exc:
@@ -261,7 +268,7 @@ def _check_output(
         return BlockCheck(UNCHECKED, "Não conferido: tabela grande demais.")
     fragment = tail.fragment
     try:
-        result = con.sql(f'SELECT * FROM "{tail.name}"').pl()
+        result = to_polars(con.sql(f'SELECT * FROM "{tail.name}"'))
         if fragment is not None and fragment.visual_sql:
             con.execute(fragment.visual_sql).fetchall()  # não é comparada com o gráfico, mas precisa rodar
     except duckdb.PermissionException:

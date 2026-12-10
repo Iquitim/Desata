@@ -22,8 +22,9 @@ from typing import Any
 
 import polars as pl
 
+from prodata.engine.local_time import zoned_columns
 from prodata.errors import InvalidInputError
-from prodata.ingestion import arrow_parts, csv_parts, mixed
+from prodata.ingestion import arrow_parts, csv_parts, mixed, temporal
 from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import IDENTIFIER_DIGITS, _csv_kwargs, resolve_options
 
@@ -73,11 +74,11 @@ def scan_table(
     try:
         match opts.format:
             case "parquet":
-                return pl.scan_parquet(path), []
+                return _zoned(pl.scan_parquet(path)), []
             case "arrow":
-                return arrow_parts.scan(path), []  # lote a lote (o scan_ipc traz as colunas inteiras)
+                return _zoned(arrow_parts.scan(path)), []  # lote a lote (o scan_ipc traz as colunas inteiras)
             case "ndjson":
-                return pl.scan_ndjson(path, infer_schema_length=opts.infer_schema_rows or None), []
+                return _zoned(pl.scan_ndjson(path, infer_schema_length=opts.infer_schema_rows or None)), []
         return _scan_csv(path, opts, keep_alive)
     except (pl.exceptions.PolarsError, OSError, ValueError) as exc:
         raise InvalidInputError(f"Falha ao ler '{path.name}' como {opts.format}: {exc}") from exc
@@ -98,7 +99,8 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
         c for c, t in schema.items() if t != pl.String
     ]  # inteiros, decimais, datas: os que podem não caber
     if not typed:
-        return _skip_columns(csv_parts.scan(source, kwargs), opts), []
+        lf, said = _timed(csv_parts.scan(source, kwargs), source, kwargs, schema)
+        return _skip_columns(lf, opts), said
     found: dict[str, str] = {}  # coluna -> exemplo de valor de outro tipo (spec 058)
     stats = _type_pass(
         source, kwargs, {**schema, **dict.fromkeys(integers, pl.String)}, integers, typed, found
@@ -124,7 +126,38 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
         )
     if found:
         notes.append(mixed.note({c: found[c] for c in schema if c in found}))
-    return _skip_columns(lf, opts), notes
+    lf, said = _timed(lf, source, kwargs, {**schema, **overrides})
+    return _skip_columns(lf, opts), notes + said
+
+
+SAMPLE_ROWS = 1000  # as linhas que dizem quais colunas de texto podem ser de tempo
+
+
+def _timed(
+    lf: pl.LazyFrame, source: Path, kwargs: dict[str, Any], block_schema: dict[str, Any]
+) -> tuple[pl.LazyFrame, list[str]]:
+    """Hora, duração e data com hora (spec 062), com a mesma regra do modo memória (``temporal.refine``): uma coluna
+    de texto só muda de tipo quando todos os valores servem, contados no arquivo inteiro numa passada em partes, só
+    com as colunas candidatas (as que servem nas primeiras linhas)."""
+    schema = dict(lf.collect_schema())
+    texts: dict[str, Any] = {
+        c: t for c, t in schema.items() if t == pl.String and block_schema.get(c) == pl.String
+    }
+    counts: dict[str, Any] = {}
+    if texts:
+        sample = lf.select(list(texts)).head(SAMPLE_ROWS).collect()
+        guess = temporal.decide(texts, sample.select(temporal.stats(texts)).row(0, named=True))
+        candidates = {c: pl.String for c in texts if c in guess}
+        if candidates:
+            exprs = temporal.stats(candidates)
+            for block in csv_parts._blocks(source, kwargs, block_schema, list(candidates)):
+                temporal.merge(counts, block.select(exprs).row(0, named=True))
+            texts = candidates
+        else:
+            texts = {}
+    others = {c: t for c, t in schema.items() if c not in texts and t != pl.String}
+    decisions = {**temporal.decide(others, {}), **temporal.decide(texts, counts)}
+    return temporal.apply(lf, schema, decisions), temporal.notes(decisions)
 
 
 def _type_pass(
@@ -181,3 +214,9 @@ def _skip_columns(lf: pl.LazyFrame, opts: ReadOptions) -> pl.LazyFrame:
             f"Pular {opts.skip_columns} coluna(s) não deixa nada: a tabela lida tem {len(names)}."
         )
     return lf.select(names[opts.skip_columns :])
+
+
+def _zoned(lf: pl.LazyFrame) -> pl.LazyFrame:
+    """Parquet, Arrow e JSON Lines trazem o tipo certo: só a coluna com fuso vai para o horário do computador."""
+    schema = dict(lf.collect_schema())
+    return temporal.apply(lf, schema, {c: temporal.ZONED for c in zoned_columns(schema)})

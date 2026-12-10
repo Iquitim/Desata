@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from prodata.engine import formula, multirow
+from prodata.engine.convert import UNIT_SECONDS
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.engine.sql.fragment import (
     NUMERIC_KINDS,
@@ -47,10 +48,44 @@ def _number_sql(expr: str, number_format: str) -> str:
             f"THEN pd_para_decimal_us({expr}) ELSE pd_para_decimal({expr}) END")  # fmt: skip
 
 
-def cast_sql(expr: str, source: str, target: str, number_format: str = "auto") -> str:
+_FROM_TEXT = {"Datetime": "pd_para_data_hora", "Time": "pd_para_hora", "Duration": "pd_para_duracao"}
+
+
+def _temporal_sql(expr: str, source: str, target: str, duration_unit: str) -> str | None:
+    """Data e hora, hora e duração (spec 062, RF-6205), como ``convert._to_temporal``. ``None``: não é um desses."""
+    if target not in ("Datetime", "Time", "Duration"):
+        return None
+    if source == "String":
+        return f"{_FROM_TEXT[target]}({expr})"
+    if source in NUMERIC_KINDS:
+        number = f"CAST({expr} AS DOUBLE)"
+        if target == "Duration":
+            return f"pd_micros({number} * {UNIT_SECONDS[duration_unit]})"
+        if target == "Time":  # fração do dia, como o Excel guarda a hora
+            return f"pd_hora_de_seg({number} * 86400)"
+        return f"TIMESTAMP '1899-12-30 00:00:00' + pd_micros({number} * 86400)"
+    if target == "Datetime" and source == "Date":
+        return f"CAST({expr} AS TIMESTAMP)"
+    if target == "Time" and source == "Datetime":
+        return f"CAST({expr} AS TIME)"
+    if target == "Time" and source == "Duration":
+        return f"pd_hora_de_seg(epoch({expr}))"
+    if target == "Duration" and source == "Time":
+        return f"pd_micros(epoch(CAST({expr} AS TIME)))"
+    if source == target:
+        return expr
+    raise NoTranslationError(f"Converter {source} em {target} ainda não tem tradução para SQL.")
+
+
+def cast_sql(
+    expr: str, source: str, target: str, number_format: str = "auto", duration_unit: str = "seconds"
+) -> str:
     """Mesmas conversões de ``engine/convert.py``, em SQL."""
     if target == "String":
         return text_cast(expr, source)
+    timed = _temporal_sql(expr, source, target, duration_unit)
+    if timed is not None:
+        return timed
     if source == "String" and target in ("Float64", "Int64"):
         number = _number_sql(expr, number_format)
         return number if target == "Float64" else f"TRY_CAST(trunc({number}) AS BIGINT)"
@@ -91,7 +126,7 @@ def select_items(
         out = (rule.rename.strip() if rule else "") or name
         value = expr
         if rule is not None and rule.cast:
-            value = cast_sql(expr, kind, rule.cast, number_format)
+            value = cast_sql(expr, kind, rule.cast, number_format, rule.duration_unit)
             casted += 1
         renamed += out != name
         # "l.id AS id" diz o mesmo que "l.id": o nome só aparece quando muda algo.

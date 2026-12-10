@@ -451,7 +451,8 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
   - `name` (""): Name
   - `keep` (true): Keep
   - `rename` (""): Rename
-  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`
+  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
+  - `duration_unit` ("seconds"): Duration unit. Opções: `seconds`, `minutes`, `hours`, `days`
 - `order` ([]): Ordem
 - `number_format` ("auto"): Números no texto. Opções: `auto`, `br`, `us`. Ao trocar texto por número. Automático reconhece dados de fora pela coluna; o que for ambíguo fica brasileiro
 
@@ -744,7 +745,8 @@ Entradas: `L` (Esquerda), `R` (Direita). Saídas: `L` (Só na esquerda), `J` (Co
   - `name` (""): Name
   - `keep` (true): Keep
   - `rename` (""): Rename
-  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`
+  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
+  - `duration_unit` ("seconds"): Duration unit. Opções: `seconds`, `minutes`, `hours`, `days`
 - `order` ([]): Ordem
 - `right_prefix` ("r_"): Prefixo para colunas repetidas da direita
 - `stack` ("none"): Empilhar saídas na U. Opções: `none`, `LJR`, `LJ`, `JR`, `LR`. Junta numa saída extra, U, as saídas escolhidas. Colunas com o mesmo nome ficam juntas; a que falta num lado fica vazia
@@ -764,7 +766,8 @@ Entradas: `in1` (Tabela 1), `in2` (Tabela 2, opcional), `in3` (Tabela 3, opciona
   - `name` (""): Name
   - `keep` (true): Keep
   - `rename` (""): Rename
-  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`
+  - `cast` (""): Cast. Opções: ``, `Int64`, `Float64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
+  - `duration_unit` ("seconds"): Duration unit. Opções: `seconds`, `minutes`, `hours`, `days`
 - `order` ([]): Ordem
 - `prefixes` ([]): Prefixos das colunas repetidas. Um por entrada, na ordem. Vazio = o nome curto da caixa ligada (a #1, a base, fica sem prefixo)
 - `allow_multiply` (false): Repetição da chave é esperada. Sem isso, a caixa avisa quando a chave repete numa entrada (fora a base) e as linhas se multiplicam

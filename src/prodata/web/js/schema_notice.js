@@ -13,7 +13,7 @@ import { versionsBlockedReason } from './versions_dialog.js';
 
 const SOURCES = new Set(['io.input_data', 'io.input_folder', 'io.database_input']);
 const OUTPUTS = new Set(['io.output_data']);
-const TYPE_NAMES = { Int64: 'número inteiro', Float64: 'número', String: 'texto', Date: 'data', Datetime: 'data e hora', Boolean: 'sim/não' };
+const TYPE_NAMES = { Int64: 'número inteiro', Float64: 'número', String: 'texto', Date: 'data', Datetime: 'data e hora', Time: 'hora', Duration: 'duração', Boolean: 'sim/não' };
 export const typeName = (t) => TYPE_NAMES[t] || t;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const nameOf = (id) => { const n = node(id); return n ? n.label || toolOf(n)?.name || n.type : id; };

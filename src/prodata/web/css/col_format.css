@@ -50,3 +50,6 @@
 .cell-foot-shown + .cell-foot-value { color: var(--text-3); }
 .cf-table td.fmt-bad { white-space: normal; }
 .cf-table .cf-why { display: block; }
+
+/* Select (spec 062): a unidade da duração embaixo do tipo, quando o número vira duração */
+.select-cast { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

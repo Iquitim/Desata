@@ -21,6 +21,7 @@ from typing import Any
 import duckdb
 import polars as pl
 
+from prodata.engine.duck_frame import to_polars
 from prodata.engine.sandbox import BLOCKED_MESSAGE, is_blocked, lock, sandboxed_connection
 
 # Unidade de data em inglês ou português ('dia', 'mês', 'ano'...), normalizada para o DuckDB.
@@ -525,7 +526,7 @@ def evaluate_columns(df: pl.DataFrame, formulas: list[dict[str, Any]]) -> pl.Dat
                 sql = cast.format(sql)
             try:
                 con.register("t", current)
-                value = con.sql(f"SELECT {sql} AS v FROM t").pl().to_series().alias(column)
+                value = to_polars(con.sql(f"SELECT {sql} AS v FROM t")).to_series().alias(column)
             except duckdb.Error as exc:
                 raise FormulaError(f"Fórmula de [{column}]: {_clean(exc)}") from exc
             finally:
@@ -542,7 +543,9 @@ def evaluate_mask(df: pl.DataFrame, expression: str) -> pl.Series:
         _one_command(con, sql)
         con.register("t", df)
         try:
-            return con.sql(f"SELECT COALESCE(CAST(({sql}) AS BOOLEAN), FALSE) AS m FROM t").pl().to_series()
+            return to_polars(
+                con.sql(f"SELECT COALESCE(CAST(({sql}) AS BOOLEAN), FALSE) AS m FROM t")
+            ).to_series()
         except duckdb.Error as exc:
             raise FormulaError(_clean(exc)) from exc
 
