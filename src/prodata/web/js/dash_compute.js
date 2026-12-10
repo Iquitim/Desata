@@ -1,6 +1,8 @@
 // Cálculo dos visuais no HTML exportado (spec 021), que não tem servidor: espelho de prodata/nodes/bi.py e
 // prodata/dashboard/filters.py. O motor continua sendo a referência: a conferência de tela grafico_serie compara os dois ponto a ponto.
 
+import { AXIS_KEY, isTimeType, plainLabel, prepareChart, prepareKpi } from './dash_time.js';
+
 const MAX_SERIES = 8;
 const MAX_POINTS = 2000;
 const RANKED = ['pareto', 'race'];
@@ -30,6 +32,7 @@ export function toNumber(v) {
 export function labelOf(v, type) {
   if (v === null || v === undefined) return '(vazio)';
   if (type === 'float' && Number.isInteger(v)) return `${v}.0`;
+  if (isTimeType(type) && type !== 'date') return plainLabel(v, type); // spec 062: o texto do motor
   return String(v);
 }
 
@@ -105,6 +108,7 @@ function aggregate(values, agg) {
 /** Linha ou área com o eixo X de datas, números ou texto de data: a série vai inteira, na ordem do eixo. */
 export function isContinuous(table, cfg) {
   if (!CONTINUOUS.includes(cfg.chart_type) || !has(table, cfg.x_column)) return false;
+  if (has(table, AXIS_KEY)) return true; // o tempo agrupado segue a ordem do tempo, mesmo com o rótulo em texto
   const type = table.types[cfg.x_column];
   if (['int', 'float', 'date'].includes(type)) return true;
   if (type !== 'string') return false;
@@ -115,12 +119,13 @@ export function isContinuous(table, cfg) {
 /** Os rótulos do eixo na ordem dos valores (números em ordem numérica); o vazio por último. */
 function axisOrder(table, cfg) {
   const type = table.types[cfg.x_column];
+  const keys = has(table, AXIS_KEY) ? table.columns[AXIS_KEY] : null;
   const first = new Map();
-  for (const v of table.columns[cfg.x_column]) {
+  table.columns[cfg.x_column].forEach((v, i) => {
     const label = labelOf(v, type);
-    if (!first.has(label)) first.set(label, v);
-  }
-  const numeric = ['int', 'float'].includes(type);
+    if (!first.has(label)) first.set(label, keys ? keys[i] : v);
+  });
+  const numeric = keys || ['int', 'float'].includes(type);
   return [...first].sort(([, a], [, b]) => {
     if (a === null || a === undefined) return b === null || b === undefined ? 0 : 1;
     if (b === null || b === undefined) return -1;
@@ -141,9 +146,24 @@ function counts(w, table, cfg, total) {
   return total > cfg.max_items ? { ...w, category_count: total } : w;
 }
 
-function ordered(pairs, cfg) {
+/** A menor chave de ordem de cada rótulo (o tempo agrupado), ou null. */
+function labelKeys(table, cfg) {
+  if (!has(table, AXIS_KEY)) return null;
+  const keys = new Map();
+  table.columns[cfg.x_column].forEach((label, i) => {
+    const k = table.columns[AXIS_KEY][i];
+    if (k !== null && (!keys.has(label) || k < keys.get(label))) keys.set(label, k);
+  });
+  return keys;
+}
+
+function ordered(pairs, cfg, keys = null) {
   const rows = [...pairs];
-  if (cfg.sort === 'label' && !RANKED.includes(cfg.chart_type)) rows.sort((a, b) => compareText(a[0], b[0]));
+  if (cfg.sort === 'label' && !RANKED.includes(cfg.chart_type) && keys) {
+    // o tempo agrupado ordena pelo tempo ("fev/2026" antes de "jan/2027"); o vazio por último
+    const at = (label) => (keys.has(label) ? keys.get(label) : Infinity);
+    rows.sort((a, b) => at(a[0]) - at(b[0]));
+  } else if (cfg.sort === 'label' && !RANKED.includes(cfg.chart_type)) rows.sort((a, b) => compareText(a[0], b[0]));
   else {
     const desc = cfg.sort !== 'value_asc' || RANKED.includes(cfg.chart_type);
     rows.sort((a, b) => {
@@ -213,7 +233,7 @@ function multiSeries(table, cfg) {
   const flat = [...cells].map(([key, values]) => { const [label, serie] = JSON.parse(key); return { label, serie, value: aggregate(values, cfg.agg) }; });
   const totals = new Map();
   for (const c of flat) totals.set(c.serie, (totals.get(c.serie) || 0) + (c.value ?? 0));
-  const names = [...totals].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const names = [...totals].sort((a, b) => b[1] - a[1] || compareText(a[0], b[0])).map(([n]) => n); // empate: pelo nome, como o motor
   const keep = names.length <= MAX_SERIES ? names : names.slice(0, MAX_SERIES - 1);
   const folds = names.length > keep.length && ['sum', 'count'].includes(cfg.agg);
   const merged = new Map();
@@ -230,7 +250,7 @@ function multiSeries(table, cfg) {
     byLabel.set(label, (byLabel.get(label) || 0) + v);
     (values[label] ||= {})[serie] = round(v);
   }
-  const rows = ordered([...byLabel], cfg);
+  const rows = ordered([...byLabel], cfg, labelKeys(table, cfg));
   let order = rows.slice(0, cfg.max_items);
   if (isContinuous(table, cfg)) {
     const by = new Map(rows.map((r) => [r[0], r]));
@@ -318,14 +338,16 @@ function sankey(table, cfg) {
   return { links: rows.slice(0, MAX_LINKS).map((r) => ({ ...r, value: round(r.value) })), link_count: rows.length };
 }
 
-function chart(table, cfg) {
-  need(table, cfg.x_column, 'Escolha a coluna de categoria (eixo X).');
-  if (cfg.agg !== 'count' || ['scatter', 'bubble'].includes(cfg.chart_type)) need(table, cfg.y_column, 'Escolha a coluna de valor (eixo Y).');
-  checkMotion(table, cfg);
+function chart(source, cfg) {
+  need(source, cfg.x_column, 'Escolha a coluna de categoria (eixo X).');
+  if (cfg.agg !== 'count' || ['scatter', 'bubble'].includes(cfg.chart_type)) need(source, cfg.y_column, 'Escolha a coluna de valor (eixo Y).');
+  checkMotion(source, cfg);
+  if (cfg.series_column && !has(source, cfg.series_column)) throw new Error(`Coluna de série não encontrada: ${cfg.series_column}`);
+  const { table, info } = prepareChart(source, cfg);
   const w = {
     widget_type: 'chart', title: cfg.title, chart_type: cfg.chart_type, x_column: cfg.x_column,
     y_column: cfg.agg !== 'count' ? cfg.y_column : '', series_column: cfg.series_column, agg: cfg.agg,
-    row_count: table.height, series: [],
+    row_count: table.height, series: [], ...info,
   };
   if (cfg.chart_type === 'scatter') return { ...w, ...scatter(table, cfg), agg: 'none', y_column: cfg.y_column };
   if (cfg.chart_type === 'bubble') return { ...w, ...bubble(table, cfg), x_value: cfg.x_value_column, size_column: cfg.size_column };
@@ -334,7 +356,7 @@ function chart(table, cfg) {
     const { total, ...multi } = multiSeries(table, cfg);
     return counts({ ...w, ...multi }, table, cfg, total);
   }
-  const rows = ordered(groupValues(table, cfg), cfg);
+  const rows = ordered(groupValues(table, cfg), cfg, labelKeys(table, cfg));
   let series;
   if (isContinuous(table, cfg)) {
     const by = new Map(rows.map((r) => [r[0], r]));
@@ -373,7 +395,7 @@ const DATE_FORMS = [
 ];
 
 function asDates(values, type) {
-  if (type === 'date') return values.map((v) => (v === null || v === undefined ? null : validDate(+String(v).slice(0, 4), +String(v).slice(5, 7), +String(v).slice(8, 10))));
+  if (type === 'date' || type === 'datetime') return values.map((v) => (v === null || v === undefined ? null : validDate(+String(v).slice(0, 4), +String(v).slice(5, 7), +String(v).slice(8, 10))));
   const texts = values.map((v) => (v === null || v === undefined ? null : String(v).trim()));
   for (const parse of DATE_FORMS) {
     const parsed = texts.map((t) => (t === null ? null : parse(t)));
@@ -434,12 +456,15 @@ function niceMax(v) {
 
 function kpi(table, cfg) {
   if (cfg.metric !== 'count') need(table, cfg.column, 'Escolha a coluna do indicador.');
+  const prepared = prepareKpi(table, cfg.column, cfg.metric);
+  table = prepared.table;
   const source = cfg.metric === 'count' ? new Array(table.height).fill(0) : table.columns[cfg.column];
   const w = {
     widget_type: 'kpi', title: cfg.title, column: cfg.column, metric: cfg.metric, value: metricOf(source, cfg.metric),
     prefix: cfg.prefix, suffix: cfg.suffix, decimals: cfg.decimals, number_format: cfg.number_format,
     row_count: table.height, display: cfg.display,
   };
+  if (prepared.kind) w.value_kind = prepared.kind;
   const periods = cfg.compare === 'previous' || cfg.sparkline ? byPeriod(table, cfg) : [];
   if (cfg.compare === 'target') {
     w.compare = { mode: 'target', label: 'da meta', ...comparison(w.value, cfg.target, cfg.higher_is_better) };

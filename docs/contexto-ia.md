@@ -945,6 +945,7 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
 - `title` ("Novo gráfico"): Título
 - `chart_type` ("bar"): Tipo. Opções: `bar`, `hbar`, `line`, `donut`, `stacked`, `grouped`, `stacked100`, `area`, `area_stacked`, `pareto`, `funnel`, `scatter`, `race`, `bubble`, `sankey`
 - `x_column` (""): Categoria (eixo X) [nome de coluna]
+- `x_period` ("auto"): Agrupar o tempo por. Opções: `auto`, `hour`, `hour_of_day`, `day`, `week`, `month`
 - `y_column` (""): Valor (eixo Y) [nome de coluna]. Aparece se `agg` em sum, mean, min, max
 - `agg` ("sum"): Agregação. Opções: `sum`, `mean`, `count`, `min`, `max`
 - `series_column` (""): Série (2ª dimensão) [nome de coluna]. Aparece se `chart_type` em stacked, grouped, stacked100, line, area, area_stacked, scatter, sankey. Opcional: uma cor por valor desta coluna (até 8; as demais viram 'Outras'). No Sankey, é o destino

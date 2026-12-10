@@ -12,7 +12,8 @@ const CLICK_ONLY_CHARTS = ['stacked', 'grouped', 'stacked100'];
 /** Gráficos que não se filtram pela própria categoria: apagam as de fora (filters.py faz o mesmo). */
 export const isCrossChart = (w) => w.widget_type !== 'venn' && CROSS_CHARTS.includes(w.chart_type);
 /** Gráficos em que clicar numa categoria filtra a página. Os empilhados têm cores por série, e por isso só ficam com a categoria escolhida. */
-export const isClickChart = (w) => isCrossChart(w) || (w.widget_type !== 'venn' && CLICK_ONLY_CHARTS.includes(w.chart_type));
+export const isClickChart = (w) => !w.x_period // o tempo agrupado (spec 062) não vira filtro: "mar/2026" não é um valor da coluna
+  && (isCrossChart(w) || (w.widget_type !== 'venn' && CLICK_ONLY_CHARTS.includes(w.chart_type)));
 
 /** Filtros que valem para o visual de uma caixa: o gráfico da própria coluna mantém todas as categorias. */
 export function filtersFor(config, filters) {

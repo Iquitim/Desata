@@ -2,6 +2,7 @@
 
 from prodata.nodes import (  # noqa: F401  (registro por efeito de import)
     bi,
+    bi_sql,
     control,
     datetime_sql,
     datetime_tool,

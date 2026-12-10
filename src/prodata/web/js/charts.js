@@ -26,7 +26,7 @@ export function columnChart(series, width, height = 260, opts) {
       svg('rect', { class: 'hit', x: m.left + band * i, y: m.top, width: band, height: ht, 'data-tip': tipHtml(s.label, s.value, o, s), ...catAttr(o, s.label) }),
       svg('path', { class: isDim(o, s.label) ? 'bar dim' : 'bar', d: roundedBar(x, top0, barW, base - top0, true), ...paint(o, i, s.label, false), ...(refFill(o, s.value) ? { style: `fill:${refFill(o, s.value)}` } : {}) }),
       axis.show(i) ? svg('text', { class: 'tick x-tick', y: height - 9 - (o.xTitle ? 18 : 0), ...axis.anchor(x + barW / 2, s.label, width) }, axis.text(s.label)) : null,
-      shown.has(i) ? svg('text', { class: 'value', x: x + barW / 2, y: top0 - 6, 'text-anchor': 'middle' }, o.short(s.value)) : null,
+      shown.has(i) ? svg('text', { class: 'value', x: x + barW / 2, y: s.value < 0 ? top0 + 14 : top0 - 6, 'text-anchor': 'middle' }, o.short(s.value)) : null,
     ];
   });
   return svg('svg', { class: 'chart', width, height, viewBox: `0 0 ${width} ${height}` },

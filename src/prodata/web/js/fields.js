@@ -32,7 +32,8 @@ import { typeLabel, typeName } from './types.js';
 function visible(field, values, ctx, fields) {
   // Fonte que não é arquivo (consulta de banco): opções de leitura de arquivo não se aplicam; Avançado continua.
   if (ctx.fileOptions === false && field.group && field.group !== 'Avançado') return false;
-  if (field.show_if_types && !values?.[field.name] && !typesMatch(field.show_if_types, values, ctx, fields)) return false;
+  // Uma caixa marcada fica à vista para dar para desmarcar; uma escolha (o agrupamento do tempo) some com a coluna.
+  if (field.show_if_types && values?.[field.name] !== true && !typesMatch(field.show_if_types, values, ctx, fields)) return false;
   if (!field.show_if) return true;
   return Object.entries(field.show_if).every(([key, allowed]) => {
     const current = key === '$format' ? ctx.format : values?.[key] ?? fields.find((f) => f.name === key)?.default;

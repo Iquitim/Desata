@@ -136,6 +136,8 @@ export function options(opts = {}) {
     short: (v) => inFormat(v, opts.label_format !== 'full') ?? affix(opts.label_format === 'full' ? fmt.number(v, decimals) : fmt.compact(v)),
     full: (v) => inFormat(v, false) ?? affix(fmt.number(v, opts.label_format === 'full' ? decimals : undefined)),
     tick: (v, step) => axisText(vf, v, step),
+    // Duração e hora (spec 062): o eixo anda em horas ou minutos redondos, não em "100 mil" segundos.
+    unit: TIME_KINDS.has(vf?.kind) ? (span) => (span >= 7200 ? 3600 : span >= 120 ? 60 : 1) : null,
     // espaço do símbolo no eixo (R$, US$, %), para os valores não saírem cortados
     axisExtra: vf?.kind === 'currency' ? ((vf.symbol || '').length + 2) * 7 : vf?.kind === 'percent' ? 8 : 0,
     // colunas extras da dica, cada uma no seu formato
@@ -206,6 +208,12 @@ export function withTooltip(card, chart) {
 }
 
 export function roundedBar(x, y, w, hgt, vertical) {
+  if (vertical && hgt < 0 && w > 0) {
+    // valor negativo: a barra desce da linha do zero (y + hgt) até y, com os cantos arredondados embaixo
+    const top = y + hgt;
+    const r = Math.min(4, w / 2, -hgt);
+    return `M${x},${top} H${x + w} V${y - r} Q${x + w},${y} ${x + w - r},${y} H${x + r} Q${x},${y} ${x},${y - r} Z`;
+  }
   if (hgt <= 0 || w <= 0) return '';
   const r = Math.min(4, (vertical ? w : hgt) / 2, vertical ? hgt : w);
   return vertical
@@ -214,7 +222,22 @@ export function roundedBar(x, y, w, hgt, vertical) {
 }
 
 /** Valor do eixo no formato da coluna (spec 050): as casas seguem o passo, como sem formato, com o símbolo. */
+const TIME_KINDS = new Set(['duration', 'time']);
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** Marca do eixo de duração ("24 h", "90 min") ou da hora do dia ("08:00"), a partir dos segundos. */
+function timeTick(vf, v, step) {
+  if (vf.kind === 'time') {
+    const s = Math.round(v);
+    return `${pad2(Math.floor(s / 3600) % 24)}:${pad2(Math.floor((s % 3600) / 60))}`;
+  }
+  if (step >= 3600) return `${fmt.number(v / 3600, step % 3600 ? 1 : 0)} h`;
+  if (step >= 60) return `${fmt.number(v / 60, step % 60 ? 1 : 0)} min`;
+  return `${fmt.number(v, 0)} s`;
+}
+
 function axisText(vf, v, step) {
+  if (TIME_KINDS.has(vf?.kind)) return timeTick(vf, v, step);
   if (vf?.kind === 'currency') return `${v < 0 ? '-' : ''}${vf.symbol ? `${vf.symbol} ` : ''}${tickText(Math.abs(v), step)}`;
   if (vf?.kind === 'percent') return vf.base === 'hundred' ? `${tickText(v, step)}%` : `${tickText(v * 100, step * 100)}%`;
   return tickText(v, step);
@@ -263,7 +286,8 @@ export function yScale(values, o, fromZero) {
   let lo = o.yMin ?? (fromZero ? Math.min(0, dataMin) : Math.min(0, dataMin));
   let hi = o.yMax ?? dataMax;
   if (hi <= lo) hi = lo + 1;
-  const step = niceStep(hi - lo);
+  const unit = o.unit?.(hi - lo) || 1;
+  const step = niceStep((hi - lo) / unit) * unit;
   if (o.yMin === null || o.yMin === undefined) lo = Math.floor(lo / step) * step;
   if (o.yMax === null || o.yMax === undefined) hi = Math.ceil(hi / step) * step || 1;
   const ticks = [];

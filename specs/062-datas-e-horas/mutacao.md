@@ -71,3 +71,15 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T09 | Plano SQL sem as edições de feriados | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |
 | T09 | Caixa sem as edições de feriados | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |
 | T09 | Edições da equipe ignoradas (só as da pessoa) | `test_datetime_tool::test_feriados_editados_valem_no_motor_e_no_sql` |
+| T11 | Rótulo da semana sem o ano (anos diferentes no mesmo rótulo) | `test_bi_time::test_mes_e_semana_ordenam_pelo_tempo_e_nao_pelo_texto` |
+| T11 | "Pela categoria" ordena o tempo agrupado pelo texto | `test_bi_time::test_mes_e_semana_ordenam_pelo_tempo_e_nao_pelo_texto` |
+| T11 | Duração em milissegundos em vez de segundos | `test_bi_time::test_agrupar_por_hora_soma_a_duracao_em_segundos` |
+| T11 | Rótulo da data e hora sem os segundos que existem (valores juntados em silêncio) | `test_bi_time::test_data_e_hora_sem_agrupar_mostra_o_valor_em_portugues` |
+| T11 | Filtro da lista com o texto técnico (clique na barra de hora não filtra) | `test_bi_time::test_clicar_na_barra_de_hora_filtra_pelo_mesmo_texto` |
+| T11 | Linha do tempo agrupado fora da ordem do tempo | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
+| T11 | JS: semana começando no domingo | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
+| T11 | JS: tempo agrupado não segue a série inteira na linha | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
+| T11 | JS: ordem do eixo pelo texto da chave: escapou na primeira rodada; entrou a linha por hora do dia | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
+| T11 | JS: hora do dia sem virar segundos no valor | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
+| T11 | SQL do visual soma a hora sem `epoch` | `test_bi_time::test_sql_do_visual_agrupa_igual_e_roda` |
+| T11 | Somar a hora do dia sem avisar | `test_bi_time::test_html_exportado_explica_as_mesmas_combinacoes` |

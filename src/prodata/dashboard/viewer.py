@@ -18,6 +18,7 @@ MODULES = (
     "charts.js",
     "dash_filters.js",
     "dash_cards.js",
+    "dash_time.js",
     "dash_compute.js",
     "dash_highlights.js",
     "dash_replay.js",

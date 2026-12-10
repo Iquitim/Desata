@@ -128,6 +128,11 @@ function dateText(spec, value, now) {
 }
 
 function timeText(spec, value) {
+  // A hora média de um visual vem em segundos desde a meia-noite (spec 062).
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const s = Math.round(value);
+    value = `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
   const m = CLOCK.exec(String(value));
   if (!m) return { text: String(value), bad: 'não é uma hora' };
   const [, hh, mi, ss = '00'] = m;
@@ -244,6 +249,10 @@ export function valueFormatFor(w, formats) {
   const column = w.widget_type === 'kpi' ? w.column : w.y_column;
   const agg = w.widget_type === 'kpi' ? w.metric : w.agg;
   const spec = column && VALUE_AGGS.has(agg) ? formats?.[column] : null;
+  if (w.value_kind && VALUE_AGGS.has(agg)) {
+    // Duração e hora (spec 062): o formato escolhido na coluna, ou "1:30:00" e "08:30".
+    return spec?.kind === w.value_kind ? spec : { kind: w.value_kind };
+  }
   return isNumericKind(spec) ? spec : null;
 }
 

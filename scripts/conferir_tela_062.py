@@ -4,7 +4,8 @@
     uv run --with playwright python scripts/conferir_tela_062.py caixa_data_hora  # só algumas
 
 Rode nas duas marcas (``PRODATA_MARCA`` com a pública e com a privada): os prints saem na pasta temporária com o
-nome da marca. Conferências: caixa_data_hora (os oito cartões, a prévia, o verso), juntar_pelo_dia (Join).
+nome da marca. Conferências: caixa_data_hora (os oito cartões, a prévia, o verso), juntar_pelo_dia (Join) e
+grafico_hora (o eixo agrupado por mês e a duração no gráfico e no KPI).
 """
 
 from __future__ import annotations
@@ -161,7 +162,76 @@ def juntar_pelo_dia(pg: Page) -> None:
     check("chaves que não são de data: a opção some", hidden == 0, hidden)
 
 
-CHECKS_062 = {"caixa_data_hora": caixa_data_hora, "juntar_pelo_dia": juntar_pelo_dia}
+def grafico_hora(pg: Page) -> None:
+    """RF-6214: o eixo de data e hora agrupado por mês, a duração somada e formatada, e o KPI da duração."""
+    pg.evaluate(base.UPLOAD, ["c062_tempo.csv", CHAMADOS])
+    base.new_flow(pg)
+    pg.evaluate(
+        """() => { const A = window.__A;
+        const i = A.addNode('io.input_data', 80, 120, { dataset: 'c062_tempo.csv', __label: 'Chamados' }).id;
+        const d = A.addNode('prep.datetime', 340, 120, { recipe: 'diff', start: 'abre', end: 'fecha', unit: 'duration', target: 'tempo' }).id;
+        const c = A.addNode('bi.chart', 600, 60, { title: 'Tempo por mês', chart_type: 'bar', x_column: 'abre', x_period: 'month',
+          y_column: 'tempo', agg: 'sum', sort: 'label' }).id;
+        const k = A.addNode('bi.kpi_card', 600, 220, { title: 'Tempo total', column: 'tempo', metric: 'sum' }).id;
+        A.connect(i, 'out', d, 'in'); A.connect(d, 'out', c, 'in'); A.connect(d, 'out', k, 'in');
+        window.__chart = c; window.__kpi = k; }"""
+    )
+    base.run(pg)
+    w = pg.evaluate("() => window.__S.nodeResult(window.__chart)?.extra?.bi_widget")
+    labels = [s["label"] for s in (w or {}).get("series", [])]
+    check(
+        "o gráfico agrupa por mês, na ordem do tempo", labels == ["jan/2026", "mar/2026", "dez/2026"], labels
+    )
+    check(
+        "a duração vai somada em segundos, com o formato de duração",
+        (w or {}).get("value_kind") == "duration",
+        w,
+    )
+    base.configure(pg, pg.evaluate("() => window.__chart"))
+    shown = pg.locator(".field-label", has_text="Agrupar o tempo por").count()
+    check("com a coluna de data e hora no eixo, aparece o agrupamento", shown == 1, shown)
+    _shot(pg, "grafico-campos")
+    pg.locator("#viewSwitch .segment[data-view=dashboard]").click()
+    pg.locator(".chart-body .x-tick").first.wait_for(timeout=20000)
+    ticks = pg.evaluate(
+        "() => [...document.querySelectorAll('.chart-body .x-tick')].map((e) => e.textContent)"
+    )
+    y_ticks = pg.evaluate(
+        "() => [...document.querySelectorAll('.chart-body .y-tick')].map((e) => e.textContent)"
+    )
+    check(
+        "o eixo Y da duração anda em horas", bool(y_ticks) and all(y.endswith(" h") for y in y_ticks), y_ticks
+    )
+    check(
+        "o eixo do dashboard mostra os meses, sem o texto técnico",
+        "mar/2026" in ticks and not any("2026-" in x for x in ticks),
+        ticks,
+    )
+    kpi = pg.locator(".kpi-value").first.inner_text()
+    # jan: -24:00:00; mar: 64:30:00 + 4:30:00; dez: 81:01:00 → 126:01:00
+    check("o indicador mostra a duração total como duração", kpi.replace(" ", "") == "126:01:00", kpi)
+    before = pg.evaluate("() => (window.__S.store.workflow.dashboard?.filters || []).length")
+    marks = pg.locator(".chart-body [data-cat]")
+    if marks.count():
+        marks.first.click()
+        pg.wait_for_timeout(300)
+    after = pg.evaluate("() => (window.__S.store.workflow.dashboard?.filters || []).length")
+    check("clicar num mês não cria um filtro que esvaziaria a página", before == after, (before, after))
+    pg.wait_for_timeout(800)  # o fim da troca de tela
+    _shot(pg, "grafico-dashboard", "#dashboard")
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+    base.configure(pg, pg.evaluate("() => window.__chart"))
+    pg.locator(".field", has_text="Categoria (eixo X)").locator("select").select_option("id")
+    pg.wait_for_timeout(300)
+    hidden = pg.locator(".field-label", has_text="Agrupar o tempo por").count()
+    check("com uma coluna que não é de tempo, o agrupamento some", hidden == 0, hidden)
+
+
+CHECKS_062 = {
+    "caixa_data_hora": caixa_data_hora,
+    "juntar_pelo_dia": juntar_pelo_dia,
+    "grafico_hora": grafico_hora,
+}
 
 
 def main() -> int:

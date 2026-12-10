@@ -14,12 +14,12 @@ from typing import Any, Literal
 import polars as pl
 from pydantic import Field
 
-from prodata.engine.sql.fragment import Fragment, SqlContext, lit, q, sql_for
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, ToolConfig, tool
 from prodata.nodes.bi_motion import bubble, sankey
 from prodata.nodes.bi_ref import REF_CHARTS, RefLineFields, reference
 from prodata.nodes.bi_series import MAX_POINTS, axis_order, continuous, counts, spread
+from prodata.nodes.bi_time import AXIS_KEY, PERIOD_LABELS, TimePeriod, prepare_chart, prepare_kpi
 from prodata.nodes.bi_tip import Row, others_extras, series_item, tip_aggregates, tip_columns, tip_extras
 from prodata.nodes.venn_geometry import venn2_geometry
 
@@ -58,6 +58,12 @@ class ChartConfig(RefLineFields):
     title: str = Field("Novo gráfico", title="Título")
     chart_type: ChartType = Field("bar", title="Tipo", json_schema_extra=ui(labels=_CHART_LABELS))
     x_column: str = Field("", title="Categoria (eixo X)", json_schema_extra=ui(widget="column"))
+    # Spec 062 (RF-6214): o eixo de data e hora agrupado, com o rótulo em português e a ordem do tempo.
+    x_period: TimePeriod = Field(
+        "auto",
+        title="Agrupar o tempo por",
+        json_schema_extra=ui(labels=PERIOD_LABELS, show_if_types={"x_column": ["Date", "Datetime", "Time"]}),
+    )
     y_column: str = Field(
         "",
         title="Valor (eixo Y)",
@@ -127,7 +133,8 @@ def _label(col: str) -> pl.Expr:
 
 def _rows(grouped: pl.DataFrame, cfg: ChartConfig, tips: list[str] | None = None) -> list[Row]:
     if cfg.sort == "label" and cfg.chart_type not in RANKED_CHARTS:
-        grouped = grouped.sort("label")
+        # o tempo agrupado ordena pelo tempo ("fev/2026" antes de "jan/2027"), não pelo texto
+        grouped = grouped.sort("__key" if "__key" in grouped.columns else "label", nulls_last=True)
     else:
         descending = cfg.sort != "value_asc" or cfg.chart_type in RANKED_CHARTS
         # empate desempatado pela categoria: a mesma ordem a cada execução e no HTML exportado
@@ -163,7 +170,10 @@ def _multi_series(df: pl.DataFrame, cfg: ChartConfig) -> tuple[list[dict[str, An
     """Categorias × séries. As 8 séries de maior total ficam; as demais somam em 'Outras'."""
     data = df.with_columns(_label(cfg.x_column).alias("label"), _label(cfg.series_column).alias("serie"))
     cells = data.group_by("label", "serie").agg(_aggregate(cfg.y_column, cfg.agg))
-    totals = cells.group_by("serie").agg(pl.col("value").sum()).sort("value", descending=True)
+    # empate desempatado pelo nome: a mesma ordem a cada execução e no HTML exportado
+    totals = (
+        cells.group_by("serie").agg(pl.col("value").sum()).sort(["value", "serie"], descending=[True, False])
+    )
     names = totals["serie"].to_list()
     keep = names[:MAX_SERIES] if len(names) <= MAX_SERIES else names[: MAX_SERIES - 1]
     folds = len(names) > len(keep) and cfg.agg in ("sum", "count")
@@ -174,6 +184,10 @@ def _multi_series(df: pl.DataFrame, cfg: ChartConfig) -> tuple[list[dict[str, An
         cells = cells.filter(pl.col("serie") != "Outras")
     cells = cells.group_by("label", "serie").agg(pl.col("value").sum())
     by_label = cells.group_by("label").agg(pl.col("value").sum())
+    if AXIS_KEY in df.columns:
+        by_label = by_label.join(
+            data.group_by("label").agg(pl.col(AXIS_KEY).min().alias("__key")), on="label"
+        )
     rows = _rows(by_label, cfg)
     if continuous(df, cfg.x_column, cfg.chart_type):
         by = {r[0]: r for r in rows}
@@ -237,6 +251,7 @@ def chart(ctx: NodeContext, cfg: ChartConfig) -> NodeOutput:
     _check_motion(df, cfg)
     if cfg.series_column and cfg.series_column not in df.columns:
         raise ValueError(f"Coluna de série não encontrada: {cfg.series_column}")
+    df, time_info = prepare_chart(df, cfg)
 
     widget: dict[str, Any] = {
         "widget_type": "chart",
@@ -248,6 +263,7 @@ def chart(ctx: NodeContext, cfg: ChartConfig) -> NodeOutput:
         "agg": cfg.agg,
         "row_count": df.height,
         "series": [],
+        **time_info,
     }
     if cfg.chart_type == "scatter":
         widget.update(_scatter(df, cfg), agg="none", y_column=cfg.y_column)
@@ -266,8 +282,9 @@ def chart(ctx: NodeContext, cfg: ChartConfig) -> NodeOutput:
         counts(widget, df, cfg.x_column, cfg.chart_type, cfg.max_items, total)
     else:
         tips = tip_columns(df, cfg.tip_columns, cfg.x_column)
+        keyed = [pl.col(AXIS_KEY).min().alias("__key")] if AXIS_KEY in df.columns else []
         grouped = df.group_by(_label(cfg.x_column).alias("label")).agg(
-            _aggregate(cfg.y_column, cfg.agg), *tip_aggregates(tips, cfg.agg)
+            _aggregate(cfg.y_column, cfg.agg), *tip_aggregates(tips, cfg.agg), *keyed
         )
         rows = _rows(grouped, cfg, tips)
         if continuous(df, cfg.x_column, cfg.chart_type):
@@ -461,6 +478,7 @@ def kpi_card(ctx: NodeContext, cfg: KpiConfig) -> NodeOutput:
     df = ctx.input()
     if cfg.metric != "count" and cfg.column not in df.columns:
         raise ValueError("Escolha a coluna do indicador.")
+    df, value_kind = prepare_kpi(df, cfg.column, cfg.metric)
     source = df[cfg.column] if cfg.metric != "count" else pl.Series([0] * df.height)
     value = _metric(source, cfg.metric)
     widget: dict[str, Any] = {
@@ -476,6 +494,8 @@ def kpi_card(ctx: NodeContext, cfg: KpiConfig) -> NodeOutput:
         "row_count": df.height,
         "display": cfg.display,
     }
+    if value_kind:
+        widget["value_kind"] = value_kind
     periods = by_period(df, cfg) if cfg.compare == "previous" or cfg.sparkline else []
     if cfg.compare == "target":
         widget["compare"] = {
@@ -690,108 +710,3 @@ def _cell(v: Any) -> Any:
     if isinstance(v, (int, float, str, bool)) or v is None:
         return v
     return str(v)
-
-
-# ------------------------------------------------------------------ tradução para SQL (spec 020)
-
-_VISUAL_NOTE = (
-    "Consulta base do visual, sem o limite de categorias e a formatação da tela. "
-    "Ela não é comparada com o gráfico: só as etapas antes dela são conferidas."
-)
-_SQL_AGG = {"sum": "sum", "mean": "avg", "min": "min", "max": "max", "median": "median"}
-
-
-def _need(ctx: SqlContext, *columns: str) -> None:
-    source = ctx.input()
-    if missing := [c for c in columns if c not in source.columns]:
-        raise ValueError(
-            "Escolha as colunas do visual."
-            if "" in missing
-            else f"Coluna(s) não encontrada(s): {', '.join(missing)}"
-        )
-
-
-def _passthrough(ctx: SqlContext, explain: str, visual: str) -> dict[str, Fragment]:
-    return {
-        "out": Fragment(f"SELECT * FROM {q(ctx.input().block)}", explain, [_VISUAL_NOTE], visual_sql=visual)
-    }
-
-
-@sql_for("bi.chart")
-def chart_sql(ctx: SqlContext, cfg: ChartConfig) -> dict[str, Fragment]:
-    block = q(ctx.input().block)
-    needs_y = cfg.agg != "count" or cfg.chart_type in ("scatter", "bubble")
-    _need(
-        ctx,
-        cfg.x_column,
-        *([cfg.y_column] if needs_y else []),
-        *([cfg.series_column] if cfg.series_column else []),
-        *([cfg.x_value_column] if cfg.chart_type == "bubble" else []),
-        *([cfg.size_column] if cfg.chart_type == "bubble" and cfg.size_column else []),
-    )
-    x = q(cfg.x_column)
-    if cfg.chart_type == "bubble":
-        fn = _SQL_AGG[cfg.agg]
-        size = f"{fn}({q(cfg.size_column)})" if cfg.size_column else "count(*)"
-        select = f"SELECT {x}, {fn}({q(cfg.x_value_column)}) AS eixo_x, {fn}({q(cfg.y_column)}) AS eixo_y, {size} AS tamanho"
-        return _passthrough(
-            ctx, cfg.title, f"{select}\nFROM {block}\nGROUP BY {x}\nORDER BY tamanho DESC, {x}"
-        )
-    if cfg.chart_type == "scatter":
-        return _passthrough(ctx, cfg.title, f"SELECT {x}, {q(cfg.y_column)}\nFROM {block}")
-    value = "count(*)" if cfg.agg == "count" else f"{_SQL_AGG[cfg.agg]}({q(cfg.y_column)})"
-    series = (
-        [q(cfg.series_column)]
-        if cfg.series_column and (cfg.chart_type in SERIES_CHARTS or cfg.chart_type == "sankey")
-        else []
-    )
-    groups = ", ".join([x, *series])
-    order = (
-        groups
-        if cfg.sort == "label" and cfg.chart_type not in RANKED_CHARTS
-        else f"valor {'ASC' if cfg.sort == 'value_asc' and cfg.chart_type not in RANKED_CHARTS else 'DESC'}, {groups}"
-    )
-    return _passthrough(
-        ctx,
-        cfg.title,
-        f"SELECT {groups}, {value} AS valor\nFROM {block}\nGROUP BY {groups}\nORDER BY {order}",
-    )
-
-
-@sql_for("bi.kpi_card")
-def kpi_sql(ctx: SqlContext, cfg: KpiConfig) -> dict[str, Fragment]:
-    block = q(ctx.input().block)
-    if cfg.metric != "count":
-        _need(ctx, cfg.column)
-    value = {"count": "count(*)", "n_unique": f"count(DISTINCT {q(cfg.column)})"}.get(
-        cfg.metric
-    ) or f"COALESCE({_SQL_AGG[cfg.metric]}({q(cfg.column)}), 0)"
-    return _passthrough(ctx, cfg.title, f"SELECT {value} AS valor\nFROM {block}")
-
-
-@sql_for("bi.venn")
-def venn_sql(ctx: SqlContext, cfg: VennConfig) -> dict[str, Fragment]:
-    block = q(ctx.input().block)
-    _need(ctx, *(cfg.flag_columns if cfg.mode == "flags" else [cfg.key_column, cfg.group_column]))
-    if cfg.mode == "flags":
-        return _passthrough(
-            ctx, cfg.title, f"SELECT {', '.join(q(c) for c in cfg.flag_columns)}\nFROM {block}"
-        )
-    groups = ", ".join(lit(g) for g in cfg.groups if g.strip())
-    where = f"\nWHERE {q(cfg.group_column)} IN ({groups})" if groups else ""
-    return _passthrough(
-        ctx, cfg.title, f"SELECT DISTINCT {q(cfg.key_column)}, {q(cfg.group_column)}\nFROM {block}{where}"
-    )
-
-
-@sql_for("bi.table")
-def table_sql(ctx: SqlContext, cfg: TableConfig) -> dict[str, Fragment]:
-    block = q(ctx.input().block)
-    _need(ctx, *cfg.columns, *([cfg.sort_column] if cfg.sort_column else []))
-    columns = ", ".join(q(c) for c in cfg.columns) or "*"
-    order = (
-        f"\nORDER BY {q(cfg.sort_column)} {'DESC' if cfg.sort_desc else 'ASC'} NULLS LAST"
-        if cfg.sort_column
-        else ""
-    )
-    return _passthrough(ctx, cfg.title, f"SELECT {columns}\nFROM {block}{order}\nLIMIT {cfg.max_rows}")

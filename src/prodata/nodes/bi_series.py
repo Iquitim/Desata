@@ -14,6 +14,8 @@ from typing import Any
 
 import polars as pl
 
+from prodata.nodes.bi_time import AXIS_KEY
+
 CONTINUOUS_CHARTS = ("line", "area", "area_stacked")
 MAX_POINTS = 2000
 DATE_TEXT = r"^\d{4}-\d{2}(-\d{2})?([ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$"
@@ -23,10 +25,11 @@ def continuous(df: pl.DataFrame, x: str, chart_type: str) -> bool:
     """Linha ou área com o eixo X de datas, números ou texto de data: a série vai inteira, na ordem do eixo."""
     if chart_type not in CONTINUOUS_CHARTS or x not in df.columns:
         return False
-    dtype = df.schema[x]
+    # O tempo agrupado (spec 062) traz a chave de ordem: o eixo segue o tempo, mesmo com o rótulo em texto.
+    dtype = df.schema[AXIS_KEY] if AXIS_KEY in df.columns else df.schema[x]
     if dtype == pl.Boolean:
         return False
-    if dtype.is_numeric() or dtype == pl.Date or isinstance(dtype, pl.Datetime):
+    if dtype.is_numeric() or dtype.is_temporal():
         return True
     if dtype == pl.String:
         values = df[x].drop_nulls()
@@ -36,7 +39,8 @@ def continuous(df: pl.DataFrame, x: str, chart_type: str) -> bool:
 
 def axis_order(df: pl.DataFrame, x: str, label: pl.Expr) -> list[str]:
     """Os rótulos do eixo na ordem dos valores (datas e números em ordem, não como texto); o vazio por último."""
-    keys = df.select(pl.col(x).alias("__x"), label.alias("label")).unique(subset="label", keep="first")
+    order = pl.col(AXIS_KEY) if AXIS_KEY in df.columns else pl.col(x)
+    keys = df.select(order.alias("__x"), label.alias("label")).unique(subset="label", keep="first")
     return [str(v) for v in keys.sort("__x", nulls_last=True)["label"].to_list()]
 
 

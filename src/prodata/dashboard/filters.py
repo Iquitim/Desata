@@ -15,6 +15,7 @@ import polars as pl
 
 from prodata.domain.dashboard import DashFilter
 from prodata.nodes.bi import ChartConfig, KpiConfig, TableConfig, VennConfig, as_date
+from prodata.nodes.bi_time import plain_label
 
 EMPTY_LABEL = "(vazio)"
 MAX_OPTIONS = 500
@@ -37,13 +38,14 @@ def is_active(f: DashFilter) -> bool:
     return f.min is not None or f.max is not None
 
 
-def _label(column: str) -> pl.Expr:
-    return pl.col(column).cast(pl.String).fill_null(EMPTY_LABEL)
+def _label(column: str, dtype: pl.DataType) -> pl.Expr:
+    """O mesmo texto do gráfico (spec 062: a hora, a duração e a data e hora como a pessoa lê)."""
+    return plain_label(column, dtype)
 
 
 def _condition(df: pl.DataFrame, f: DashFilter) -> pl.Expr:
     if f.kind == "list":
-        return _label(f.column).is_in(f.selected)
+        return _label(f.column, df.schema[f.column]).is_in(f.selected)
     if f.kind == "number":
         value = pl.col(f.column).cast(pl.Float64, strict=False)
         lower = pl.lit(True) if f.min is None else value >= float(f.min)
@@ -115,10 +117,16 @@ def _looks_like_dates(values: list[str]) -> bool:
 def _describe(entry: dict[str, Any]) -> dict[str, Any]:
     parts = [_column(frame, name) for frame, name in entry.pop("_parts")]
     if entry["kind"] == "list":
-        seen: set[str] = set()
-        for part in parts:
-            seen.update(part.cast(pl.String).fill_null(EMPTY_LABEL).unique().to_list())
-        values = sorted(seen)
+        dtypes = {p.dtype for p in parts}
+        if len(dtypes) == 1 and (pl.Time in dtypes or isinstance(next(iter(dtypes)), pl.Duration)):
+            # hora e duração na ordem do tempo ("9:00:00" antes de "10:00:00"), com o texto do gráfico
+            joined = pl.concat([p.rename("v") for p in parts]).unique().sort(nulls_last=True).to_frame()
+            values = list(dict.fromkeys(joined.select(_label("v", joined.schema["v"]))["v"].to_list()))
+        else:
+            seen: set[str] = set()
+            for part in parts:
+                seen.update(part.cast(pl.String).fill_null(EMPTY_LABEL).unique().to_list())
+            values = sorted(seen)
         return {
             **entry,
             "values": values[:MAX_OPTIONS],
@@ -177,19 +185,25 @@ def column_type(dtype: pl.DataType) -> str:
         return "int"
     if dtype.is_numeric():
         return "float"
-    if dtype == pl.Date or isinstance(dtype, pl.Datetime):
+    if dtype == pl.Date:
         return "date"
+    # Spec 062: o HTML exportado mostra e agrupa a data e hora, a hora e a duração como o programa.
+    if isinstance(dtype, pl.Datetime):
+        return "datetime"
+    if dtype == pl.Time:
+        return "time"
+    if isinstance(dtype, pl.Duration):
+        return "duration"
     return "string"
 
 
 def json_values(series: pl.Series) -> list[Any]:
     dtype = series.dtype
-    if (
-        dtype == pl.Date
-        or isinstance(dtype, pl.Datetime)
-        or dtype == pl.Time
-        or isinstance(dtype, pl.Duration)
-    ):
+    if isinstance(
+        dtype, pl.Duration
+    ):  # em segundos, como a API manda (o polars não converte duração em texto)
+        return (series.dt.total_microseconds() / 1_000_000).to_list()
+    if dtype == pl.Date or isinstance(dtype, pl.Datetime) or dtype == pl.Time:
         return series.cast(pl.String).to_list()
     if dtype.is_decimal():
         series = series.cast(pl.Float64)
