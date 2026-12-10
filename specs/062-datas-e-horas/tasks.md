@@ -11,5 +11,5 @@
 - [x] T09 Caixa DateTime no motor: os 8 cartões, `business_time.py` e o SQL (RF-6241..6250)
 - [x] T10 Caixa DateTime na tela: os cartões, a prévia, as faixas, o expediente, o verso e o explicador (RF-6241..6250)
 - [x] T11 Gráficos e dashboard com hora e duração (RF-6214)
-- [ ] T12 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6261, RF-6262)
+- [x] T12 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6261, RF-6262)
 - [ ] T13 Guia e prints nas duas marcas; manual, PDFs e `contexto-ia.md` (RF-6263)

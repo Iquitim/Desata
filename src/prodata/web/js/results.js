@@ -15,7 +15,7 @@ import { enableCellFocus } from './cell_focus.js';
 import { cleaningCard } from './cleaning_ui.js';
 import { recipeMenu } from './recipes_ui.js';
 import { badge, describe as describeFormat, formatValue } from './col_format.js';
-import { temporalText } from './time_format.js';
+import { durationText, temporalText } from './time_format.js';
 import { nodeFormats, openFormatDialog, originText } from './col_format_ui.js';
 import { typeLabel, typeName } from './types.js';
 import { showMenu, toast } from './ui.js';
@@ -408,7 +408,8 @@ function dataView() {
     const c = cols[Number(td.dataset.ci)];
     const value = rows[td.parentElement.rowIndex - 1]?.[c.name];
     const add = (cond) => setFilters([...currentFilters(), cond]);
-    const shown = value === null || value === undefined ? null : String(value);
+    // a duração chega em segundos: o filtro e o menu usam o texto da tela ("64:30:00"), que o filtro entende
+    const shown = value === null || value === undefined ? null : c.type === 'Duration' && typeof value === 'number' ? durationText(value) : String(value);
     showMenu(e.clientX, e.clientY, shown === null ? [
       { label: `Somente ${c.name} nulo`, icon: 'filter', onSelect: () => add({ column: c.name, op: 'is_null' }) },
       { label: `Excluir ${c.name} nulo`, icon: 'x', onSelect: () => add({ column: c.name, op: 'not_null' }) },

@@ -10,6 +10,7 @@ import polars as pl
 from pydantic import BaseModel
 
 from prodata.engine import profiling, table_parts
+from prodata.engine.as_text import text_expr, text_series
 from prodata.engine.cache import ResultCache
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.engine.serialize import json_rows
@@ -63,7 +64,7 @@ def _expr(f: ExploreFilter, dtype: pl.DataType) -> pl.Expr:
     if f.op == "not_null":
         return col.is_not_null()
 
-    text = col.cast(pl.String).str.to_lowercase()
+    text = text_expr(col, dtype).str.to_lowercase()
     needle = str(f.value or "").lower()
     match f.op:
         case "contains":
@@ -77,9 +78,14 @@ def _expr(f: ExploreFilter, dtype: pl.DataType) -> pl.Expr:
         case "in":
             items = f.value if isinstance(f.value, list) else str(f.value or "").split(",")
             values = [str(v).strip() for v in items if str(v).strip()]
-            return col.cast(pl.String).is_in(values)
+            return text_expr(col, dtype).is_in(values)
+    if dtype == pl.Time or isinstance(dtype, pl.Duration):
+        return _clock_compare(f, dtype)
+    return _compare(f, dtype, col)
 
-    # Comparações: números como número, datas como data (spec 040) e textos como texto.
+
+def _compare(f: ExploreFilter, dtype: pl.DataType, col: pl.Expr) -> pl.Expr:
+    """Comparações: números como número, datas como data (spec 040) e textos como texto."""
     if _is_date(dtype):
         value = _typed(dtype, f.value, f.column)
         # data e hora sem hora no valor: compara o dia inteiro; com hora, o instante
@@ -102,6 +108,23 @@ def _expr(f: ExploreFilter, dtype: pl.DataType) -> pl.Expr:
             return target <= value
         case _:  # between
             return target.is_between(value, _typed(dtype, f.value2, f.column))
+
+
+_OPS = {"eq": "==", "ne": "!=", "gt": ">", "ge": ">=", "lt": "<", "le": "<="}
+
+
+def _clock_compare(f: ExploreFilter, dtype: pl.DataType) -> pl.Expr:
+    """Hora e duração comparam como tempo (spec 062): "9:00" antes de "10:00", "1:30" ou "90 min" na duração."""
+    from prodata.nodes import filter_time  # aqui: o pacote das ferramentas importa o motor
+
+    col, kind = pl.col(f.column), filter_time.family(dtype)
+    try:
+        if f.op == "between":
+            low = filter_time.compare_expr(col, kind, ">=", str(f.value or ""), f.column)
+            return low & filter_time.compare_expr(col, kind, "<=", str(f.value2 or ""), f.column)
+        return filter_time.compare_expr(col, kind, _OPS[f.op], str(f.value or ""), f.column)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from None
 
 
 def apply_filters[F: (pl.DataFrame, pl.LazyFrame)](df: F, filters: list[ExploreFilter]) -> F:
@@ -167,8 +190,7 @@ def page(
         needle = search.strip().lower()
         view = view.where(
             pl.any_horizontal(
-                pl.col(c)
-                .cast(pl.String)
+                text_expr(pl.col(c), source.schema[c])
                 .str.to_lowercase()
                 .str.contains(needle, literal=True)
                 .fill_null(False)
@@ -215,7 +237,7 @@ def distinct_values(
     def count() -> pl.DataFrame:
         counter = table_parts.Counter()
         for batch in source.batches([column]):
-            counter.add(batch[column].cast(pl.String))
+            counter.add(text_series(batch[column]))
         return counter.result()
 
     counts = (

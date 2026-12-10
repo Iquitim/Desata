@@ -117,7 +117,7 @@ export function prepareChart(table, cfg) {
   const columns = { ...table.columns };
   const types = { ...table.types };
   const info = {};
-  const plotted = !['scatter', 'bubble'].includes(cfg.chart_type);
+  const plotted = cfg.chart_type !== 'scatter'; // na dispersão o eixo X é um número; nas bolhas, a categoria
   const made = plotted ? axis(table.columns[cfg.x_column], table.types[cfg.x_column], cfg.x_period || 'auto', cfg.x_column) : null;
   if (made) {
     columns[cfg.x_column] = made.labels;

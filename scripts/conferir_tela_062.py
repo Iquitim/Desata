@@ -5,18 +5,20 @@
 
 Rode nas duas marcas (``PRODATA_MARCA`` com a pública e com a privada): os prints saem na pasta temporária com o
 nome da marca. Conferências: caixa_data_hora (os oito cartões, a prévia, o verso), juntar_pelo_dia (Join) e
-grafico_hora (o eixo agrupado por mês e a duração no gráfico e no KPI).
+grafico_hora (o eixo agrupado por mês e a duração no gráfico e no KPI), tipos_e_grade, formato_hora e
+filtro_hora (o Filter pela hora do dia).
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 import conferir_tela as base
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 
 check = base.check
 BRAND = os.environ.get("PRODATA_MARCA", "desata")
@@ -227,7 +229,133 @@ def grafico_hora(pg: Page) -> None:
     check("com uma coluna que não é de tempo, o agrupamento some", hidden == 0, hidden)
 
 
+def _tempo_flow(pg: Page, dataset: str) -> None:
+    """Chamados → DateTime (tempo entre abre e fecha, em duração): data e hora, hora e duração na mesma tabela."""
+    pg.evaluate(base.UPLOAD, [dataset, CHAMADOS])
+    base.new_flow(pg)
+    pg.evaluate(
+        """(dataset) => { const A = window.__A;
+        const i = A.addNode('io.input_data', 80, 120, { dataset, __label: 'Chamados' }).id;
+        const d = A.addNode('prep.datetime', 340, 120, { recipe: 'diff', start: 'abre', end: 'fecha', unit: 'duration', target: 'tempo' }).id;
+        A.connect(i, 'out', d, 'in'); window.__in = i; window.__dt = d; }""",
+        dataset,
+    )
+    base.run(pg)
+    pg.evaluate("() => { window.__S.select(window.__dt); window.__S.inspect(window.__dt); }")
+    pg.locator("#results .tabs .tab[data-tab=data]").click()
+    pg.locator("#results .data-table tbody tr").first.wait_for(timeout=15000)
+
+
+def _first_row(pg: Page) -> dict[str, str]:
+    names = pg.locator("#results .data-table th .th-name").all_inner_texts()
+    cells = pg.locator("#results .data-table tbody tr").first.locator("td:not(.rownum)").all_inner_texts()
+    return dict(zip(names, cells, strict=False))
+
+
+def _header(pg: Page, column: str) -> Locator:
+    return pg.locator(
+        "#results .data-table th", has=pg.locator(".th-name", has_text=re.compile(f"^{column}$"))
+    )
+
+
+def tipos_e_grade(pg: Page) -> None:
+    """RF-6211 e RF-6262: os rótulos dos tipos e a grade com data e hora, hora e duração no jeito brasileiro."""
+    _tempo_flow(pg, "c062_grade.csv")
+    kinds = {c: _header(pg, c).locator(".th-type").inner_text() for c in ("abre", "entrada", "tempo")}
+    check(
+        "os tipos no cabeçalho: data/hora, hora e duração",
+        kinds == {"abre": "data/hora", "entrada": "hora", "tempo": "duração"},
+        kinds,
+    )
+    tip = _header(pg, "tempo").locator(".th-type").get_attribute("title") or ""
+    check("a dica do tipo diz por extenso", "quanto tempo levou" in tip, tip)
+    row = _first_row(pg)
+    shown = (row.get("abre"), row.get("entrada"), row.get("tempo"))
+    check(
+        "a grade mostra 06/03/2026 17:00, 08:00 e 64:30:00",
+        shown == ("06/03/2026 17:00", "08:00", "64:30:00"),
+        shown,
+    )
+    names = pg.locator("#results .data-table th .th-name").all_inner_texts()
+    cell = (
+        pg.locator("#results .data-table tbody tr").first.locator("td:not(.rownum)").nth(names.index("tempo"))
+    )
+    words = cell.get_attribute("title") or ""
+    check("a dica da duração vai por extenso", "2 dias, 16 h 30 min" in words, words)
+    _shot(pg, "grade", "#results")
+
+
+def _format_dialog(pg: Page, column: str) -> Locator:
+    _header(pg, column).click(button="right")
+    pg.locator(".menu .menu-item", has_text="Formato de exibição").click()
+    dlg = pg.locator("dialog[open]", has=pg.locator(".cf-dialog"))
+    dlg.wait_for(timeout=5000)
+    return dlg
+
+
+def formato_hora(pg: Page) -> None:
+    """RF-6212: os formatos de coluna de hora e de duração, com a prévia e o selo no cabeçalho."""
+    _tempo_flow(pg, "c062_formato.csv")
+    dlg = _format_dialog(pg, "tempo")
+    suggested = dlg.locator(".cf-kind.on").get_attribute("data-kind")
+    check("coluna de duração: o diálogo já sugere Duração", suggested == "duration", suggested)
+    dlg.locator("select[aria-label='Formato da duração']").select_option("minutes")
+    preview = dlg.locator(".cf-table").inner_text()
+    check("prévia em minutos", "3.870 min" in preview, preview)
+    _shot(pg, "formato-duracao", "dialog[open]")
+    dlg.locator(".dialog-footer button", has_text="Aplicar").click()
+    dlg = _format_dialog(pg, "entrada")
+    check(
+        "coluna de hora: o diálogo já sugere Hora",
+        dlg.locator(".cf-kind.on").get_attribute("data-kind") == "time",
+    )
+    dlg.locator("select[aria-label='Formato da hora']").select_option("ampm")
+    dlg.locator(".dialog-footer button", has_text="Aplicar").click()
+    pg.wait_for_timeout(300)
+    row = _first_row(pg)
+    badges = sorted(pg.locator("#results .th-fmt").all_inner_texts())
+    check("a grade usa os formatos, com os selos min e AM/PM", (row.get("tempo"), row.get("entrada")) == ("3.870 min", "8:00 AM")
+          and badges == ["AM/PM", "min"], (row, badges))  # fmt: skip
+
+
+def filtro_hora(pg: Page) -> None:
+    """RF-6231, RF-6232 e RF-6262: o Filter com hora mostra só os operadores da hora e passa a meia-noite."""
+    _tempo_flow(pg, "c062_filtro.csv")
+    fid = pg.evaluate(
+        """() => { const A = window.__A; const f = A.addNode('prep.filter', 600, 120, {}).id;
+        A.connect(window.__dt, 'out', f, 'in'); window.__filter = f; return f; }"""
+    )
+    base.run(pg)
+    base.configure(pg, fid)
+
+    def field(label: str) -> Locator:
+        return pg.locator(
+            "#leftPanel .field", has=pg.locator(".field-label", has_text=re.compile(f"^{label}$"))
+        )
+
+    field("Coluna").locator("select").select_option("entrada")
+    pg.wait_for_timeout(300)
+    ops = field("Operador").locator("select option").all_inner_texts()
+    check("coluna de hora: o operador da hora do dia aparece e o 'contém' some",
+          "pela hora do dia (entre)" in ops and not any("contém" in o for o in ops), ops)  # fmt: skip
+    field("Operador").locator("select").select_option("time_between")
+    pg.wait_for_timeout(300)
+    field("Valor").locator("input[type=time]").fill("22:00")
+    field("Até").locator("input[type=time]").fill("06:00")
+    field("Até").locator("input[type=time]").dispatch_event("change")
+    pg.wait_for_timeout(300)
+    help_text = field("Até").inner_text()
+    check("o campo Até explica que passa a meia-noite", "passa a meia-noite" in help_text, help_text)
+    _shot(pg, "filtro-hora")
+    base.run(pg)
+    kept = pg.evaluate("() => window.__S.nodeResult(window.__filter)?.anchors?.T?.row_count")
+    check("das 22:00 às 06:00: 22:30 e 05:59 ficam", kept == 2, kept)
+
+
 CHECKS_062 = {
+    "tipos_e_grade": tipos_e_grade,
+    "formato_hora": formato_hora,
+    "filtro_hora": filtro_hora,
     "caixa_data_hora": caixa_data_hora,
     "juntar_pelo_dia": juntar_pelo_dia,
     "grafico_hora": grafico_hora,

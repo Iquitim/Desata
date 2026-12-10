@@ -148,7 +148,7 @@ def prepare_chart(df: pl.DataFrame, cfg: Any) -> tuple[pl.DataFrame, dict[str, A
     schema = df.schema
     exprs: list[pl.Expr] = []
     info: dict[str, Any] = {}
-    plotted = cfg.chart_type not in ("scatter", "bubble")
+    plotted = cfg.chart_type != "scatter"  # na dispersão o eixo X é um número; nas bolhas, a categoria
     if plotted and (made := axis(cfg.x_column, schema[cfg.x_column], cfg.x_period)):
         label, key = made
         exprs += [key.alias(AXIS_KEY), label.alias(cfg.x_column)]

@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import polars as pl
 
+from prodata.engine.as_text import duration_text_expr
 from prodata.ingestion import temporal
 
 TRUE_WORDS = ["true", "1", "sim", "s", "yes", "y", "verdadeiro", "v", "x"]
@@ -181,20 +182,6 @@ def _to_temporal(column: pl.Expr, source: pl.DataType, target: Any, unit: str) -
     if is_duration and source == pl.Time:
         return column.cast(pl.Int64).cast(pl.Duration("ns")).cast(pl.Duration("us"))
     return None
-
-
-def duration_text_expr(column: pl.Expr) -> pl.Expr:
-    """Duração como texto "26:30:00" ("-0:15:00" quando negativa): a mesma do SQL (``pd_duracao_texto``)."""
-    seconds = column.dt.total_seconds()
-    whole = seconds.abs()
-    return pl.concat_str(
-        pl.when(seconds < 0).then(pl.lit("-")).otherwise(pl.lit("")),
-        (whole // 3600).cast(pl.String),
-        pl.lit(":"),
-        ((whole % 3600) // 60).cast(pl.String).str.zfill(2),
-        pl.lit(":"),
-        (whole % 60).cast(pl.String).str.zfill(2),
-    )
 
 
 def time_dropped_expr(column: pl.Expr, source: pl.DataType, target: Any) -> pl.Expr | None:

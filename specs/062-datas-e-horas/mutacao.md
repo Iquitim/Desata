@@ -83,3 +83,8 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T11 | JS: hora do dia sem virar segundos no valor | `test_bi_time::test_html_exportado_calcula_igual_ao_motor` |
 | T11 | SQL do visual soma a hora sem `epoch` | `test_bi_time::test_sql_do_visual_agrupa_igual_e_roda` |
 | T11 | Somar a hora do dia sem avisar | `test_bi_time::test_html_exportado_explica_as_mesmas_combinacoes` |
+| T12 | Perfil da coluna converte a duração com `cast` (a aba Resultado dava Erro 500) | `test_duracao_na_tela::test_resultado_busca_e_valores_com_duracao` |
+| T12 | Busca da grade converte a duração com `cast` | `test_duracao_na_tela::test_resultado_busca_e_valores_com_duracao` |
+| T12 | Lista de valores da coluna de duração com `cast` | `test_duracao_na_tela::test_resultado_busca_e_valores_com_duracao` |
+| T12 | Filtro da grade compara hora e duração como texto | `test_duracao_na_tela::test_filtro_da_grade_com_duracao_que_nao_entende_explica` |
+| T12 | "Contém" na duração com `cast` | `test_duracao_na_tela::test_filtro_da_grade_compara_hora_e_duracao_como_tempo` |

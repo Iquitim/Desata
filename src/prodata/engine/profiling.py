@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from prodata.engine.as_text import text_series
 from prodata.engine.table_parts import Counter, Parts
 
 HISTOGRAM_BINS = 8
@@ -75,7 +76,7 @@ class _Column:
 
     def add(self, series: pl.Series) -> None:
         self.nulls += series.null_count()
-        self.values.add(series if self.kind in NUMERIC else series.cast(pl.String))
+        self.values.add(series if self.kind in NUMERIC else text_series(series))
         if self.kind == "String":
             text = series.drop_nulls().cast(pl.String)
             stripped = text.str.strip_chars()
