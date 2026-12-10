@@ -21,17 +21,9 @@ from typing import Any
 import duckdb
 import polars as pl
 
-from prodata.engine.duck_frame import to_polars
+from prodata.engine.duck_frame import to_duck, to_polars
+from prodata.engine.formula_time import DATE_FUNCTIONS, TYPED_VARIANTS, Describe, FormulaError, typed_sql
 from prodata.engine.sandbox import BLOCKED_MESSAGE, is_blocked, lock, sandboxed_connection
-
-# Unidade de data em inglês ou português ('dia', 'mês', 'ano'...), normalizada para o DuckDB.
-_UNIT = (
-    "CASE WHEN lower(u) IN ('day', 'days', 'dia', 'dias', 'd') THEN 'day' "
-    "WHEN lower(u) IN ('week', 'weeks', 'semana', 'semanas') THEN 'week' "
-    "WHEN lower(u) IN ('month', 'months', 'mes', 'mês', 'meses') THEN 'month' "
-    "WHEN lower(u) IN ('quarter', 'quarters', 'trimestre', 'trimestres') THEN 'quarter' "
-    "WHEN lower(u) IN ('year', 'years', 'ano', 'anos') THEN 'year' ELSE lower(u) END"
-)
 
 # nome Alteryx (minúsculo) -> (macro SQL, definição)
 ALTERYX_FUNCTIONS: dict[str, tuple[str, str]] = {
@@ -110,26 +102,7 @@ ALTERYX_FUNCTIONS: dict[str, tuple[str, str]] = {
         "ax_isnumber(x) AS (TRY_CAST(x AS DOUBLE) IS NOT NULL "
         "OR TRY_CAST(replace(replace(trim(CAST(x AS VARCHAR)), '.', ''), ',', '.') AS DOUBLE) IS NOT NULL)",
     ),
-    "dateparse": (
-        "ax_dateparse",
-        "ax_dateparse(x, f) AS CAST(TRY_STRPTIME(trim(CAST(x AS VARCHAR)), f) AS DATE)",
-    ),
     "now": ("ax_now", "ax_now() AS CAST(now() AS TIMESTAMP)"),
-    "dateadd": (
-        "ax_dateadd",
-        f"ax_dateadd(d, n, u) AS CAST(date_add(CAST(d AS TIMESTAMP), CASE {_UNIT} "
-        "WHEN 'day' THEN to_days(CAST(n AS INTEGER)) WHEN 'week' THEN to_days(7 * CAST(n AS INTEGER)) "
-        "WHEN 'month' THEN to_months(CAST(n AS INTEGER)) WHEN 'quarter' THEN to_months(3 * CAST(n AS INTEGER)) "
-        "WHEN 'year' THEN to_years(CAST(n AS INTEGER)) END) AS DATE)",
-    ),
-    "datetrunc": (
-        "ax_datetrunc",
-        f"ax_datetrunc(u, d) AS CAST(date_trunc({_UNIT}, CAST(d AS TIMESTAMP)) AS DATE)",
-    ),
-    "date_diff": (
-        "ax_datediff",
-        f"ax_datediff(u, a, b) AS date_diff({_UNIT}, CAST(a AS TIMESTAMP), CAST(b AS TIMESTAMP))",
-    ),
     "startofmonth": (
         "ax_startofmonth",
         "ax_startofmonth(d) AS CAST(date_trunc('month', CAST(d AS DATE)) AS DATE)",
@@ -148,6 +121,7 @@ ALTERYX_FUNCTIONS: dict[str, tuple[str, str]] = {
     ),
     "isweekend": ("ax_isweekend", "ax_isweekend(d) AS (isodow(CAST(d AS DATE)) >= 6)"),
     "dateformat": ("ax_dateformat", "ax_dateformat(d, f) AS strftime(CAST(d AS TIMESTAMP), f)"),
+    **DATE_FUNCTIONS,  # spec 062: unidades de hora, variantes por tipo e as funções de hora e duração
 }
 
 
@@ -233,7 +207,8 @@ FUNCTION_DOCS: list[FunctionDoc] = [
     FunctionDoc("Month", "Month(data)", "Datas", "Mês da data (1 a 12).", "Month([data])"),
     FunctionDoc("Day", "Day(data)", "Datas", "Dia do mês.", "Day([data])"),
     FunctionDoc("Date_Diff", "Date_Diff('dia', início, fim)", "Datas",
-                "Diferença entre datas na unidade pedida ('dia', 'semana', 'mês', 'ano' ou em inglês).",
+                "Diferença entre datas na unidade pedida ('segundo', 'minuto', 'hora', 'dia', 'semana', 'mês', "
+                "'ano' ou em inglês).",
                 "Date_Diff('dia', [data], Today())"),
     # Spec 015 -------------------------------------------------------------------------------
     FunctionDoc("NullIf", "NullIf(valor, valor_a_anular)", "Condicional",
@@ -284,12 +259,15 @@ FUNCTION_DOCS: list[FunctionDoc] = [
     FunctionDoc("IsNumber", "IsNumber(valor)", "Conversão",
                 "Verdadeiro se o valor pode ser lido como número (12.5 ou 12,5).", "IsNumber([valor_br])"),
     FunctionDoc("DateParse", "DateParse(texto, formato)", "Conversão",
-                "Lê uma data no formato indicado (%d dia, %m mês, %Y ano).", "DateParse([data_texto], '%d/%m/%Y')"),
+                "Lê uma data no formato indicado (%d dia, %m mês, %Y ano). Com hora no formato (%H hora, %M minuto, "
+                "%S segundo), dá data e hora.", "DateParse([data_texto], '%d/%m/%Y')"),
     FunctionDoc("Now", "Now()", "Datas", "Data e hora de agora.", "Now()"),
     FunctionDoc("DateAdd", "DateAdd(data, quantidade, unidade)", "Datas",
-                "Soma dias, semanas, meses, trimestres ou anos (negativo subtrai).", "DateAdd([data], 30, 'dia')"),
+                "Soma segundos, minutos, horas, dias, semanas, meses, trimestres ou anos (negativo subtrai). Data e "
+                "hora continua data e hora; somar horas a uma data dá data e hora.", "DateAdd([data], 30, 'dia')"),
     FunctionDoc("DateTrunc", "DateTrunc(unidade, data)", "Datas",
-                "Início do período: 'semana', 'mês', 'trimestre' ou 'ano'.", "DateTrunc('mês', [data])"),
+                "Início do período: 'hora', '15 minutos', '30 minutos', 'dia', 'semana', 'mês', 'trimestre' ou "
+                "'ano'.", "DateTrunc('mês', [data])"),
     FunctionDoc("StartOfMonth", "StartOfMonth(data)", "Datas", "Primeiro dia do mês.", "StartOfMonth([data])"),
     FunctionDoc("EndOfMonth", "EndOfMonth(data)", "Datas", "Último dia do mês.", "EndOfMonth([data])"),
     FunctionDoc("Quarter", "Quarter(data)", "Datas", "Trimestre (1 a 4).", "Quarter([data])"),
@@ -300,8 +278,29 @@ FUNCTION_DOCS: list[FunctionDoc] = [
     FunctionDoc("IsWeekend", "IsWeekend(data)", "Datas", "Verdadeiro em sábados e domingos.", "IsWeekend([data])"),
     FunctionDoc("DateFormat", "DateFormat(data, formato)", "Datas",
                 "Data como texto no formato pedido.", "DateFormat([data], '%d/%m/%Y')"),
-    FunctionDoc("Hour", "Hour(data_hora)", "Datas", "Hora (0 a 23).", "Hour([data_hora])"),
+    FunctionDoc("Hour", "Hour(data_hora)", "Datas", "Hora (0 a 23), de uma data e hora ou de uma hora.",
+                "Hour([data_hora])"),
     FunctionDoc("Minute", "Minute(data_hora)", "Datas", "Minuto (0 a 59).", "Minute([data_hora])"),
+    # Spec 062 ------------------------------------------------------------------------------
+    FunctionDoc("Second", "Second(data_hora)", "Datas", "Segundo (0 a 59).", "Second([data_hora])"),
+    FunctionDoc("ToTime", "ToTime(texto)", "Conversão",
+                "Converte para hora: '14:30', '14:30:15', '14h30' ou '9h' (inválido vira nulo).", "ToTime([hora_texto])"),
+    FunctionDoc("ToDuration", "ToDuration(valor, unidade)", "Conversão",
+                "Converte para duração: um número na unidade ('segundo', 'minuto', 'hora' ou 'dia') ou um texto "
+                "como '26:30'.", "ToDuration([minutos], 'minuto')"),
+    FunctionDoc("DateOf", "DateOf(data_hora)", "Datas", "Só a data, sem a hora.", "DateOf([data_hora])"),
+    FunctionDoc("TimeOf", "TimeOf(data_hora)", "Datas", "Só a hora, sem a data.", "TimeOf([data_hora])"),
+    FunctionDoc("DateTime", "DateTime(data, hora)", "Datas",
+                "Junta uma data e uma hora numa data e hora.", "DateTime([data], [hora_texto])"),
+    FunctionDoc("DurationBetween", "DurationBetween(início, fim)", "Datas",
+                "Quanto tempo passou entre duas datas e horas (uma duração, como 26:30:00).",
+                "DurationBetween([data_hora], Now())"),
+    FunctionDoc("TotalHours", "TotalHours(duração)", "Datas",
+                "A duração em horas, com fração (1:30:00 → 1,5).", "TotalHours([duracao])"),
+    FunctionDoc("TotalMinutes", "TotalMinutes(duração)", "Datas",
+                "A duração em minutos (1:30:00 → 90).", "TotalMinutes([duracao])"),
+    FunctionDoc("TotalSeconds", "TotalSeconds(duração)", "Datas",
+                "A duração em segundos.", "TotalSeconds([duracao])"),
 ]  # fmt: skip
 
 # Palavras de controle e operadores lógicos (para cores e sugestões no editor).
@@ -315,7 +314,8 @@ SAMPLE_SCHEMA: list[dict[str, str]] = [
         ("valor", "Float64"), ("saldo", "Float64"), ("cidade", "String"), ("nome", "String"),
         ("codigo", "String"), ("email", "String"), ("telefone", "String"), ("uf", "String"),
         ("data_texto", "String"), ("data", "Date"), ("documento", "String"), ("valor_br", "String"),
-        ("data_hora", "Datetime"),
+        ("data_hora", "Datetime"), ("hora_texto", "String"), ("minutos", "Int64"), ("duracao", "Duration"),
+        ("hora", "Time"),
     ]
 ]  # fmt: skip
 
@@ -323,12 +323,14 @@ _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"")
 _COLUMN_REF = re.compile(r"\[([^\[\]]+)\]")
 _PLACEHOLDER = "\x00{}\x00"
 
-_DUCK_TYPES = {
+DUCK_TYPES = {
     "Int64": "BIGINT",
     "Float64": "DOUBLE",
     "Boolean": "BOOLEAN",
     "Date": "DATE",
     "Datetime": "TIMESTAMP",
+    "Time": "TIME",
+    "Duration": "INTERVAL",
 }
 CASTS = {
     "Int64": "TRY_CAST(({}) AS BIGINT)",
@@ -336,11 +338,10 @@ CASTS = {
     "String": "CAST(({}) AS VARCHAR)",
     "Boolean": "TRY_CAST(({}) AS BOOLEAN)",
     "Date": "TRY_CAST(({}) AS DATE)",
+    "Datetime": "TRY_CAST(({}) AS TIMESTAMP)",  # spec 062, RF-6225
+    "Time": "ax_totime(({}))",
+    "Duration": "ax_toduration(({}))",
 }
-
-
-class FormulaError(ValueError):
-    """Expressão inválida."""
 
 
 def referenced_columns(expression: str) -> list[str]:
@@ -481,7 +482,7 @@ def connect() -> duckdb.DuckDBPyConnection:
     with _base_lock:
         if _base is None:
             base = sandboxed_connection()
-            for _, definition in ALTERYX_FUNCTIONS.values():
+            for definition in [*(d for _, d in ALTERYX_FUNCTIONS.values()), *TYPED_VARIANTS.values()]:
                 base.execute(f"CREATE MACRO {definition}")
             _base = lock(base)
         return _base.cursor()
@@ -503,6 +504,38 @@ def check_columns(expression: str, columns: list[str]) -> None:
         raise FormulaError("Coluna(s) inexistente(s): " + ", ".join(f"[{c}]" for c in missing))
 
 
+def describer(con: duckdb.DuckDBPyConnection, prefix: str = "") -> Describe:
+    """Tipo DuckDB de uma expressão sobre ``t`` (registrada, ou criada pelo ``prefix`` de ``schema_prefix``)."""
+    seen: dict[str, str | None] = {}
+
+    def describe(expr: str) -> str | None:
+        if expr not in seen:
+            try:
+                rows = con.execute(f"DESCRIBE {prefix}SELECT {expr} AS v FROM t").fetchall()
+                seen[expr] = str(rows[0][1]) if rows else None
+            except duckdb.Error:
+                seen[expr] = None
+        return seen[expr]
+
+    return describe
+
+
+def schema_prefix(types: dict[str, str]) -> str:
+    """``WITH t AS (...)`` com uma linha nula de cada tipo DuckDB: para saber tipos sem dados."""
+    defs = [f'NULL::{kind} AS "{name.replace('"', '""')}"' for name, kind in types.items()] or ["1 AS _dummy"]
+    return f"WITH t AS (SELECT {', '.join(defs)}) "
+
+
+def typed_for(expression: str, types: dict[str, str], cast: str | None = None) -> tuple[str, str | None]:
+    """SQL com o tipo pelo argumento (spec 062) para um esquema ``nome → tipo DuckDB``, e o tipo do resultado."""
+    with connect() as con:
+        describe = describer(con, schema_prefix(types))
+        sql = typed_sql(transpile(expression), describe)
+        if cast:
+            sql = cast.format(sql)
+        return sql, describe(sql)
+
+
 def evaluate_columns(df: pl.DataFrame, formulas: list[dict[str, Any]]) -> pl.DataFrame:
     """Aplica, em sequência, uma lista de fórmulas ``{column, expression, type, target?, existing?}``.
 
@@ -522,10 +555,11 @@ def evaluate_columns(df: pl.DataFrame, formulas: list[dict[str, Any]]) -> pl.Dat
             sql = transpile(expression)
             _one_command(con, sql)
             cast = CASTS.get(rule.get("type") or "Auto")
-            if cast:
-                sql = cast.format(sql)
             try:
-                con.register("t", current)
+                con.register("t", to_duck(current))
+                sql = typed_sql(sql, describer(con))
+                if cast:
+                    sql = cast.format(sql)
                 value = to_polars(con.sql(f"SELECT {sql} AS v FROM t")).to_series().alias(column)
             except duckdb.Error as exc:
                 raise FormulaError(f"Fórmula de [{column}]: {_clean(exc)}") from exc
@@ -541,8 +575,9 @@ def evaluate_mask(df: pl.DataFrame, expression: str) -> pl.Series:
     sql = transpile(expression)
     with connect() as con:
         _one_command(con, sql)
-        con.register("t", df)
+        con.register("t", to_duck(df))
         try:
+            sql = typed_sql(sql, describer(con))
             return to_polars(
                 con.sql(f"SELECT COALESCE(CAST(({sql}) AS BOOLEAN), FALSE) AS m FROM t")
             ).to_series()
@@ -555,13 +590,13 @@ def validate(expression: str, columns: list[dict[str, str]]) -> dict[str, Any]:
     try:
         check_columns(expression, [c["name"] for c in columns])
         sql = transpile(expression)
-        defs = [
-            f'NULL::{_DUCK_TYPES.get(c.get("type", "String"), "VARCHAR")} AS "{c["name"].replace('"', '""')}"'
-            for c in columns
-        ] or ["1 AS _dummy"]
+        prefix = schema_prefix(
+            {c["name"]: DUCK_TYPES.get(c.get("type", "String"), "VARCHAR") for c in columns}
+        )
         with connect() as con:
             _one_command(con, sql)
-            con.execute(f"WITH t AS (SELECT {', '.join(defs)}) SELECT {sql} FROM t")
+            sql = typed_sql(sql, describer(con, prefix))
+            con.execute(f"{prefix}SELECT {sql} FROM t")
         return {"valid": True, "error": None, "sql": sql}
     except (FormulaError, duckdb.Error) as exc:
         return {"valid": False, "error": _clean(exc), "sql": None}

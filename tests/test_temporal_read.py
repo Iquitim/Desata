@@ -70,6 +70,19 @@ def test_hora_comum_continua_hora(tmp_path: Path) -> None:
     assert df.schema["entrada"] == pl.Time
 
 
+@pytest.mark.parametrize("big", [False, True], ids=["memoria", "grande_volume"])
+def test_hora_com_e_sem_segundos_na_mesma_coluna(tmp_path: Path, big: bool) -> None:
+    """O leitor deduzia hora pela primeira linha ("08:05") e quebrava em "14:30:15": agora quem decide é a coluna."""
+    path = _csv(tmp_path, "id;entrada\n1;08:05\n2;14:30:15\n3;\n")
+    if big:
+        scanned = scan_table(path, ReadOptions(), [])
+        assert scanned is not None
+        df = scanned[0].collect()
+    else:
+        df = read_table_noted(path, ReadOptions())[0]
+    assert df["entrada"].to_list() == [time(8, 5), time(14, 30, 15), None]
+
+
 def test_data_que_nao_existe_nao_vira_data_hora(tmp_path: Path) -> None:
     df, _ = read_table_noted(_csv(tmp_path, "id;q\n1;31/02/2026 14h30\n2;01/03/2026 08h00\n"), ReadOptions())
     assert df.schema["q"] == pl.String

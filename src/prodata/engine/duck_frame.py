@@ -10,10 +10,24 @@ from __future__ import annotations
 
 import duckdb
 import polars as pl
+import pyarrow as pa
 
 
 def _quoted(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
+
+
+def to_duck(df: pl.DataFrame) -> pl.DataFrame | pa.Table:
+    """A tabela para registrar no DuckDB. A hora do Polars é em nanossegundos e chegaria como TIME_NS, que o DuckDB
+    não compara com TIME ("[h] < ToTime('12:00')" quebrava): vai em microssegundos, a resolução do TIME."""
+    times = [i for i, kind in enumerate(df.dtypes) if kind == pl.Time]
+    if not times:
+        return df
+    table = df.to_arrow()
+    fields = [
+        pa.field(f.name, pa.time64("us"), f.nullable) if i in times else f for i, f in enumerate(table.schema)
+    ]
+    return table.cast(pa.schema(fields))
 
 
 def to_polars(relation: duckdb.DuckDBPyRelation) -> pl.DataFrame:

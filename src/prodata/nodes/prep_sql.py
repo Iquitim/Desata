@@ -9,12 +9,14 @@ from prodata.engine import formula, multirow
 from prodata.engine.convert import UNIT_SECONDS
 from prodata.engine.dates import date_or_error, moment_or_error
 from prodata.engine.sql.fragment import (
+    KIND_DUCK,
     NUMERIC_KINDS,
     ROW_POSITION,
     Fragment,
     NoTranslationError,
     SqlContext,
     SqlInput,
+    duck_types,
     join_list,
     lit,
     numbered,
@@ -221,7 +223,7 @@ def filter_sql(ctx: SqlContext, cfg: FilterConfig) -> dict[str, Fragment]:
         if not cfg.expression.strip():
             raise ValueError("Escreva a expressão do filtro.")
         formula.check_columns(cfg.expression, source.columns)
-        condition = formula.transpile(cfg.expression)
+        condition, _ = formula.typed_for(cfg.expression, duck_types(source))
         readable = cfg.expression.strip()
     else:
         condition = _simple_condition(source, cfg)
@@ -247,6 +249,7 @@ def formula_sql(ctx: SqlContext, cfg: FormulaConfig) -> dict[str, Fragment]:
     layers: list[tuple[list[str], list[str]]] = [([], [])]  # (novas, substituídas)
     created: set[str] = set()
     names: list[str] = []
+    types = duck_types(source)  # spec 062: a coluna criada acima entra com o tipo dela
     for rule in cfg.formulas:
         replace = rule.target == "existing"
         column = (rule.existing if replace else rule.column).strip()
@@ -256,9 +259,9 @@ def formula_sql(ctx: SqlContext, cfg: FormulaConfig) -> dict[str, Fragment]:
         if replace and column not in columns:
             raise ValueError(f"A coluna [{column}] não existe para ser alterada.")
         formula.check_columns(expression, columns)
-        sql = formula.transpile(expression)
-        cast = formula.CASTS.get(rule.type)
-        item = f"{cast.format(sql) if cast else sql} AS {q(column)}"
+        sql, kind = formula.typed_for(expression, types, formula.CASTS.get(rule.type))
+        types[column] = kind or "VARCHAR"
+        item = f"{sql} AS {q(column)}"
         if created & set(formula.referenced_columns(expression)) or column in created:
             layers.append(([], []))
             created = set()
@@ -471,9 +474,10 @@ def multirow_sql(ctx: SqlContext, cfg: MultiRowConfig) -> dict[str, Fragment]:
         return f"{function}({q(ref.column)}, {abs(ref.offset)}{default}) OVER ({partition}ORDER BY {sequence}) AS {ref.name}"
 
     formula.check_columns(expression, [*source.columns, *[r.name for r in refs]])
-    sql = formula.transpile(expression)
-    cast = formula.CASTS.get(cfg.type)
-    value = cast.format(sql) if cast else sql
+    types = duck_types(source)
+    own = formula.DUCK_TYPES.get(cfg.type, "VARCHAR")  # a própria coluna, quando ela ainda não existe
+    types.update({r.name: KIND_DUCK.get(source.kinds.get(r.column, ""), own) for r in refs})
+    value, _ = formula.typed_for(expression, types, formula.CASTS.get(cfg.type))
     helpers = [ROW_POSITION, *[r.name for r in refs]]
     existing = target in source.columns
     extras = [neighbor(r) for r in fixed]

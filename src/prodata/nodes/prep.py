@@ -376,6 +376,10 @@ def filter_rows(ctx: NodeContext, cfg: FilterConfig) -> NodeOutput:
 # ------------------------------------------------------------------ Formula
 
 
+# Tipo do resultado da Formula e da Multi-Row (spec 062, RF-6225: data e hora, hora e duração também).
+ResultType = Literal["Auto", "Float64", "Int64", "String", "Boolean", "Date", "Datetime", "Time", "Duration"]
+
+
 class FormulaItem(BaseModel):
     target: Literal["new", "existing"] = Field(
         "new",
@@ -390,7 +394,7 @@ class FormulaItem(BaseModel):
     existing: str = Field(
         "", title="Coluna a alterar", json_schema_extra=ui(widget="column", show_if={"target": ["existing"]})
     )
-    type: Literal["Auto", "Float64", "Int64", "String", "Boolean", "Date"] = Field(
+    type: ResultType = Field(
         "Auto",
         title="Tipo",
         json_schema_extra=ui(labels={"Auto": "Automático", **{k: v for k, v in _TYPE_LABELS.items() if k}}),
@@ -483,7 +487,7 @@ class MultiRowConfig(ToolConfig):
     existing: str = Field(
         "", title="Coluna a alterar", json_schema_extra=ui(widget="column", show_if={"target": ["existing"]})
     )
-    type: Literal["Auto", "Float64", "Int64", "String", "Boolean", "Date"] = Field(
+    type: ResultType = Field(
         "Auto",
         title="Tipo",
         json_schema_extra=ui(labels={"Auto": "Automático", **{k: v for k, v in _TYPE_LABELS.items() if k}}),

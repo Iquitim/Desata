@@ -15,6 +15,7 @@ from prodata.engine.sql.fragment import (
     NoTranslationError,
     SqlContext,
     SqlInput,
+    duck_types,
     lit,
     numbered,
     q,
@@ -41,7 +42,8 @@ def _failure(rule: QualityRule, source: SqlInput, lists: SqlInput | None = None)
     if rule.kind == "formula":
         formula.check_columns(rule.expression, source.columns)
         reason = rule.message.strip() or f"Não atende a: {rule.expression.strip()}"
-        return f"NOT COALESCE(CAST(({formula.transpile(rule.expression)}) AS BOOLEAN), FALSE)", reason
+        condition, _ = formula.typed_for(rule.expression, duck_types(source))
+        return f"NOT COALESCE(CAST(({condition}) AS BOOLEAN), FALSE)", reason
     if col not in source.columns:
         raise ValueError(f"A coluna [{col}] da regra {RULE_NAMES[rule.kind]} não existe na entrada.")
     if rule.kind == "not_empty":

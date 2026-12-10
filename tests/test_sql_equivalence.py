@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from prodata.engine import formula
 from prodata.engine.duck_frame import to_polars
-from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, kind_of, q
+from prodata.engine.sql.fragment import SQL_REGISTRY, SqlContext, SqlInput, arrow_safe, kind_of, q
 from prodata.engine.sql.macros import install_all
 from prodata.engine.sql.verify import DIFFERENT, SAME, compare
 from prodata.errors import InvalidInputError
@@ -49,7 +49,7 @@ def _inputs(con: duckdb.DuckDBPyConnection, tables: dict[str, pl.DataFrame]) -> 
     found = {}
     for port, table in tables.items():
         name = f"entrada_{port}"
-        con.register(name, table)
+        con.register(name, arrow_safe(table))
         rows = con.execute(f'DESCRIBE "{name}"').fetchall()
         found[port] = SqlInput(name, [str(r[0]) for r in rows], {str(r[0]): kind_of(str(r[1])) for r in rows})
     return found
@@ -530,7 +530,8 @@ def test_documented_function_runs_with_only_the_preamble(doc: formula.FunctionDo
     """Toda função documentada precisa rodar num DuckDB limpo, só com o preâmbulo do código gerado."""
     from prodata.engine.sql.macros import preamble
 
-    sql = formula.transpile(doc.example)
+    types = {c["name"]: formula.DUCK_TYPES.get(c["type"], "VARCHAR") for c in formula.SAMPLE_SCHEMA}
+    sql, _ = formula.typed_for(doc.example, types)  # spec 062: com as variantes por tipo, como o SQL gerado
     source = pl.DataFrame({c["name"]: pl.Series([], dtype=_type(c["type"])) for c in formula.SAMPLE_SCHEMA})
     con = duckdb.connect(":memory:")
     try:
@@ -549,6 +550,8 @@ def _type(name: str) -> type[pl.DataType]:
         "Boolean": pl.Boolean,
         "Date": pl.Date,
         "Datetime": pl.Datetime,
+        "Time": pl.Time,
+        "Duration": pl.Duration,
     }.get(name, pl.String)
 
 

@@ -16,7 +16,7 @@ import duckdb
 import polars as pl
 
 from prodata.engine import limits
-from prodata.engine.duck_frame import to_polars
+from prodata.engine.duck_frame import to_duck, to_polars
 from prodata.nodes.base import NodeContext, NodeOutput
 
 MIN_ROWS = 1_000_000
@@ -59,7 +59,7 @@ class Engine:
 
     def run(self, sql: str, **tables: pl.DataFrame) -> pl.DataFrame:
         for name, df in tables.items():
-            self.con.register(name, df.to_arrow())
+            self.con.register(name, to_duck(df))
         done = threading.Event()
         watcher = threading.Thread(target=self._watch, args=(done,), daemon=True)
         watcher.start()

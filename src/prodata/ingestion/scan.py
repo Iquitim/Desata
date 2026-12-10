@@ -94,12 +94,16 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
         source = temporary.path
     kwargs = _csv_kwargs(opts)
     schema = dict(pl.scan_csv(source, **kwargs).collect_schema())
+    # Spec 062: a hora que o leitor deduz pela amostra ("08:05") quebrava em "14:30:15" mais abaixo; vem como texto,
+    # e o ``temporal`` decide olhando o arquivo inteiro, como no modo memória.
+    times: dict[str, Any] = dict.fromkeys((c for c, t in schema.items() if t == pl.Time), pl.String)
+    schema.update(times)
     integers = [c for c, t in schema.items() if t.is_integer()]
     typed = [
         c for c, t in schema.items() if t != pl.String
     ]  # inteiros, decimais, datas: os que podem não caber
     if not typed:
-        lf, said = _timed(csv_parts.scan(source, kwargs), source, kwargs, schema)
+        lf, said = _timed(csv_parts.scan(source, kwargs, schema_overrides=times), source, kwargs, schema)
         return _skip_columns(lf, opts), said
     found: dict[str, str] = {}  # coluna -> exemplo de valor de outro tipo (spec 058)
     stats = _type_pass(
@@ -115,7 +119,7 @@ def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[
             protected.append(f"{name} (ex.: {example})")
         else:
             casts.append(pl.col(name).str.strip_chars().cast(pl.Int64))
-    overrides = {**dict.fromkeys(integers, pl.String), **dict.fromkeys(found, pl.String)}
+    overrides = {**times, **dict.fromkeys(integers, pl.String), **dict.fromkeys(found, pl.String)}
     lf = csv_parts.scan(source, kwargs, schema_overrides=overrides)
     if casts:
         lf = lf.with_columns(casts)

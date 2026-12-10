@@ -15,9 +15,11 @@ from typing import Any
 
 import duckdb
 import polars as pl
+import pyarrow as pa
 
 from prodata.connectors.api_store import ApiStore
 from prodata.connectors.queries import QueryStore
+from prodata.engine.duck_frame import to_duck
 from prodata.ingestion.datasets import DatasetStore
 
 
@@ -141,10 +143,11 @@ def single_select(con: duckdb.DuckDBPyConnection, sql: str) -> bool:
     return len(statements) == 1 and statements[0].type == duckdb.StatementType.SELECT
 
 
-def arrow_safe(df: pl.DataFrame) -> pl.DataFrame:
-    """O DuckDB não lê inteiros de 128 bits vindos do Polars; decimal sem casas guarda o mesmo número."""
+def arrow_safe(df: pl.DataFrame) -> pl.DataFrame | pa.Table:
+    """O DuckDB não lê inteiros de 128 bits vindos do Polars; decimal sem casas guarda o mesmo número. A hora vai em
+    microssegundos (``to_duck``)."""
     wide = [c for c, t in df.schema.items() if t in (pl.Int128, pl.UInt128)]
-    return df.with_columns(pl.col(wide).cast(pl.Decimal(38, 0), strict=False)) if wide else df
+    return to_duck(df.with_columns(pl.col(wide).cast(pl.Decimal(38, 0), strict=False)) if wide else df)
 
 
 def text_cast(expr: str, kind: str) -> str:
@@ -196,6 +199,16 @@ def text_of(column: str) -> str:
 
 
 NUMERIC_KINDS = ("Int", "Float")
+# A família de volta para um tipo do DuckDB: para o ``typed_sql`` das fórmulas saber o tipo sem os dados.
+KIND_DUCK = {"String": "VARCHAR", "Boolean": "BOOLEAN", "Date": "DATE", "Datetime": "TIMESTAMP", "Time": "TIME",
+             "Duration": "INTERVAL", "Float": "DOUBLE", "Int": "BIGINT"}  # fmt: skip
+
+
+def duck_types(source: SqlInput) -> dict[str, str]:
+    """Nome → tipo DuckDB das colunas de uma entrada (o que não tem família conhecida fica texto)."""
+    return {c: KIND_DUCK.get(source.kinds.get(c, ""), "VARCHAR") for c in source.columns}
+
+
 OWN_RESULT = "__proprio__"  # ``SqlContext.sample``: o resultado da própria caixa, para fontes
 ROW_POSITION = "__linha"
 

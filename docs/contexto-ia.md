@@ -172,7 +172,9 @@ Se você escrever a fórmula da Multi-Row à mão, use `"recipe": "custom"`. Com
 - `ToInteger(valor)`: Converte para inteiro, cortando as casas decimais. Ex.: `ToInteger([valor])`
 - `ToNumberBR(texto)`: Lê números no padrão brasileiro ('1.234,56' → 1234.56). Ex.: `ToNumberBR([valor_br])`
 - `IsNumber(valor)`: Verdadeiro se o valor pode ser lido como número (12.5 ou 12,5). Ex.: `IsNumber([valor_br])`
-- `DateParse(texto, formato)`: Lê uma data no formato indicado (%d dia, %m mês, %Y ano). Ex.: `DateParse([data_texto], '%d/%m/%Y')`
+- `DateParse(texto, formato)`: Lê uma data no formato indicado (%d dia, %m mês, %Y ano). Com hora no formato (%H hora, %M minuto, %S segundo), dá data e hora. Ex.: `DateParse([data_texto], '%d/%m/%Y')`
+- `ToTime(texto)`: Converte para hora: '14:30', '14:30:15', '14h30' ou '9h' (inválido vira nulo). Ex.: `ToTime([hora_texto])`
+- `ToDuration(valor, unidade)`: Converte para duração: um número na unidade ('segundo', 'minuto', 'hora' ou 'dia') ou um texto como '26:30'. Ex.: `ToDuration([minutos], 'minuto')`
 
 ### Funções: Datas
 
@@ -180,10 +182,10 @@ Se você escrever a fórmula da Multi-Row à mão, use `"recipe": "custom"`. Com
 - `Year(data)`: Ano da data. Ex.: `Year([data])`
 - `Month(data)`: Mês da data (1 a 12). Ex.: `Month([data])`
 - `Day(data)`: Dia do mês. Ex.: `Day([data])`
-- `Date_Diff('dia', início, fim)`: Diferença entre datas na unidade pedida ('dia', 'semana', 'mês', 'ano' ou em inglês). Ex.: `Date_Diff('dia', [data], Today())`
+- `Date_Diff('dia', início, fim)`: Diferença entre datas na unidade pedida ('segundo', 'minuto', 'hora', 'dia', 'semana', 'mês', 'ano' ou em inglês). Ex.: `Date_Diff('dia', [data], Today())`
 - `Now()`: Data e hora de agora. Ex.: `Now()`
-- `DateAdd(data, quantidade, unidade)`: Soma dias, semanas, meses, trimestres ou anos (negativo subtrai). Ex.: `DateAdd([data], 30, 'dia')`
-- `DateTrunc(unidade, data)`: Início do período: 'semana', 'mês', 'trimestre' ou 'ano'. Ex.: `DateTrunc('mês', [data])`
+- `DateAdd(data, quantidade, unidade)`: Soma segundos, minutos, horas, dias, semanas, meses, trimestres ou anos (negativo subtrai). Data e hora continua data e hora; somar horas a uma data dá data e hora. Ex.: `DateAdd([data], 30, 'dia')`
+- `DateTrunc(unidade, data)`: Início do período: 'hora', '15 minutos', '30 minutos', 'dia', 'semana', 'mês', 'trimestre' ou 'ano'. Ex.: `DateTrunc('mês', [data])`
 - `StartOfMonth(data)`: Primeiro dia do mês. Ex.: `StartOfMonth([data])`
 - `EndOfMonth(data)`: Último dia do mês. Ex.: `EndOfMonth([data])`
 - `Quarter(data)`: Trimestre (1 a 4). Ex.: `Quarter([data])`
@@ -193,8 +195,16 @@ Se você escrever a fórmula da Multi-Row à mão, use `"recipe": "custom"`. Com
 - `MonthName(data)`: Nome do mês. Ex.: `MonthName([data])`
 - `IsWeekend(data)`: Verdadeiro em sábados e domingos. Ex.: `IsWeekend([data])`
 - `DateFormat(data, formato)`: Data como texto no formato pedido. Ex.: `DateFormat([data], '%d/%m/%Y')`
-- `Hour(data_hora)`: Hora (0 a 23). Ex.: `Hour([data_hora])`
+- `Hour(data_hora)`: Hora (0 a 23), de uma data e hora ou de uma hora. Ex.: `Hour([data_hora])`
 - `Minute(data_hora)`: Minuto (0 a 59). Ex.: `Minute([data_hora])`
+- `Second(data_hora)`: Segundo (0 a 59). Ex.: `Second([data_hora])`
+- `DateOf(data_hora)`: Só a data, sem a hora. Ex.: `DateOf([data_hora])`
+- `TimeOf(data_hora)`: Só a hora, sem a data. Ex.: `TimeOf([data_hora])`
+- `DateTime(data, hora)`: Junta uma data e uma hora numa data e hora. Ex.: `DateTime([data], [hora_texto])`
+- `DurationBetween(início, fim)`: Quanto tempo passou entre duas datas e horas (uma duração, como 26:30:00). Ex.: `DurationBetween([data_hora], Now())`
+- `TotalHours(duração)`: A duração em horas, com fração (1:30:00 → 1,5). Ex.: `TotalHours([duracao])`
+- `TotalMinutes(duração)`: A duração em minutos (1:30:00 → 90). Ex.: `TotalMinutes([duracao])`
+- `TotalSeconds(duração)`: A duração em segundos. Ex.: `TotalSeconds([duracao])`
 
 ## Dashboard
 
@@ -478,7 +488,7 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
   - `target` ("new"): Resultado em. Opções: `new`, `existing`
   - `column` ("nova_coluna"): Nome da coluna nova. Aparece se `target` em new
   - `existing` (""): Coluna a alterar [nome de coluna]. Aparece se `target` em existing
-  - `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`
+  - `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
   - `expression` (""): Expressão [fórmula]
 
 #### `prep.multirow`: Multi-Row Formula
@@ -498,7 +508,7 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
 - `target` ("new"): Resultado em. Opções: `new`, `existing`
 - `column` ("nova_coluna"): Nome da coluna nova. Aparece se `target` em new
 - `existing` (""): Coluna a alterar [nome de coluna]. Aparece se `target` em existing
-- `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`
+- `type` ("Auto"): Tipo. Opções: `Auto`, `Float64`, `Int64`, `String`, `Boolean`, `Date`, `Datetime`, `Time`, `Duration`
 - `expression` (""): Expressão [fórmula]. Aparece se `recipe` em custom. Use [Row-1:coluna] para a linha anterior e [Row+1:coluna] para a seguinte. Na própria coluna, [Row-1:…] usa o valor já calculado. Ex.: IF IsNull([uf]) THEN [Row-1:uf] ELSE [uf] ENDIF
 - `missing` ("null"): Linha que não existe vale. Opções: `null`, `empty`. Aparece se `recipe` em custom, fill, diff, pct, prev, next, changed. Antes da primeira ou depois da última linha
 

@@ -369,6 +369,12 @@ CSV_CASES = {
     "inteiro_gigante": ("a\n12345678901234567890\n", {}),
     "data_e_hora": ("a\n2026-01-01 10:00:00\n", {"parse_dates": True}),
     "notacao": ("a\n1e5\n2.5\n", {}),
+    # spec 062: duração, hora e data com hora vindas de texto
+    "duracao": ("id,duracao\n1,26:30:00\n2,0:45\n3,\n", {}),
+    "tempo_pelo_nome": ("id,tma\n1,01:30\n2,00:45\n", {}),
+    "hora": ("id,entrada\n1,08:05\n2,14:30:15\n", {}),
+    "data_hora_br": ("id,quando\n1,08/12/2026 14:30\n2,31/01/2026 08:05\n", {}),
+    "tempo_pula_coluna": ("x,id,duracao\nz,1,26:30:00\n", {"skip_columns": 1}),
 }
 
 

@@ -12,3 +12,13 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T03 | Número → hora no SQL multiplicando por 3600 em vez de 86400 | `test_convert_time::test_sql_do_numero_para_hora_e_data_hora_igual_ao_motor[Time]` |
 | T03 | `pd_duracao_texto` sem completar os minutos com zero | `test_convert_time::test_sql_entre_tipos_de_tempo_igual_ao_motor[duracao-String]` |
 | T03 | `pd_ampm_seg` aceita hora 0 ("0:30 AM"): escapou na primeira rodada; o caso entrou nos dados e o mutante passou a ser pego | `test_convert_time::test_sql_do_texto_igual_ao_motor[hora-Time]` |
+| T04 | `_variant` sem o caso da data e hora (só a unidade decide) | `test_formula_time::test_conta_de_tempo_da_o_esperado[[ts] - DateAdd([ts], -1, 'dia')]` |
+| T04 | `typed_sql` sem a comparação pelo dia | `test_formula_time::test_comparacao_pelo_dia_dentro_do_if` |
+| T04 | Microssegundos da duração com fator 1000 | `test_formula_time::test_tipo_do_resultado_com_os_tipos_de_tempo[Duration]` |
+| T04 | `DateParse` sempre na variante de Data | `test_formula_time::test_conta_de_tempo_da_o_esperado[DateParse('08/12/2026 14:30', …)]` |
+| T04 | Faixa de 15 minutos com 10: escapou na primeira rodada (os horários do teste caíam nas duas marcas); entrou o caso 14:47 → 14:45 | `test_formula_time::test_conta_de_tempo_da_o_esperado[DateTrunc('15 minutos', …)]` |
+| T04 | Sem a checagem da unidade escrita na fórmula | `test_formula_time::test_faixa_de_minutos_so_no_date_trunc` |
+| T04 | `_by_day` sem `not stamp[other]`: escapou por ser equivalente (um lado "dia" nunca é data e hora). A condição redundante saiu do código. | — |
+| T04 | `to_duck` sem trocar a hora para microssegundos | `test_formula_time::test_sql_do_filtro_com_tempo_igual_ao_motor[[h] < ToTime('12:00')]` |
+| T02 (achado na T04) | Leitura em memória sem trocar a hora deduzida pela amostra por texto | `test_temporal_read::test_hora_com_e_sem_segundos_na_mesma_coluna[memoria]` e `test_grande_volume_da_o_mesmo_resultado` |
+| T02 (achado na T04) | Grande volume sem trocar a hora deduzida por texto | `test_temporal_read::test_hora_com_e_sem_segundos_na_mesma_coluna[grande_volume]` e `test_grande_volume_da_o_mesmo_resultado` |

@@ -23,6 +23,7 @@ from prodata.engine.convert import (
     US_ONLY,
 )
 from prodata.engine.formula import ALTERYX_FUNCTIONS
+from prodata.engine.formula_time import TYPED_VARIANTS
 from prodata.ingestion.temporal import AMPM, CLOCK, DATE_BR, DATE_ISO, HOURS_TEXT
 
 
@@ -123,7 +124,10 @@ PRODATA_MACROS: tuple[str, ...] = (
 
 
 def _macro_table() -> dict[str, str]:
-    table = {definition.split("(", 1)[0]: definition for definition in (*PRODATA_MACROS, *TIME_MACROS)}
+    table = {
+        definition.split("(", 1)[0]: definition
+        for definition in (*PRODATA_MACROS, *TIME_MACROS, *TYPED_VARIANTS.values())
+    }
     for name, definition in ALTERYX_FUNCTIONS.values():
         table[name] = definition
     return table

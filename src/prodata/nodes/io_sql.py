@@ -110,10 +110,27 @@ def _sniffed_types(sql: str, _modified: float, _size: int) -> tuple[tuple[str, s
             return ()
 
 
-def _csv_extras(name: str, path: Path, opts: ReadOptions, schema: pl.Schema) -> tuple[str, ...]:
+def _timed(schema: pl.Schema, sniffed: dict[str, str]) -> dict[str, str]:
+    """Spec 062: colunas que o motor leu como hora, duração ou data e hora (vindas de texto) → a macro que faz o
+    mesmo. Data e hora que o DuckDB já lê como TIMESTAMP fica como ele leu."""
+    out = {}
+    for c, t in schema.items():
+        if t == pl.Time:
+            out[c] = "pd_para_hora"
+        elif isinstance(t, pl.Duration):
+            out[c] = "pd_para_duracao"
+        elif isinstance(t, pl.Datetime) and c in sniffed and kind_of(sniffed[c]) != "Datetime":
+            out[c] = "pd_para_data_hora"
+    return out
+
+
+def _csv_extras(
+    name: str, path: Path, opts: ReadOptions, schema: pl.Schema
+) -> tuple[tuple[str, ...], dict[str, str]]:
     """O que precisa ir explícito para o DuckDB ler o CSV como o motor: nomes sem cabeçalho e tipos que divergem.
 
-    "007" é número para o motor e texto para o DuckDB; T/F é texto para o motor e booleano para o DuckDB.
+    "007" é número para o motor e texto para o DuckDB; T/F é texto para o motor e booleano para o DuckDB. As colunas
+    de tempo (spec 062) entram como texto e voltam pelas macros, com as mesmas regras do motor.
     """
     extras: list[str] = []
     if not opts.has_header:
@@ -127,9 +144,11 @@ def _csv_extras(name: str, path: Path, opts: ReadOptions, schema: pl.Schema) -> 
         for c, t in schema.items()
         if c in sniffed and t in _DUCK_TYPES and kind_of(sniffed[c]) != kind_of(_DUCK_TYPES[t])
     }
+    timed = _timed(schema, sniffed)
+    fixes.update({c: "VARCHAR" for c in timed if c in sniffed and kind_of(sniffed[c]) != "String"})
     if fixes:
         extras.append("types = {" + ", ".join(f"{lit(c)}: {lit(t)}" for c, t in fixes.items()) + "}")
-    return tuple(extras)
+    return tuple(extras), timed
 
 
 @sql_for("io.input_data")
@@ -163,12 +182,14 @@ def input_data_sql(ctx: SqlContext, cfg: InputDataConfig) -> dict[str, Fragment]
     opts = resolve_options(path, cfg)
     cached = ctx.sample(OWN_RESULT)
     schema = (cached if cached is not None else read_table(path, cfg, n_rows=_SCHEMA_ROWS)).schema
-    extras = _csv_extras(cfg.dataset, path, opts, schema) if opts.format == "csv" else ()
+    extras, timed = _csv_extras(cfg.dataset, path, opts, schema) if opts.format == "csv" else ((), {})
     read = _read_call(cfg.dataset, path, opts, extras)
-    sql = f"SELECT * FROM {read}"
+    replace = ", ".join(f"{macro}({q(c)}) AS {q(c)}" for c, macro in timed.items())
+    sql = f"SELECT *{f' REPLACE ({replace})' if replace else ''} FROM {read}"
     notes = []
     if opts.skip_columns:
-        sql = f"SELECT {', '.join(q(c) for c in schema)} FROM {read}"
+        items = [f"{timed[c]}({q(c)}) AS {q(c)}" if c in timed else q(c) for c in schema]
+        sql = f"SELECT {', '.join(items)} FROM {read}"
     if cfg.limit:
         sql += f"\nLIMIT {cfg.limit}"
     if opts.format == "excel":

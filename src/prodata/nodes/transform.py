@@ -10,7 +10,7 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from prodata.engine import sandbox
-from prodata.engine.duck_frame import to_polars
+from prodata.engine.duck_frame import to_duck, to_polars
 from prodata.engine.profiling import simple_type
 from prodata.engine.sql.fragment import (
     ROW_POSITION,
@@ -533,9 +533,9 @@ def sql_query(ctx: NodeContext, cfg: SqlConfig) -> NodeOutput:
             raise ValueError(
                 "A caixa SQL aceita só uma consulta SELECT, sem comandos que gravem ou alterem dados."
             )
-        con.register("input_1", ctx.input("in"))
+        con.register("input_1", to_duck(ctx.input("in")))
         if "in2" in ctx.inputs:
-            con.register("input_2", ctx.inputs["in2"])
+            con.register("input_2", to_duck(ctx.inputs["in2"]))
         sandbox.lock(con)
         try:
             return NodeOutput(tables={"out": to_polars(con.sql(cfg.sql))})

@@ -247,7 +247,8 @@ def _read_csv(
         pl.scan_csv(io.BytesIO(source) if isinstance(source, bytes) else source, **kwargs).collect_schema()
     )
     integers = [c for c, t in schema.items() if t.is_integer()]
-    overrides = {c: pl.String for c in integers}
+    # Spec 062: hora deduzida pela amostra vem como texto; o ``temporal`` decide com todos os valores.
+    overrides = {c: pl.String for c, t in schema.items() if t.is_integer() or t == pl.Time}
     found: dict[str, str] = {}  # coluna -> exemplo de valor de outro tipo
     for _ in range(len(schema) + 1):
         try:
