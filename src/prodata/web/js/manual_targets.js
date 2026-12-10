@@ -58,6 +58,7 @@ export const CONTEXT = {
     'prep.multirow': 'Fórmulas e cálculos',
     'prep.rank': 'Fórmulas e cálculos',
     'prep.running_total': 'Fórmulas e cálculos',
+    'prep.datetime': 'Datas, horas e durações',
     'transform.period_state': 'Dados do Jira, sem escrever JQL',
     'bi.chart': 'Indicadores e visuais',
     'bi.kpi_card': 'Indicadores e visuais',

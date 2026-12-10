@@ -12,4 +12,4 @@
 - [x] T10 Caixa DateTime na tela: os cartões, a prévia, as faixas, o expediente, o verso e o explicador (RF-6241..6250)
 - [x] T11 Gráficos e dashboard com hora e duração (RF-6214)
 - [x] T12 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6261, RF-6262)
-- [ ] T13 Guia e prints nas duas marcas; manual, PDFs e `contexto-ia.md` (RF-6263)
+- [x] T13 Guia e prints nas duas marcas; manual, PDFs e `contexto-ia.md` (RF-6263). Capítulo 14 novo (32 numerados); os PDFs das duas marcas e a regeração completa dos prints saem no fechamento da 1.0.0
