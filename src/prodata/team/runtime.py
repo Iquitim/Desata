@@ -12,7 +12,13 @@ from prodata.connectors.api_model import source_api_id
 from prodata.connectors.queries import source_query_id
 from prodata.domain.workflow import Workflow
 from prodata.errors import ProdataError
-from prodata.team.overlay import OverlayApis, OverlayConnections, OverlayConstants, OverlayQueries
+from prodata.team.overlay import (
+    OverlayApis,
+    OverlayConnections,
+    OverlayConstants,
+    OverlayFabric,
+    OverlayQueries,
+)
 
 if TYPE_CHECKING:
     from prodata.api.deps import Services
@@ -31,6 +37,7 @@ def runner_for(services: Services, space_id: str | None) -> WorkflowRunner:
         queries=OverlayQueries(services.queries, defs),
         apis=OverlayApis(services.apis, defs, secrets),
         constants=OverlayConstants(services.constants, defs),
+        fabric=OverlayFabric(services.fabric, defs),  # spec 064, RF-6404
         # Feriados da equipe (spec 049, RF-4948): num fluxo do espaço, Feriados e Dias úteis usam a lista da equipe.
         team_holidays=_team_holidays(defs),
         origin=f"espaco:{space_id}",  # a leitura compartilhada não cruza origens (spec 054, RF-5414)
@@ -74,6 +81,7 @@ class SpaceView:
         self.apis = runner.apis
         self.connections = runner.connections
         self.constants = runner.constants
+        self.fabric = runner.fabric
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._services, name)

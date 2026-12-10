@@ -35,6 +35,7 @@ def build(
         runner.apis,
         constants=resolution.values.get(node.id, {}) if resolution else {},
         jira=runner.jira,
+        fabric=getattr(runner, "fabric", None),
         workflow_id=workflow.id,
         node_id=node.id,
         state_root=runner.state_dir,
@@ -55,6 +56,10 @@ def build(
         keep_alive=progress.setdefault("keep_alive", []) if progress is not None else [],
         input_labels=input_labels(workflow, node.id),
     )
+    if node.type == "io.input_data" and str(node.config.get("dataset") or "").startswith("fabric:"):
+        from prodata.engine import fabric_pushdown
+
+        ctx.fabric_pushdown = lambda schema: fabric_pushdown.plan(runner, workflow, node, schema)
     ctx.run_subflow = lambda child: subflow.run(runner, workflow, node, child, ctx)
     ctx.subflow_signature = lambda child: subflow.signature(runner, child)
     if progress is not None:

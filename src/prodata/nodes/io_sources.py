@@ -11,6 +11,7 @@ from typing import Any
 from prodata.connectors import jira_read
 from prodata.connectors.api import read_api
 from prodata.connectors.api_model import source_api_id
+from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import count_definition, read_definition, source_query_id
 from prodata.documents.sources import source_pdf_ref
@@ -51,6 +52,10 @@ def estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
 
 def _estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
     dataset = cfg.dataset
+    if source_fabric_id(dataset) is not None:  # spec 064, RF-6424
+        from prodata.nodes import fabric_read
+
+        return fabric_read.estimate(ctx, dataset, cfg.limit)
     if (
         not dataset
         or cfg.limit
@@ -88,6 +93,8 @@ def _estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
 def _read(ctx: NodeContext, cfg: Any) -> NodeOutput:
     if source_jira_id(cfg.dataset) is not None:
         return _read_jira(ctx, cfg)
+    if source_fabric_id(cfg.dataset) is not None:
+        return _read_fabric(ctx, cfg)
     folder_id = source_folder_id(cfg.dataset)
     if folder_id is not None:
         source = ctx.datasets.folders.get(folder_id)  # pasta de arquivos da aba Dados (spec 035)
@@ -151,6 +158,20 @@ def _read_jira(ctx: NodeContext, cfg: Any) -> NodeOutput:
         "jira_calls": info["calls"],
         "jira_incremental": info["incremental"],
     }
+    return NodeOutput(tables={"out": frame.head(cfg.limit) if cfg.limit else frame}, extra=extra)
+
+
+def _read_fabric(ctx: NodeContext, cfg: Any) -> NodeOutput:
+    """Microsoft Fabric (spec 064): tabela e consulta pelo Parquet do cache; arquivo e pasta pela cópia local."""
+    import polars as pl
+
+    from prodata.nodes import fabric_read
+
+    if fabric_read.source_of(ctx, cfg.dataset).tipo in ("arquivo", "pasta"):
+        frame, extra = fabric_read.read_files(ctx, cfg.dataset, cfg.limit)
+    else:
+        path, extra = fabric_read.read_table(ctx, cfg.dataset, cfg.limit)
+        frame = pl.read_parquet(path)
     return NodeOutput(tables={"out": frame.head(cfg.limit) if cfg.limit else frame}, extra=extra)
 
 

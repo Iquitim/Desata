@@ -188,7 +188,8 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         python_libs=PythonLibs(settings.storage_dir / "python", secrets),
         fabric=FabricStore(settings.storage_dir / "fabric", secrets, effective_cache),  # spec 064
     )
-    services.runner.python_approvals = approvals  # o runner confere antes de abrir o processo (RF-6511)
+    services.runner.python_approvals = approvals
+    services.runner.fabric = services.fabric  # o runner confere antes de abrir o processo (RF-6511)
     return services
 
 

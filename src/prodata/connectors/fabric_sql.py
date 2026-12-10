@@ -211,12 +211,19 @@ def where(conditions: list[Condition]) -> str:
 
 
 def select(
-    schema: str, table: str, columns: list[str] | None, conditions: list[Condition], top: int | None
+    schema: str,
+    table: str,
+    columns: list[str] | None,
+    conditions: list[Condition],
+    top: int | None,
+    extra: str = "",
 ) -> str:
+    """A consulta em T-SQL. ``extra``: uma condição a mais, já em T-SQL (a expressão do Filter, spec 064)."""
     cols = ", ".join(quote(c) for c in columns) if columns else "*"
     head = f"SELECT TOP {int(top)} " if top else "SELECT "
     sql = f"{head}{cols} FROM {quote(schema)}.{quote(table)}"
-    return f"{sql} WHERE {where(conditions)}" if conditions else sql
+    parts = ([where(conditions)] if conditions else []) + ([f"({extra})"] if extra else [])
+    return f"{sql} WHERE {' AND '.join(parts)}" if parts else sql
 
 
 # ---------------------------------------------------------------------- ler

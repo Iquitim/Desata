@@ -38,6 +38,7 @@ def sources(req: CheckRequest, services: ServicesDep) -> dict[str, Any]:
         team_keys = {f"query:sql:{k}" for k in defs.definitions.keys("consultas")}
         team_keys |= {f"api:api:{k}" for k in defs.definitions.keys("apis")}
         team_keys |= {f"connection:{k}" for k in defs.definitions.keys("conexoes")}
+        team_keys |= {f"fabric:fabric:{k}" for k in defs.definitions.keys("fabric")}
         for item in found:  # RF-4807: o que veio da equipe aparece como "Da equipe"
             item["equipe"] = item["state"] == "ok" and f"{item['kind']}:{item['key']}" in team_keys
     else:

@@ -150,6 +150,7 @@ class WorkflowRunner:
         program_profile: Callable[[], str] | None = None,
     ) -> None:
         self.jira = jira
+        self.fabric: Any = None  # FabricStore (spec 064); num fluxo do espaço, com as fontes da equipe
         # O perfil do programa (Desempenho do programa), para o fluxo em "O do programa": na tela, no agendado e
         # na linha de comando, que é o mesmo computador (spec 054, RF-5432).
         self.program_profile = program_profile or (lambda: "balanced")
@@ -190,7 +191,16 @@ class WorkflowRunner:
     def with_stores(self, **stores: Any) -> WorkflowRunner:
         """O mesmo executor (cache, andamento e assinaturas compartilhados) com outras lojas de conexões, consultas,
         APIs e constantes: um fluxo do espaço da equipe usa as definições da equipe (spec 048, RF-4803)."""
-        allowed = {"connections", "queries", "apis", "constants", "team_holidays", "memory_ok", "origin"}
+        allowed = {
+            "connections",
+            "queries",
+            "apis",
+            "constants",
+            "team_holidays",
+            "memory_ok",
+            "origin",
+            "fabric",
+        }
         if set(stores) - allowed:
             raise ValueError(f"Lojas desconhecidas: {sorted(set(stores) - allowed)}")
         clone = copy.copy(self)

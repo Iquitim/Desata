@@ -13,6 +13,7 @@ from prodata.brand import marca
 from prodata.connectors import sql
 from prodata.connectors.api_loop import run_loop
 from prodata.connectors.api_model import source_api_id
+from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import source_query_id
 from prodata.documents.sources import source_pdf_ref
@@ -71,6 +72,9 @@ def _real_signature(ctx: NodeContext, cfg: InputDataConfig) -> str:
     if jira_id is not None:
         # Cada execução pergunta ao Jira o que mudou: o guardado local evita refazer a carga inteira.
         return "" if ctx.jira is None else f"j{ctx.jira.query(jira_id).digest()}t{time.time_ns()}"
+    fabric_id = source_fabric_id(cfg.dataset)
+    if fabric_id is not None:  # cada execução pergunta ao Fabric; o que não mudou vem do cache (RF-6425)
+        return "" if ctx.fabric is None else f"f{ctx.fabric.source(fabric_id).digest()}t{time.time_ns()}"
     api_id = source_api_id(cfg.dataset)
     if api_id is not None:
         if ctx.apis is None:
@@ -93,6 +97,8 @@ def _source_annotation(cfg: InputDataConfig) -> str:
         return "Escolha uma fonte"
     if source_jira_id(cfg.dataset):
         return "Jira"
+    if source_fabric_id(cfg.dataset):
+        return "Microsoft Fabric"
     if source_folder_id(cfg.dataset):
         return "Pasta de arquivos"
     pdf = source_pdf_ref(cfg.dataset)
@@ -113,6 +119,8 @@ def _source_on_request(ctx: NodeContext, cfg: InputDataConfig) -> str | None:
     """Um POST pode gravar do outro lado: não roda só porque o fluxo foi aberto."""
     if source_jira_id(cfg.dataset):
         return "Esta caixa só busca no Jira quando você clica em Executar."
+    if source_fabric_id(cfg.dataset):
+        return "Esta caixa só lê do Microsoft Fabric quando você clica em Executar."
     api_id = source_api_id(cfg.dataset)
     if api_id is None or ctx.apis is None:
         return None

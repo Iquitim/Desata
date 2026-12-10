@@ -14,7 +14,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
   SQL endpoint falso com DuckDB (RF-6422, RF-6426, RF-6427)
 - [x] T06 Fontes do Fabric: modelo, cadastro, rotas de navegação, busca, recentes e prévia; definição da equipe e parte
   sensível (RF-6404, RF-6411..6413, RF-6421, RF-6442)
-- [ ] T07 Leitura no fluxo: Input Data do Fabric (memória e partes), caminho escolhido, colunas e filtro na leitura,
+- [x] T07 Leitura no fluxo: Input Data do Fabric (memória e partes), caminho escolhido, colunas e filtro na leitura,
   estimativa, sem mudanças e Ler de novo; arquivos e pastas do OneLake (RF-6421..6425, RF-6431..6433)
 - [ ] T08 Agendamentos e linha de comando: aplicativo da organização, acesso vencido, aviso dos 75 dias (RF-6403)
 - [ ] T09 Tela do navegador do Fabric: conta, colar endereço, busca, árvore, prévia, Adicionar como fonte, Escrever a

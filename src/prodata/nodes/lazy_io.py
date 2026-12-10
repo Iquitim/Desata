@@ -16,6 +16,7 @@ import polars as pl
 import pyarrow as pa
 
 from prodata.connectors.api_model import source_api_id
+from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import read_definition_to_file, source_query_id
 from prodata.documents.sources import source_pdf_ref
@@ -55,6 +56,8 @@ def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
     other = source_jira_id(cfg.dataset) or source_pdf_ref(cfg.dataset) or source_api_id(cfg.dataset)
     if not cfg.dataset or cfg.limit or other is not None:  # API, PDF e Jira: lidos como no modo memória
         return _whole(ctx, cfg)
+    if source_fabric_id(cfg.dataset) is not None:
+        return _fabric(ctx, cfg)
     folder_id = source_folder_id(cfg.dataset)
     if folder_id is not None:
         return _folder(ctx, cfg, folder_id)
@@ -90,6 +93,18 @@ def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
     return LazyOutput(
         tables={"out": lf}, extra=extra, rows=rows, rows_estimated=estimated, filter_below=below
     )
+
+
+def _fabric(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
+    """Microsoft Fabric (spec 064): a tabela e a consulta vão para o Parquet do cache em partes, e o plano lê dali.
+    Arquivo e pasta da área Files: lidos como no modo memória."""
+    from prodata.nodes import fabric_read
+
+    if fabric_read.source_of(ctx, cfg.dataset).tipo in ("arquivo", "pasta"):
+        return _whole(ctx, cfg)
+    path, extra = fabric_read.read_table(ctx, cfg.dataset, 0)
+    rows = extra["fabric"].get("linhas")
+    return LazyOutput(tables={"out": pl.scan_parquet(path)}, extra=extra, rows=rows)
 
 
 def _query(ctx: NodeContext, cfg: InputDataConfig, query_id: str) -> LazyOutput:

@@ -100,8 +100,15 @@ def _column_sizes(parts: Any, total: int) -> dict[str, int]:
     return {c: int(total * size / whole) for c, size in each.items()}
 
 
-def used_columns(runner: Any, workflow: Workflow, source: Node, schema: pl.Schema) -> set[str]:
-    """As colunas da fonte que alguma caixa do fluxo pede (o plano montado com a tabela vazia)."""
+def used_columns(
+    runner: Any,
+    workflow: Workflow,
+    source: Node,
+    schema: pl.Schema,
+    skip: frozenset[tuple[str, str]] = frozenset(),
+) -> set[str]:
+    """As colunas da fonte que alguma caixa do fluxo pede (o plano montado com a tabela vazia). ``skip``: saídas sem
+    caixa depois que não contam (a F do Filter levado para a leitura do Fabric, que chega vazia; spec 064)."""
     seen: set[str] = set()
 
     def record(frame: pl.DataFrame) -> pl.DataFrame:
@@ -131,6 +138,8 @@ def used_columns(runner: Any, workflow: Workflow, source: Node, schema: pl.Schem
         carries.add(node_id)
         for port, lf in outputs.items():
             lazy[(node_id, port)] = lf
+            if (node_id, port) in skip:
+                continue
             if not any(e.source == node_id and e.source_handle == port for e in workflow.edges):
                 lf.collect()  # a saída sem caixa depois: a pessoa vê todas as colunas dela
     return seen

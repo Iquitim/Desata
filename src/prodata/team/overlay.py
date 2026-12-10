@@ -12,6 +12,7 @@ from typing import Any
 
 from prodata.connectors.api_model import SavedApi
 from prodata.connectors.api_store import ApiStore
+from prodata.connectors.fabric_model import FabricSource
 from prodata.connectors.models import Connection
 from prodata.connectors.queries import QueryStore, SavedQuery
 from prodata.connectors.secrets import SecretStore
@@ -126,6 +127,27 @@ class OverlayApis:
             return value
 
         return read
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.local, name)
+
+
+class OverlayFabric:
+    """Fontes do Fabric (spec 064, RF-6404): a da equipe vale sobre a deste computador; a conta é sempre a de quem
+    executa (a da equipe não leva token nenhum)."""
+
+    def __init__(self, local: Any, team: SpaceDefinitions) -> None:
+        self.local, self.team = local, team
+
+    def source(self, source_id: str) -> FabricSource:
+        found = self.team.get("fabric", source_id)
+        return found if isinstance(found, FabricSource) else self.local.source(source_id)
+
+    def rename_seen(self, source: FabricSource, workspace: str, item: str) -> FabricSource:
+        if isinstance(self.team.get("fabric", source.id), FabricSource):
+            return source  # o nome da fonte da equipe muda só por quem edita no espaço
+        result: FabricSource = self.local.rename_seen(source, workspace, item)
+        return result
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.local, name)

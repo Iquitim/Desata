@@ -132,6 +132,9 @@ class NodeContext:
     # Constantes que a caixa usa (spec 028), já com o valor: a API lê as dela nos parâmetros fixos.
     constants: dict[str, Any] = field(default_factory=dict)
     jira: Any = None  # JiraStore (spec 030)
+    fabric: Any = None  # FabricStore (spec 064)
+    # Spec 064, RF-6423: esquema da tabela → as colunas e o filtro que vão para a leitura do Fabric.
+    fabric_pushdown: Callable[[pl.Schema], Any] | None = None
     # Spec 033: quem é a caixa, onde ela guarda o que fica entre execuções e o que vem do fluxo que a chamou.
     workflow_id: str = ""
     node_id: str = ""
