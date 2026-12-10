@@ -1,6 +1,6 @@
 # Spec 065: caixa Python e entradas fora do comum
 
-Status: Rascunho · Versão 1.0.0 · Criada: 2026-12-09
+Status: Aprovada · Versão 1.1.0 · Criada: 2026-12-09 · Emendada: 2026-12-10 (o lugar das telas: não há Configurações)
 
 ## Contexto
 
@@ -52,8 +52,8 @@ Situação conferida em 2026-12-09:
   ganha leitura guiada no Input Data, sem código. O texto sem forma de tabela vai para a caixa Python, que o recebe
   como arquivo e com o texto bruto à vista. Exemplos: cartão de ponto exportado do relógio, relatório com cabeçalho
   repetido a cada página, extrato colado de um sistema, log com mensagens de várias linhas.
-- **Bibliotecas extras só por decisão da pessoa.** Instalar uma biblioteca é sempre uma ação explícita, feita em
-  Configurações, com confirmação. Um fluxo nunca instala nada sozinho: ele só diz do que precisa.
+- **Bibliotecas extras só por decisão da pessoa.** Instalar uma biblioteca é sempre uma ação explícita, feita na
+  janela Python… do menu Arquivo, com confirmação. Um fluxo nunca instala nada sozinho: ele só diz do que precisa.
 - **O código digitado aqui é seu.** Quem escreve ou cola o código neste computador já o está aprovando. A aprovação
   explícita é pedida para o código que **chegou** de outro lugar: um fluxo recebido, a pasta da equipe, uma versão
   antiga de outra pessoa ou um arquivo de fluxo aberto.
@@ -97,7 +97,7 @@ A regra tem quatro partes:
 | RF-6512 | A janela **Aprovar o código** mostra: o código inteiro com cores; de onde veio (quem salvou, quando, e se a assinatura da equipe confere, spec 047); a **diferença** para o último código aprovado, quando houver; e os pontos de atenção encontrados no código (abre ou apaga arquivos, acessa a rede, roda programas, usa `eval` ou `exec`, lê variáveis de ambiente). Ela diz com clareza: "Aprovar é confiar em quem escreveu: o programa não consegue impedir o que um código Python faz no seu computador". |
 | RF-6513 | A aprovação vale para **aquele código exato** (resumo SHA-256), naquela caixa, neste computador e para esta pessoa. Fica guardada na pasta de dados do computador e nunca vai no arquivo do fluxo, na pasta da equipe nem numa versão. Mudar um caractere do código, inclusive um comentário, pede nova aprovação, a não ser que a mudança tenha sido feita aqui (RF-6511). |
 | RF-6514 | **Agendamentos** executam só código aprovado. Um agendamento cuja caixa Python ficou sem aprovação (porque o código mudou na pasta da equipe) não executa. O painel dos agendamentos mostra o motivo e o botão para revisar e aprovar. A versão oficial assinada (constituição, princípio VIII) também precisa da aprovação local. |
-| RF-6515 | Em **Configurações › Segurança**, a lista dos códigos aprovados (fluxo, caixa, data e um trecho do código), com **Revogar**. Revogar faz a caixa voltar a **Aguardando aprovação**. |
+| RF-6515 | Na janela **Python…** do menu Arquivo, aba **Códigos aprovados**, a lista dos códigos aprovados (fluxo, caixa, data e um trecho do código), com **Revogar**. Revogar faz a caixa voltar a **Aguardando aprovação**. |
 | RF-6516 | A abertura protegida de um fluxo recebido (specs 033 e 047) passa a listar também as caixas Python que vão pedir aprovação. |
 
 ### C. Execução separada e com limites
@@ -135,7 +135,7 @@ A regra tem quatro partes:
 
 | ID | Requisito |
 |---|---|
-| RF-6551 | Em **Configurações › Python › Bibliotecas**, a lista das bibliotecas do pacote e das instaladas, com a versão. **Instalar** recebe o nome (e a versão, opcional: `openpyxl==3.1.5`), mostra o que será baixado com as dependências e o tamanho, e só instala depois da confirmação, com o andamento. **Remover** e **Atualizar** ficam em cada biblioteca instalada. |
+| RF-6551 | Na janela **Python…** do menu Arquivo, aba **Bibliotecas**, a lista das bibliotecas do pacote e das instaladas, com a versão. **Instalar** recebe o nome (e a versão, opcional: `openpyxl==3.1.5`), mostra o que será baixado com as dependências e o tamanho, e só instala depois da confirmação, com o andamento. **Remover** e **Atualizar** ficam em cada biblioteca instalada. |
 | RF-6552 | As bibliotecas instaladas ficam numa pasta própria, na pasta de dados do computador. Elas valem para todos os fluxos deste computador e são carregadas **só pelo processo da caixa Python**: o programa nunca as importa. Uma biblioteca instalada não substitui as do pacote: pedir `pandas` de outra versão é recusado, com o motivo. |
 | RF-6553 | O índice de onde se baixa é o **PyPI**, por padrão, ou o endereço do **índice interno da organização**, configurável. O acesso à internet acontece só ao Instalar, Atualizar ou procurar uma biblioteca nessa tela, nunca numa execução. O usuário e a senha do índice interno, quando houver, ficam no cofre. Também é possível instalar de um **arquivo `.whl`** escolhido no computador, sem internet. |
 | RF-6554 | A tela de instalação diz com clareza: "Uma biblioteca baixada roda com as mesmas permissões que você. Instale só bibliotecas que você conhece". Ela mostra a página da biblioteca no índice, para conferir antes. |
@@ -155,8 +155,8 @@ A regra tem quatro partes:
 
 ## Fora do escopo
 
-- Instalar bibliotecas a partir do fluxo ou da execução. Instalar é sempre pela tela de Configurações, com confirmação
-  (seção F).
+- Instalar bibliotecas a partir do fluxo ou da execução. Instalar é sempre pela janela Python… do menu Arquivo, com
+  confirmação (seção F).
 - Ambientes separados por fluxo, com versões diferentes da mesma biblioteca. Há um conjunto de bibliotecas por
   computador.
 - Outras linguagens (R, JavaScript).
