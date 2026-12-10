@@ -93,7 +93,7 @@ def _convert(
 ) -> tuple[list[tuple[str, str]], list[str]]:
     name = _need(cfg.column, source, "coluna")
     kind, result = source.kinds[name], cfg.result_type
-    fmt = (cfg.format or "auto").strip() or "auto"
+    fmt = (cfg.text_format or "auto").strip() or "auto"
     col = f"src.{q(name)}"
     notes: list[str] = []
     if kind != "String" or result == "Duration":

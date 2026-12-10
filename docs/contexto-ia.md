@@ -523,16 +523,16 @@ Entradas: `in` (Entrada). Saídas: `out` (Saída).
 
 - `recipe` ("convert"): O que você quer fazer?. Opções: `convert`, `parts`, `diff`, `shift`, `round`, `combine`, `bands`, `business`
 - `column` (""): Coluna [nome de coluna]. Aparece se `recipe` em convert, parts, shift, round, bands
-- `format` ("auto"): Formato. Aparece se `recipe` em convert. Automático: o programa acha o formato nas primeiras linhas. Ou escreva um, como %d/%m/%Y %H:%M
+- `text_format` ("auto"): Formato do texto. Aparece se `recipe` em convert. Automático: o programa acha o formato nas primeiras linhas. Ou escolha um, ou escreva o seu
 - `result_type` ("Datetime"): Tipo do resultado. Opções: `Date`, `Datetime`, `Time`, `Duration`. Aparece se `recipe` em convert
 - `parts` ([{"part": "date", "name": ""}, {"part": "hour", "name": ""}]): Partes. Aparece se `recipe` em parts
   - `part` ("year"): Parte. Opções: `date`, `time`, `year`, `month`, `month_name`, `day`, `weekday`, `weekday_name`, `week`, `quarter`, `hour`, `minute`, `year_month`
   - `name` (""): Nome da coluna
 - `start` (""): Início [nome de coluna]. Aparece se `recipe` em diff, business
 - `end_now` (false): Até agora. Aparece se `recipe` em diff. O fim é o momento em que o fluxo roda
-- `end` (""): Fim [nome de coluna]. Aparece se `recipe` em diff, business. No horário comercial, vazio = dentro ou fora do expediente para o início
+- `end` (""): Fim [nome de coluna]. Aparece se `recipe` em diff, business; `end_now` em False. No horário comercial, vazio = dentro ou fora do expediente para o início
 - `unit` ("hours"): Resultado em. Opções: `minutes`, `hours`, `days`, `duration`. Aparece se `recipe` em diff, business
-- `business_days` (false): Só dias úteis. Aparece se `recipe` em diff. Conta os dias úteis do início até o fim, sem fins de semana e feriados
+- `business_days` (false): Só dias úteis. Aparece se `recipe` em diff; `unit` em days. Conta os dias úteis do início até o fim, sem fins de semana e feriados
 - `amount` (1.0): Quanto. Aparece se `recipe` em shift
 - `amount_column` (""): Ou a quantidade de uma coluna [nome de coluna]. Aparece se `recipe` em shift
 - `shift_unit` ("days"): Unidade. Opções: `seconds`, `minutes`, `hours`, `days`, `business_days`, `weeks`, `months`, `years`. Aparece se `recipe` em shift

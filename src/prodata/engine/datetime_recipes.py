@@ -197,7 +197,7 @@ def _convert(lf: pl.LazyFrame, cfg: Any, schema: pl.Schema) -> Planned:
     name = _need(cfg.column, schema.names(), "coluna")
     source = schema[name]
     result = cfg.result_type
-    fmt = (cfg.format or "auto").strip() or "auto"
+    fmt = (cfg.text_format or "auto").strip() or "auto"
     info: dict[str, Any] = {"tipo": TYPE_WORDS[result]}
     target_dtype: Any = {
         "Date": pl.Date,

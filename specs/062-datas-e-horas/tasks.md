@@ -9,7 +9,7 @@
 - [x] T07 Filter com hora: `filter_time.py`, operadores por tipo, o campo de hora e o segundo valor, SQL e grande volume (RF-6231, RF-6232)
 - [x] T08 Summarize, Sort, Unique e Join com os quatro tipos; Juntar pelo dia (RF-6233)
 - [x] T09 Caixa DateTime no motor: os 8 cartões, `business_time.py` e o SQL (RF-6241..6250)
-- [ ] T10 Caixa DateTime na tela: os cartões, a prévia, as faixas, o expediente, o verso e o explicador (RF-6241..6250)
+- [x] T10 Caixa DateTime na tela: os cartões, a prévia, as faixas, o expediente, o verso e o explicador (RF-6241..6250)
 - [ ] T11 Gráficos e dashboard com hora e duração (RF-6214)
 - [ ] T12 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6261, RF-6262)
 - [ ] T13 Guia e prints nas duas marcas; manual, PDFs e `contexto-ia.md` (RF-6263)

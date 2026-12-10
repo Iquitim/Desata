@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { nodeResult, on, store } from './store.js';
 import { nodeEls } from './canvas_state.js';
 import { allFlipped, flipAll, flipOn, isFlipped, toggleFlip } from './perf_state.js';
+import { datetimeFacts } from './datetime_recipes.js';
 
 const ORIGINS = {
   executed: 'executada', cache: 'do cache', frozen: 'do ponto de cache', held: 'pulada pelo cache', disk: 'do disco',
@@ -76,6 +77,7 @@ export function backNumbers(id) {
     memShare: top.bytes > 0 ? (ram + disk) / top.bytes : 0,
     slowest: top.ms, largest: top.bytes,
     warnings,
+    facts: datetimeFacts(res.extra?.datetime).map((f) => f.text), // o que a caixa Data e hora fez (spec 062)
   };
 }
 
@@ -156,7 +158,8 @@ export function nodeBack(n) {
       h('div', { class: 'nb-row nb-small' },
         h('span', { class: ['nb-rows', b.multiplied && 'up'], title: b.multiplied ? `As linhas se multiplicaram: ${said}` : said },
           `${fmt.compact(b.biggest)} → ${fmt.compact(b.rowsOut)}`,
-          b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, ratio >= 10 || Number.isInteger(Math.round(ratio * 10) / 10) ? 0 : 1)}`) : null)))];
+          b.multiplied ? h('b', {}, ` ×${fmt.number(ratio, ratio >= 10 || Number.isInteger(Math.round(ratio * 10) / 10) ? 0 : 1)}`) : null)),
+      b.facts.length ? h('div', { class: 'nb-row nb-small nb-facts', title: b.facts.join(' · ') }, b.facts.join(' · ')) : null)];
   }
   // O clique sem arrastar abre o painel na caixa (RF-5115): tratado no canvas, que segura o ponteiro durante o gesto.
   return h('div', {

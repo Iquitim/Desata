@@ -141,11 +141,11 @@ class DateTimeConfig(ToolConfig):
         "", title="Coluna", json_schema_extra=ui(widget="column", show_if={"recipe": ONE_COLUMN})
     )
     # Converter texto em data/hora (RF-6242)
-    format: str = Field(
+    text_format: str = Field(
         "auto",
-        title="Formato",
-        description="Automático: o programa acha o formato nas primeiras linhas. Ou escreva um, como %d/%m/%Y %H:%M.",
-        json_schema_extra=ui(show_if={"recipe": ["convert"]}),
+        title="Formato do texto",
+        description="Automático: o programa acha o formato nas primeiras linhas. Ou escolha um, ou escreva o seu.",
+        json_schema_extra=ui(widget="datetime_format", source="result_type", show_if={"recipe": ["convert"]}),
     )
     result_type: Literal["Date", "Datetime", "Time", "Duration"] = Field(
         "Datetime",
@@ -159,7 +159,7 @@ class DateTimeConfig(ToolConfig):
     parts: list[PartItem] = Field(
         default_factory=lambda: [PartItem(part="date"), PartItem(part="hour")],
         title="Partes",
-        json_schema_extra=ui(show_if={"recipe": ["parts"]}),
+        json_schema_extra=ui(widget="datetime_parts", source="column", show_if={"recipe": ["parts"]}),
     )
     # Quanto tempo entre duas (RF-6244) e tempo útil (RF-6249)
     start: str = Field(
@@ -173,7 +173,7 @@ class DateTimeConfig(ToolConfig):
         "",
         title="Fim",
         description="No horário comercial, vazio = dentro ou fora do expediente para o início.",
-        json_schema_extra=ui(widget="column", show_if={"recipe": ["diff", "business"]}),
+        json_schema_extra=ui(widget="column", show_if={"recipe": ["diff", "business"], "end_now": [False]}),
     )
     unit: Unit = Field(
         "hours",
@@ -184,7 +184,7 @@ class DateTimeConfig(ToolConfig):
         False,
         title="Só dias úteis",
         description="Conta os dias úteis do início até o fim, sem fins de semana e feriados.",
-        json_schema_extra=ui(show_if={"recipe": ["diff"]}),
+        json_schema_extra=ui(show_if={"recipe": ["diff"], "unit": ["days"]}),
     )
     # Somar ou tirar tempo (RF-6245)
     amount: float = Field(1, title="Quanto", json_schema_extra=ui(show_if={"recipe": ["shift"]}))
@@ -227,13 +227,13 @@ class DateTimeConfig(ToolConfig):
         default_factory=lambda: [b.model_copy() for b in DEFAULT_BANDS],
         title="Faixas",
         description="Cada faixa vai do seu começo até o começo da próxima; a última vai até a meia-noite.",
-        json_schema_extra=ui(show_if={"recipe": ["bands"]}),
+        json_schema_extra=ui(widget="time_bands", show_if={"recipe": ["bands"]}),
     )
     # Horário comercial (RF-6249)
     schedule: list[WorkDay] = Field(
         default_factory=default_week,
         title="Expediente",
-        json_schema_extra=ui(show_if={"recipe": ["business"]}),
+        json_schema_extra=ui(widget="work_week", show_if={"recipe": ["business"]}),
     )
     place: str = Field(
         "BR",

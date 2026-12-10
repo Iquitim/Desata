@@ -1,0 +1,42 @@
+/* Caixa Data e hora (spec 062): cartões, partes, faixas com a régua das 24 horas e o expediente da semana. */
+
+.dt-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.dt-found { display: flex; align-items: center; gap: 4px; color: var(--ok); }
+.dt-problem { color: var(--err); }
+
+/* Partes: uma linha por parte, com o exemplo e o nome da coluna. */
+.dt-parts { display: grid; gap: 2px; }
+.dt-part { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.1fr); align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+.dt-part:hover { background: var(--surface-2, var(--surface)); }
+.dt-part.off { opacity: .45; cursor: not-allowed; }
+.dt-part-label { font-size: var(--fs-xs); }
+.dt-part-ex { font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Faixas: a régua das 24 horas e as linhas de edição. */
+.dt-bands-editor { display: grid; gap: 6px; }
+.dt-ruler { display: grid; gap: 2px; }
+.dt-bands { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+.dt-band { display: flex; align-items: center; justify-content: center; min-width: 0; background: color-mix(in srgb, var(--band) 28%, var(--surface)); border-right: 1px solid var(--surface); font-size: var(--fs-2xs); color: var(--text); }
+.dt-band:last-child { border-right: 0; }
+.dt-band span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.dt-ruler.invalid .dt-bands { border-color: var(--err); }
+.dt-ticks { position: relative; height: 14px; font-size: var(--fs-2xs); color: var(--text-3); }
+.dt-tick { position: absolute; transform: translateX(-50%); }
+.dt-tick:first-child { transform: none; }
+.dt-tick:last-child { transform: translateX(-100%); }
+.dt-band-rows { display: grid; gap: 4px; }
+.dt-band-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 58px auto; align-items: center; gap: 6px; }
+.dt-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.dt-clock { font-variant-numeric: tabular-nums; text-align: center; padding-left: 2px; padding-right: 2px; min-width: 0; }
+
+/* Expediente: um dia por linha. */
+.dt-week { display: grid; gap: 3px; }
+.dt-week-row { display: grid; grid-template-columns: 78px repeat(4, minmax(0, 1fr)); align-items: center; gap: 3px; }
+.dt-week-row.head { font-size: var(--fs-2xs); color: var(--text-3); text-align: center; }
+.dt-week-row.head span:first-child { text-align: left; }
+.dt-week-row.off .dt-clock { opacity: .4; }
+.dt-week-row.invalid .dt-clock { border-color: var(--err); }
+.dt-day { display: flex; align-items: center; gap: 5px; font-size: var(--fs-xs); }
+
+/* Verso da caixa: o que ela fez em números. */
+.nb-facts { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

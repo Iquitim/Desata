@@ -9,6 +9,8 @@ import { button, debounce, h } from './dom.js';
 import { icon } from './icons.js';
 import { labelPicker } from './label_picker.js';
 import { RECIPES } from './multirow_recipes.js';
+import { DATETIME_RECIPES } from './datetime_recipes.js';
+import { datetimeFormat, datetimeParts, timeBands, workWeek } from './datetime_ui.js';
 import { rankMethod } from './rank_ui.js';
 import { qualityRulesField } from './quality_ui.js';
 import { regexBuilder } from './regex_builder.js';
@@ -303,8 +305,10 @@ function expression(field, value, set, ctx, id, values) {
 
 /** Cartões da Multi-Row: a pergunta vem antes da fórmula. */
 function recipeCards(field, value, set) {
-  return h('div', { class: 'mr-cards', role: 'group', 'aria-label': field.title }, RECIPES.map((r) => h('button', {
-    type: 'button', class: ['mr-card', (value || 'custom') === r.id && 'active'], 'aria-pressed': (value || 'custom') === r.id ? 'true' : 'false',
+  const datetime = field.source === 'datetime'; // a caixa Data e hora (spec 062) usa a lista dela
+  const current = value || (datetime ? 'convert' : 'custom');
+  return h('div', { class: ['mr-cards', datetime && 'dt-cards'], role: 'group', 'aria-label': field.title }, (datetime ? DATETIME_RECIPES : RECIPES).map((r) => h('button', {
+    type: 'button', class: ['mr-card', current === r.id && 'active'], 'aria-pressed': current === r.id ? 'true' : 'false',
     dataset: { recipe: r.id }, onclick: () => set(r.id),
   }, h('span', { class: 'mr-card-icon' }, icon(r.icon, 16)), h('b', {}, r.name), h('small', {}, r.hint))));
 }
@@ -769,7 +773,7 @@ const WIDGETS = {
   color, optional_number: optionalNumber, category_colors: categoryColors, column_values: columnValues,
   rename_labels: renameLabels, tip_columns: tipColumnsField, tip_text: tipTextField, subflow: subflowField, file: fileField, model: modelField, model_save: modelSaveField, model_versions: modelVersionsField,
   text, textarea, number, toggle, select, column, columns, tags, expression, sql, template, dataset, sheet, sheets: sheetsList, folder,
-  recipe_cards: recipeCards, confidentiality, filter_value: filterValue, date: dateField,
+  recipe_cards: recipeCards, datetime_format: datetimeFormat, datetime_parts: datetimeParts, time_bands: timeBands, work_week: workWeek, confidentiality, filter_value: filterValue, date: dateField,
   quality_rules: (f, v, s, c) => qualityRulesField(f, v, s, c, { renderFields }),
   regex_builder: regexBuilder, rank_method: rankMethod,
   allowed_values: allowedValuesField,

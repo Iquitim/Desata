@@ -94,7 +94,13 @@ def test_formatos_achados_nas_primeiras_linhas(values: list[str], result: str, e
 
 def test_formato_escrito_e_coluna_nova(store: DatasetStore, tmp_path: Path) -> None:
     frame = pl.DataFrame({"t": ["2026|03|04", "nada"]})
-    config = {"recipe": "convert", "column": "t", "format": "%Y|%m|%d", "result_type": "Date", "target": "d"}
+    config = {
+        "recipe": "convert",
+        "column": "t",
+        "text_format": "%Y|%m|%d",
+        "result_type": "Date",
+        "target": "d",
+    }
     out = _run(config, store, tmp_path, frame)
     assert out.tables["out"].columns == ["t", "d"]
     assert out.tables["out"]["d"].to_list() == [date(2026, 3, 4), None]
@@ -282,9 +288,9 @@ def test_expediente_que_nao_fecha_diz_o_que_fazer(day: dict[str, Any], message: 
             {"recipe": "business", "start": "abre", "end": "fecha", "unit": "days"},
             "minutos, horas ou duração",
         ),
-        ({"recipe": "convert", "column": "texto", "format": "dd/mm"}, "sem códigos"),
+        ({"recipe": "convert", "column": "texto", "text_format": "dd/mm"}, "sem códigos"),
         (
-            {"recipe": "convert", "column": "texto", "result_type": "Duration", "format": "%H"},
+            {"recipe": "convert", "column": "texto", "result_type": "Duration", "text_format": "%H"},
             "não usa formato",
         ),
         ({"recipe": "bands", "column": "texto"}, "é texto"),

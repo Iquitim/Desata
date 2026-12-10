@@ -8,6 +8,7 @@ import { patternOf, sayPiece } from './regex_builder.js';
 import { nodeResult, store } from './store.js';
 import { MULTI_EXPLAINERS } from './explainers_multi.js';
 import { WINDOW_EXPLAINERS } from './explainers_window.js';
+import { DATETIME_EXPLAINERS } from './explainers_datetime.js';
 
 // Tabela pequena e seta do explainers.js, entregues por ele a cada desenho.
 let mini;
@@ -373,7 +374,7 @@ async function modelCard(n, cfg) {
 /** Entradas lado a lado e o resultado empilhado; a coluna que só existe numa entrada aparece vazia na outra. */
 const EXTRA = {
   ...MULTI_EXPLAINERS, input_folder: inputFolder, generate_rows: generateRows, reconcile, compare_runs: compareRuns, subflow, fuzzy,
-  regex, multi_field: multiField, mask, model_card: modelCard, ...WINDOW_EXPLAINERS,
+  regex, multi_field: multiField, mask, model_card: modelCard, ...WINDOW_EXPLAINERS, ...DATETIME_EXPLAINERS,
 };
 
 export const hasExtraExplainer = (name) => name in EXTRA;

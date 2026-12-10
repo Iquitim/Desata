@@ -283,6 +283,7 @@ function nodeContext(n) {
     },
   };
   if (n.type === 'io.input_data') Object.assign(ctx, sourceContext(n, spec));
+  if (n.type === 'prep.datetime') ctx.datetimeInfo = res?.extra?.datetime || null; // o formato achado (spec 062)
   if (n.type === 'io.public_data') ctx.publicError = res?.status === 'error' ? res.error : null; // Aceitar o novo formato (spec 049)
   if (n.type === 'io.output_data') Object.assign(ctx, { chooseFolder, chooseFile: isDesktop() ? chooseDataFile : null });
   if (n.type === 'io.input_folder') {
@@ -425,6 +426,7 @@ function controllingFields(spec) {
   const names = new Set(['format', 'dataset', 'connection', 'source']);
   const walk = (fields) => fields.forEach((f) => {
     Object.keys(f.show_if || {}).forEach((k) => names.add(k));
+    Object.keys(f.show_if_types || {}).forEach((k) => names.add(k)); // Juntar pelo dia: a coluna escolhida decide
     if (f.options_by_type) names.add(f.name); // a marca de opção inválida depende do valor escolhido
     // Colunas do J (spec 019): chaves, lado das chaves e prefixo mudam a lista.
     if (f.source === 'join') ['keys', 'left', 'right', 'keys_mode', 'right_prefix'].forEach((k) => names.add(k));
@@ -475,8 +477,10 @@ function nodePanel(n) {
   if (!spec) return banner('error', 'alert', `Ferramenta desconhecida: ${n.type}`);
   const controlling = controllingFields(spec);
   const multirow = spec.explainer === 'multirow';
-  const lead = spec.explainer === 'api_loop' ? spec.config_fields.slice(0, 2) : multirow ? spec.config_fields.slice(0, 4) : [];
-  const rest = spec.config_fields.slice(lead.length);
+  // Data e hora (spec 062): o cartão e os campos dele antes do esquema; o nome da coluna nova e o Avançado depois.
+  const lead = spec.explainer === 'api_loop' ? spec.config_fields.slice(0, 2) : multirow ? spec.config_fields.slice(0, 4)
+    : spec.explainer === 'datetime' ? spec.config_fields.filter((f) => !f.group && f.name !== 'target') : [];
+  const rest = spec.config_fields.filter((f) => !lead.includes(f));
   // Esquema visual (Cross Tab, Transpose, Join): redesenha quando a configuração muda (spec 015).
   const explainer = spec.explainer ? explainerEl(n, spec) : null;
   const refreshExplainer = debounce(() => explainer?.refresh(), 200);
@@ -501,7 +505,7 @@ function nodePanel(n) {
     refreshEstimate();
     const nested = path.length > 1 && path.some((k) => typeof k === 'string' && controlling.has(k) && k !== path[0]);
     const redraw = nested || path.length === 1
-      && (controlling.has(path[0]) || (Array.isArray(value) && !['grid'].includes(spec.config_fields.find((f) => f.name === path[0])?.widget)));
+      && (controlling.has(path[0]) || (Array.isArray(value) && !['grid', 'datetime_parts', 'time_bands', 'work_week'].includes(spec.config_fields.find((f) => f.name === path[0])?.widget)));
     if (redraw) render();
   };
 
