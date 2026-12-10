@@ -25,6 +25,7 @@ from prodata.engine.sql.fragment import (
     union_all_by_name,
 )
 from prodata.forms import ui
+from prodata.nodes import join_keys
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, group_ports, in_group, tool
 from prodata.nodes.combine import (
     _count,
@@ -44,6 +45,12 @@ from prodata.nodes.prep_sql import ORDER_NOTE, select_items, selected_names
 class JoinKey(BaseModel):
     left: str = Field("", title="Esquerda [L]", json_schema_extra=ui(widget="column", port="L"))
     right: str = Field("", title="Direita [R]", json_schema_extra=ui(widget="column", port="R"))
+    day_match: bool = Field(
+        False,
+        title="Juntar pelo dia",
+        description="Para data com data e hora: usa só a data da coluna com hora.",
+        json_schema_extra=ui(show_if_types={"left": ["Date", "Datetime"], "right": ["Date", "Datetime"]}),
+    )
 
 
 STACK_LABELS = {
@@ -152,20 +159,24 @@ def join(ctx: NodeContext, cfg: JoinConfig) -> NodeOutput:
     # chaves dos dois lados (spec 018): uma coluna calculada usada como chave na direita não pode sumir.
     clashes = {c: f"{cfg.right_prefix}{c}" for c in right.columns if c in left.columns}
     renamed_right_keys = [clashes.get(k, k) for k in right_on]
+    join_keys.check_mode(cfg.match, keys)
     if cfg.match == "previous":
         return _join_previous(left, right, cfg, left_on, right_on, clashes, renamed_right_keys)
-    joined = left.join(
-        right.rename(clashes),
-        left_on=left_on,
-        right_on=renamed_right_keys,
+    # Juntar pelo dia (spec 062): colunas de apoio só com a data; tipos que nunca casam param com o que fazer.
+    lx, rx, lon, ron = join_keys.prepare(left, right, keys, left.schema, right.schema)
+    joined = lx.join(
+        rx.rename(clashes),
+        left_on=lon,
+        right_on=[clashes.get(k, k) for k in ron],
         how="inner",
         nulls_equal=False,
         coalesce=False,
         maintain_order="left_right",  # a mesma ordem nos dois modos (spec 053)
     )
-    only_left = left.join(right, left_on=left_on, right_on=right_on, how="anti", maintain_order="left")
-    only_right = right.join(left, left_on=right_on, right_on=left_on, how="anti", maintain_order="left")
-    return join_finish(left, right, cfg, joined, only_left, only_right)
+    only_left = lx.join(rx, left_on=lon, right_on=ron, how="anti", maintain_order="left")
+    only_right = rx.join(lx, left_on=ron, right_on=lon, how="anti", maintain_order="left")
+    clean = join_keys.without_helpers
+    return join_finish(left, right, cfg, clean(joined), clean(only_left), clean(only_right))
 
 
 def join_finish(
@@ -183,7 +194,8 @@ def join_finish(
     right_on = [k.right for k in keys]
     clashes = {c: f"{cfg.right_prefix}{c}" for c in right.columns if c in left.columns}
     renamed_right_keys = [clashes.get(k, k) for k in right_on]
-    stats = multiplication(left.lazy(), right.lazy(), left_on, right_on, lambda: joined.height)
+    lx, rx, lon, ron = join_keys.prepare(left.lazy(), right.lazy(), keys, left.schema, right.schema)
+    stats = multiplication(lx, rx, lon, ron, lambda: joined.height)
     joined = _keep_key_side(joined, joined.columns, cfg.keys_mode, left_on, right_on, renamed_right_keys)
     joined, warnings = apply_select(joined, cfg.fields, cfg.order)
     extra: dict[str, object] = {}
@@ -559,7 +571,8 @@ def join_sql(ctx: SqlContext, cfg: JoinConfig) -> dict[str, Fragment]:
     if missing := [k.right for k in keys if k.right not in right.columns]:
         raise ValueError(f"Chave(s) inexistente(s) em [R]: {', '.join(missing)}")
 
-    condition = " AND ".join(f"l.{q(k.left)} = r.{q(k.right)}" for k in keys)
+    join_keys.check_mode(cfg.match, keys)
+    condition = " AND ".join(join_keys.condition(k, left.kinds[k.left], right.kinds[k.right]) for k in keys)
     renamed = {c: f"{cfg.right_prefix}{c}" if c in left.columns else c for c in right.columns}
     left_keys = {k.left for k in keys}
     right_keys = {k.right for k in keys}
@@ -641,9 +654,19 @@ def stack_sql(
     )
 
 
-def _agg_sql(item: Aggregation) -> str:
+def _agg_sql(item: Aggregation, kind: str = "") -> str:
     col = q(item.column) if item.column else ""
     positioned = f"ORDER BY {ROW_POSITION}"
+    # Spec 062: o DuckDB não soma INTERVAL nem tira média de TIME; a conta vai em segundos e volta ao tipo.
+    seconds = f"epoch(CAST({col} AS TIME))" if kind == "Time" else f"epoch({col})"
+    back = "pd_hora_de_seg" if kind == "Time" else "pd_micros"
+    timed = {
+        "sum": f"COALESCE(pd_micros(sum({seconds})), INTERVAL 0 SECOND)",
+        "mean": f"{back}(avg({seconds}))",
+        "median": f"{back}(median({seconds}))",
+    }
+    if kind in ("Time", "Duration") and item.agg in timed:
+        return timed[item.agg]
     return {
         # Soma de um grupo só com vazios dá 0 no motor, e NULL no SQL puro.
         "sum": f"COALESCE(sum({col}), 0)",
@@ -675,9 +698,11 @@ def summarize_sql(ctx: SqlContext, cfg: SummarizeConfig) -> dict[str, Fragment]:
     items = [a for a in cfg.aggregations if a.column or a.agg == "count_all"]
     if missing := [a.column for a in items if a.agg != "count_all" and a.column not in source.columns]:
         raise ValueError(f"Coluna(s) de agregação inexistente(s): {', '.join(missing)}")
-    aggs = [f"{_agg_sql(a)} AS {q(a.alias.strip() or f'{a.agg}_{a.column}')}" for a in items] or [
-        "count(*) AS linhas"
-    ]
+    kinds = {a.column: source.kinds[a.column] for a in items if a.column}
+    aggs = [
+        f"{_agg_sql(a, kinds.get(a.column, ''))} AS {q(a.alias.strip() or f'{a.agg}_{a.column}')}"
+        for a in items
+    ] or ["count(*) AS linhas"]
     ordered = any(a.agg in ("first", "last", "concat") for a in items)
     origin = numbered(source.block) if ordered else q(source.block)
     groups = ", ".join(q(c) for c in cfg.group_by)

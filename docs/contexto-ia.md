@@ -749,9 +749,10 @@ Junta [L] e [R] pelas chaves. Saídas: [L] só na esquerda, [J] combinados, [R] 
 
 Entradas: `L` (Esquerda), `R` (Direita). Saídas: `L` (Só na esquerda), `J` (Combinados), `R` (Só na direita), `U` (Saídas empilhadas, conforme a configuração).
 
-- `keys` ([{"left": "", "right": ""}]): Chaves de junção
+- `keys` ([{"left": "", "right": "", "day_match": false}]): Chaves de junção
   - `left` (""): Esquerda [L] [nome de coluna]
   - `right` (""): Direita [R] [nome de coluna]
+  - `day_match` (false): Juntar pelo dia. Para data com data e hora: usa só a data da coluna com hora
 - `match` ("exact"): Como casar. Opções: `exact`, `previous`. Na data anterior mais próxima, a última chave pega o valor da direita do mesmo dia ou, sem ele, do dia anterior mais próximo (como a cotação do último dia útil). As outras chaves continuam iguais
 - `keys_mode` ("both"): Colunas da chave no J. Opções: `both`, `left`, `right`
 - `fields` ([]): Colunas do J. Colunas não listadas são mantidas como estão

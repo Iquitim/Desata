@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import polars as pl
 
+from prodata.nodes import join_keys
 from prodata.nodes.base import LazyOutput, NodeContext, lazy_of
 from prodata.nodes.combine import multiplication, multiplication_warning
 from prodata.nodes.prep import SelectConfig, apply_select_lazy
@@ -64,20 +65,21 @@ def join_lazy(ctx: NodeContext, cfg: JoinConfig) -> LazyOutput:
         raise ValueError(f"Chave(s) inexistente(s) em [R]: {', '.join(missing)}")
     clashes = {c: f"{cfg.right_prefix}{c}" for c in right_names if c in left_names}
     renamed = [clashes.get(k, k) for k in right_on]
-    joined = left.join(
-        right.rename(clashes),
-        left_on=left_on,
-        right_on=renamed,
+    lx, rx, lon, ron = join_keys.prepare(left, right, keys, left.collect_schema(), right.collect_schema())
+    joined = lx.join(
+        rx.rename(clashes),
+        left_on=lon,
+        right_on=[clashes.get(k, k) for k in ron],
         how="inner",
         nulls_equal=False,
         coalesce=False,
         maintain_order="left_right",
-    )
+    ).pipe(join_keys.without_helpers)
 
     def joined_rows() -> int:  # só quando a chave repete em [R]: conta o J numa passada em partes
         return int(joined.select(pl.len()).collect(engine="streaming").item())
 
-    stats = multiplication(left, right, left_on, right_on, joined_rows)
+    stats = multiplication(lx, rx, lon, ron, joined_rows)
     names = list(joined.collect_schema())
     joined = _keep_key_side(joined, names, cfg.keys_mode, left_on, right_on, renamed)
     joined, warnings = apply_select_lazy(joined, cfg.fields, cfg.order)
@@ -89,9 +91,13 @@ def join_lazy(ctx: NodeContext, cfg: JoinConfig) -> LazyOutput:
     if warnings:
         extra["warnings"] = warnings
     tables = {
-        "L": left.join(right, left_on=left_on, right_on=right_on, how="anti", maintain_order="left"),
+        "L": join_keys.without_helpers(
+            lx.join(rx, left_on=lon, right_on=ron, how="anti", maintain_order="left")
+        ),
         "J": joined,
-        "R": right.join(left, left_on=right_on, right_on=left_on, how="anti", maintain_order="left"),
+        "R": join_keys.without_helpers(
+            rx.join(lx, left_on=ron, right_on=lon, how="anti", maintain_order="left")
+        ),
     }
     if cfg.stack != "none":
         column = cfg.stack_column.strip()

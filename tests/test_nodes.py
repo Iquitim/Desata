@@ -17,7 +17,11 @@ def test_catalog_describes_every_field() -> None:
     assert len(tools) >= 21
     join_keys = next(f for f in tools["transform.join"]["config_fields"] if f["name"] == "keys")
     assert join_keys["widget"] == "list"
-    assert [f["port"] for f in join_keys["item_fields"]] == ["L", "R"]
+    assert [f.get("port") for f in join_keys["item_fields"]] == [
+        "L",
+        "R",
+        None,
+    ]  # + Juntar pelo dia (spec 062)
     op = next(f for f in tools["prep.filter"]["config_fields"] if f["name"] == "operator")
     assert op["widget"] == "select" and {"value": ">=", "label": "maior ou igual a"} in op["options"]
     for tool in tools.values():

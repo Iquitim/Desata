@@ -30,10 +30,20 @@ import { typeLabel, typeName } from './types.js';
 function visible(field, values, ctx, fields) {
   // Fonte que não é arquivo (consulta de banco): opções de leitura de arquivo não se aplicam; Avançado continua.
   if (ctx.fileOptions === false && field.group && field.group !== 'Avançado') return false;
+  if (field.show_if_types && !values?.[field.name] && !typesMatch(field.show_if_types, values, ctx, fields)) return false;
   if (!field.show_if) return true;
   return Object.entries(field.show_if).every(([key, allowed]) => {
     const current = key === '$format' ? ctx.format : values?.[key] ?? fields.find((f) => f.name === key)?.default;
     return allowed.includes(current);
+  });
+}
+
+/** As colunas escolhidas nos campos indicados têm os tipos pedidos (Juntar pelo dia, spec 062). Marcado, fica à vista. */
+function typesMatch(wanted, values, ctx, fields) {
+  return Object.entries(wanted).every(([key, types]) => {
+    const port = fields.find((f) => f.name === key)?.port;
+    const type = (ctx.columns?.(port) || []).find((c) => c.name === values?.[key])?.type;
+    return types.includes(type);
   });
 }
 

@@ -7,7 +7,7 @@
 - [x] T05 Mostrar: `types.js`, `time_format.js`, a grade e a prévia, os formatos de coluna (RF-6211, RF-6212)
 - [x] T06 Gravar: Excel com os formatos nativos e CSV com Duração e o estilo de data (RF-6213)
 - [x] T07 Filter com hora: `filter_time.py`, operadores por tipo, o campo de hora e o segundo valor, SQL e grande volume (RF-6231, RF-6232)
-- [ ] T08 Summarize, Sort, Unique e Join com os quatro tipos; Juntar pelo dia (RF-6233)
+- [x] T08 Summarize, Sort, Unique e Join com os quatro tipos; Juntar pelo dia (RF-6233)
 - [ ] T09 Caixa DateTime no motor: os 8 cartões, `business_time.py` e o SQL (RF-6241..6250)
 - [ ] T10 Caixa DateTime na tela: os cartões, a prévia, as faixas, o expediente, o verso e o explicador (RF-6241..6250)
 - [ ] T11 Gráficos e dashboard com hora e duração (RF-6214)

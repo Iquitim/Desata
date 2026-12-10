@@ -214,8 +214,8 @@ def _join(engine: Engine, ctx: NodeContext, cfg: Any) -> NodeOutput | None:
     keys = [k for k in cfg.keys if k.left and k.right]
     if not keys or any(k.left not in left.columns or k.right not in right.columns for k in keys):
         return None
-    if any(left.schema[k.left] != right.schema[k.right] for k in keys):
-        return None  # o Polars dá o erro de sempre
+    if any(left.schema[k.left] != right.schema[k.right] or k.day_match for k in keys):
+        return None  # o Polars dá o erro claro, ou junta pelo dia (spec 062)
     clashes = {c: f"{cfg.right_prefix}{c}" for c in right.columns if c in left.columns}
     on = " AND ".join(f"l.{_q(k.left)} = r.{_q(clashes.get(k.right, k.right))}" for k in keys)
     lcols = ", ".join(f"l.{_q(c)}" for c in left.columns)

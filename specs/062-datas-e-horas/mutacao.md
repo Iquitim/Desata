@@ -35,3 +35,18 @@ Cada mutante foi aplicado no arquivo, o teste indicado rodou, e o arquivo voltou
 | T07 | Data e hora com valor sem hora comparada pelo instante (motor) | `test_filter_time::test_sql_igual_ao_motor[quando-between0]` |
 | T07 | Meia-noite no SQL sem o OU | `test_filter_time::test_sql_igual_ao_motor[quando-time_between]` |
 | T07 | "Nas últimas" no SQL sempre em dias | `test_filter_time::test_sql_igual_ao_motor[dia-last_n]` |
+| T08 | Pelo dia sem trocar a data e hora pela data | `test_join_time::test_pelo_dia_grande_volume_igual_a_memoria[empilha]` |
+| T08 | `check` nunca junta pelo dia | `test_join_time::test_pelo_dia_grande_volume_igual_a_memoria[empilha]` |
+| T08 | Tipos que nunca casam passam sem erro | `test_join_time::test_sql_tambem_recusa_tipos_que_nao_casam` |
+| T08 | Inteiro com decimal sem coluna de apoio (erro técnico do Polars) | `test_join_time::test_numeros_de_tipos_diferentes_continuam_juntando` |
+| T08 | Inteiro com decimal juntado como inteiro: escapou na primeira rodada; entrou o 2,5 que não pode casar com 2 | `test_join_time::test_numeros_de_tipos_diferentes_continuam_juntando` |
+| T08 | SQL pelo dia sem o CAST para data | `test_join_time::test_pelo_dia_sql_igual_ao_motor[empilha]` |
+| T08 | SQL sem checar os tipos (motor rodava antes e escondia: o teste passou a traduzir só o SQL) | `test_join_time::test_sql_tambem_recusa_tipos_que_nao_casam` |
+| T08 | Colunas de apoio ficam nas saídas | `test_join_time::test_pelo_dia_sql_igual_ao_motor[empilha]` |
+| T08 | J da memória com as colunas de apoio | `test_join_time::test_pelo_dia_grande_volume_igual_a_memoria[empilha]` |
+| T08 | Aviso da multiplicação contado pelas chaves originais | `test_join_time::test_pelo_dia_avisa_a_multiplicacao_contando_pelo_dia` |
+| T08 | J e L do grande volume com as colunas de apoio | `test_join_time::test_pelo_dia_grande_volume_igual_a_memoria[empilha]` |
+| T08 | Alto desempenho (DuckDB) junta pela hora exata mesmo pelo dia | `test_join_time::test_alto_desempenho_junta_pelo_dia_no_polars` |
+| T08 | Pelo dia com a data anterior mais próxima ignorado (memória e SQL) | `test_join_time::test_pelo_dia_com_data_anterior_mais_proxima_diz_o_que_fazer` |
+| T08 | Summarize no SQL soma INTERVAL direto (o DuckDB recusa) | `test_join_time::test_resumo_soma_a_duracao_e_tira_a_media_da_hora` |
+| T08 | Média da hora no SQL volta como duração | `test_join_time::test_resumo_soma_a_duracao_e_tira_a_media_da_hora` |
