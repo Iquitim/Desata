@@ -22,6 +22,7 @@ from prodata.services.organization import OrganizationStore
 from prodata.services.perf_settings import PerfSettings
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
+from prodata.services.source_catalog import SourceCatalog
 from prodata.services.trust import TrustRegistry
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
@@ -51,6 +52,7 @@ class Services:
     team: TeamService
     catalog: CatalogService
     perf: PerfSettings  # spec 054: o perfil do programa e a memória para os resultados
+    sources: SourceCatalog  # spec 066: colunas, linhas e quando cada fonte foi lida
 
 
 def get_services(request: Request) -> Services:

@@ -53,6 +53,7 @@ def execute(req: ExecuteRequest, services: ServicesDep) -> ExecutionReport:
     if req.memoria_ok:
         runner = runner.with_stores(memory_ok=frozenset(req.memoria_ok))
     report = runner.run(workflow, req.target_node_id, hold_exports=req.hold_exports, resume=req.resume)
+    services.sources.record_run(workflow, report)  # o que cada Input Data leu, para a vista Dados (spec 066)
     if (
         not req.hold_exports and not req.target_node_id
     ):  # automática ao abrir e "até aqui" não entram (RF-5151)

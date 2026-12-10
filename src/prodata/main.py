@@ -59,6 +59,7 @@ from prodata.services.organization import OrganizationStore
 from prodata.services.perf_settings import PerfSettings
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
+from prodata.services.source_catalog import SourceCatalog
 from prodata.services.trust import TrustRegistry
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
@@ -178,6 +179,7 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         team=team,
         catalog=catalog,
         perf=perf,
+        sources=SourceCatalog(settings.storage_dir / "catalogo_fontes.json", datasets),
     )
 
 

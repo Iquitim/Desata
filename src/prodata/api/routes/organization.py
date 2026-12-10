@@ -17,10 +17,12 @@ FolderId = Annotated[str, Path(pattern=r"^[a-z0-9]{6,16}$")]
 class FolderRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     color: Color = "azul"
+    parent: str = Field("", pattern=r"^([a-z0-9]{6,16})?$")  # subpasta (spec 066); só ao criar
 
 
 class MoveFolderRequest(BaseModel):
     position: int = Field(ge=0)
+    parent: str | None = Field(None, pattern=r"^([a-z0-9]{6,16})?$")  # None: fica na mesma mãe; "": raiz
 
 
 class SourcesRequest(BaseModel):
@@ -39,7 +41,7 @@ def get_organization(services: ServicesDep) -> Organization:
 
 @router.post("/folders")
 def add_folder(req: FolderRequest, services: ServicesDep) -> Organization:
-    return services.organization.add_folder(req.name, req.color)
+    return services.organization.add_folder(req.name, req.color, req.parent)
 
 
 @router.put("/folders/{folder_id}")
@@ -49,7 +51,7 @@ def update_folder(folder_id: FolderId, req: FolderRequest, services: ServicesDep
 
 @router.post("/folders/{folder_id}/move")
 def move_folder(folder_id: FolderId, req: MoveFolderRequest, services: ServicesDep) -> Organization:
-    return services.organization.move_folder(folder_id, req.position)
+    return services.organization.move_folder(folder_id, req.position, req.parent)
 
 
 @router.delete("/folders/{folder_id}")

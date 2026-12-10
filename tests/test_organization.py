@@ -90,7 +90,7 @@ def test_routes(client: TestClient) -> None:
     ).json()
     assert org["sources"]["file:extrato.xlsx"]["label"] == "Extrato"
     org = client.put(f"/api/organization/folders/{fid}", json={"name": "Caixa", "color": "roxo"}).json()
-    assert org["folders"][0] == {"id": fid, "name": "Caixa", "color": "roxo"}
+    assert org["folders"][0] == {"id": fid, "name": "Caixa", "color": "roxo", "parent": ""}
     assert client.post("/api/organization/folders", json={"name": "X", "color": "rosa"}).status_code == 422
     assert client.delete("/api/organization/folders/naoexiste").status_code == 404
     org = client.post("/api/organization/sources/forget", json={"keys": ["file:extrato.xlsx"]}).json()

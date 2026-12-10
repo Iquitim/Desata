@@ -384,6 +384,7 @@ def run(args: argparse.Namespace) -> int:
     services.history.record(
         report, workflow, origin, wait_ms=int(wait_seconds * 1000)
     )  # histórico das execuções (spec 051)
+    services.sources.record_run(workflow, report)  # o que cada Input Data leu (spec 066)
     failed = _print_report(workflow, report, args.silencioso, args.metricas)
     saved = _save_report(services.settings.storage_dir / "logs" / "execucoes", workflow, report)
     if args.relatorio:

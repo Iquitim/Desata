@@ -1,5 +1,7 @@
 """Organização da vista Dados (spec 034): pastas, nome de exibição, descrição e fixadas.
 
+Spec 066: subpastas (até 3 níveis) e fontes arquivadas, que saem da vista sem serem excluídas.
+
 Só metadados para a tela: nenhum fluxo lê este arquivo, e nada nele muda o que uma caixa executa. As fontes são
 identificadas pela mesma chave da tela (``file:vendas.xlsx``, ``query:abc``...).
 """
@@ -12,6 +14,7 @@ import os
 import re
 import secrets
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -23,7 +26,8 @@ log = logging.getLogger(__name__)
 
 Color = Literal["azul", "verde", "ambar", "roxo", "vermelho", "cinza"]
 KEY = re.compile(r"^(file|folder|pdf|query|api|jira|jiraconn|conn|const):.{1,300}$", re.S)
-MAX_FOLDERS = 100
+MAX_FOLDERS = 300
+MAX_DEPTH = 3  # Financeiro › Fechamento › 2026 (spec 066, RF-6611)
 MAX_SOURCES = 5000
 
 
@@ -37,6 +41,9 @@ class Folder(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9]{6,16}$")
     name: str = Field(min_length=1, max_length=60)
     color: Color = "azul"
+    parent: str = (
+        ""  # a pasta-mãe; vazio é a raiz. A organização gravada antes da spec 066 abre toda na raiz.
+    )
 
     @field_validator("name")
     @classmethod
@@ -53,6 +60,8 @@ class SourceInfo(BaseModel):
     description: str = Field("", max_length=1000)
     owner: str = Field("", max_length=120)
     pinned: bool = False
+    archived: bool = False  # fora da vista, sem excluir: os fluxos que a usam continuam iguais (RF-6642)
+    archived_at: str = ""
 
     @field_validator("label", "owner")
     @classmethod
@@ -75,6 +84,40 @@ class Organization(BaseModel):
     folders: list[Folder] = Field(default_factory=list)
     sources: dict[str, SourceInfo] = Field(default_factory=dict)
 
+    def parents(self) -> dict[str, str]:
+        return {f.id: f.parent for f in self.folders}
+
+    def depth(self, folder_id: str) -> int:
+        """1 para uma pasta na raiz. Uma mãe que sumiu conta como raiz."""
+        parents, seen, level = self.parents(), set(), 0
+        while folder_id in parents and folder_id not in seen:
+            seen.add(folder_id)
+            level += 1
+            folder_id = parents[folder_id]
+        return level
+
+    def subtree(self, folder_id: str) -> list[str]:
+        """A pasta e todas as que estão dentro dela, em qualquer nível."""
+        out, todo = [], [folder_id]
+        while todo:
+            current = todo.pop()
+            if current in out:
+                continue
+            out.append(current)
+            todo.extend(f.id for f in self.folders if f.parent == current)
+        return out
+
+    def height(self, folder_id: str) -> int:
+        """Quantos níveis a pasta ocupa com as subpastas (1 sem subpastas)."""
+        kids = [f.id for f in self.folders if f.parent == folder_id]
+        return 1 + max((self.height(k) for k in kids), default=0)
+
+    def check_name(self, name: str, parent: str, skip: str = "") -> None:
+        if any(
+            f.id != skip and f.parent == parent and f.name.casefold() == name.casefold() for f in self.folders
+        ):
+            raise InvalidInputError(f'Já existe uma pasta chamada "{name}" aqui.')
+
 
 class SourceChanges(BaseModel):
     """O que muda nas fontes escolhidas. Campo ausente fica como está."""
@@ -84,6 +127,7 @@ class SourceChanges(BaseModel):
     description: str | None = None
     owner: str | None = None
     pinned: bool | None = None
+    archived: bool | None = None
 
 
 def check_key(key: str) -> str:
@@ -101,11 +145,17 @@ class OrganizationStore:
         if not self.path.is_file():
             return Organization()
         try:
-            return Organization.model_validate_json(self.path.read_text(encoding="utf-8"))
+            org = Organization.model_validate_json(self.path.read_text(encoding="utf-8"))
         except (OSError, ValidationError, ValueError) as exc:
             # Arquivo estragado não pode travar a vista: começa vazio e avisa no log.
             log.warning("Organização da vista Dados ilegível, começando vazia: %s", exc)
             return Organization()
+        # Mãe que sumiu, ou um ciclo gravado à mão: a pasta volta para a raiz em vez de sumir da tela.
+        ids = {f.id for f in org.folders}
+        for folder in org.folders:
+            if folder.parent and (folder.parent not in ids or folder.parent in org.subtree(folder.id)):
+                folder.parent = ""
+        return org
 
     def _save(self, org: Organization) -> Organization:
         org.sources = {k: v for k, v in org.sources.items() if not v.empty()}
@@ -118,14 +168,17 @@ class OrganizationStore:
 
     # ------------------------------------------------------------------ pastas
 
-    def add_folder(self, name: str, color: Color = "azul") -> Organization:
+    def add_folder(self, name: str, color: Color = "azul", parent: str = "") -> Organization:
         with self._lock:
             org = self.get()
             if len(org.folders) >= MAX_FOLDERS:
                 raise InvalidInputError(f"O limite é de {MAX_FOLDERS} pastas.")
-            folder = Folder(id=secrets.token_hex(4), name=name, color=color)
-            if any(f.name.casefold() == folder.name.casefold() for f in org.folders):
-                raise InvalidInputError(f'Já existe uma pasta chamada "{folder.name}".')
+            if parent and parent not in org.parents():
+                raise NotFoundError("Pasta não encontrada.")
+            if parent and org.depth(parent) >= MAX_DEPTH:
+                raise InvalidInputError(f"As pastas vão até {MAX_DEPTH} níveis.")
+            folder = Folder(id=secrets.token_hex(4), name=name, color=color, parent=parent)
+            org.check_name(folder.name, parent)
             org.folders.append(folder)
             return self._save(org)
 
@@ -135,32 +188,50 @@ class OrganizationStore:
             found = next((f for f in org.folders if f.id == folder_id), None)
             if found is None:
                 raise NotFoundError("Pasta não encontrada.")
-            changed = Folder(id=found.id, name=name, color=color)
-            if any(f.id != folder_id and f.name.casefold() == changed.name.casefold() for f in org.folders):
-                raise InvalidInputError(f'Já existe uma pasta chamada "{changed.name}".')
+            changed = Folder(id=found.id, name=name, color=color, parent=found.parent)
+            org.check_name(changed.name, found.parent, skip=folder_id)
             org.folders = [changed if f.id == folder_id else f for f in org.folders]
             return self._save(org)
 
     def delete_folder(self, folder_id: str) -> Organization:
-        """As fontes da pasta voltam para "Sem pasta": nenhuma fonte é apagada."""
+        """A pasta sai com as subpastas. As fontes de todos os níveis voltam para "Sem pasta": nenhuma é apagada."""
         with self._lock:
             org = self.get()
             if not any(f.id == folder_id for f in org.folders):
                 raise NotFoundError("Pasta não encontrada.")
-            org.folders = [f for f in org.folders if f.id != folder_id]
+            gone = set(org.subtree(folder_id))
+            org.folders = [f for f in org.folders if f.id not in gone]
             for info in org.sources.values():
-                if info.folder == folder_id:
+                if info.folder in gone:
                     info.folder = ""
             return self._save(org)
 
-    def move_folder(self, folder_id: str, position: int) -> Organization:
+    def move_folder(self, folder_id: str, position: int, parent: str | None = None) -> Organization:
+        """Muda a pasta de lugar entre as irmãs (`position`) e, com `parent`, para dentro de outra pasta ("" é a
+        raiz). As subpastas e as fontes vão junto: elas apontam para a pasta, que só troca de mãe."""
         with self._lock:
             org = self.get()
             found = next((f for f in org.folders if f.id == folder_id), None)
             if found is None:
                 raise NotFoundError("Pasta não encontrada.")
+            target = found.parent if parent is None else parent
+            if target and target not in org.parents():
+                raise NotFoundError("Pasta não encontrada.")
+            if target in org.subtree(folder_id):
+                raise InvalidInputError("Uma pasta não pode ir para dentro dela mesma.")
+            if target and org.depth(target) + org.height(folder_id) > MAX_DEPTH:
+                raise InvalidInputError(f"As pastas vão até {MAX_DEPTH} níveis: aqui, ela passaria disso.")
+            if target != found.parent:
+                org.check_name(found.name, target, skip=folder_id)
+            found.parent = target
             rest = [f for f in org.folders if f.id != folder_id]
-            rest.insert(max(0, min(position, len(rest))), found)
+            siblings = [i for i, f in enumerate(rest) if f.parent == target]
+            at = (
+                siblings[position]
+                if position < len(siblings)
+                else (siblings[-1] + 1 if siblings else len(rest))
+            )
+            rest.insert(max(0, at), found)
             org.folders = rest
             return self._save(org)
 
@@ -173,6 +244,8 @@ class OrganizationStore:
             if changes.folder and changes.folder not in folders:
                 raise NotFoundError("Pasta não encontrada.")
             fields = changes.model_dump(exclude_none=True)
+            if "archived" in fields:  # quando, para a sugestão de revisar as arquivadas
+                fields["archived_at"] = datetime.now(UTC).date().isoformat() if fields["archived"] else ""
             for key in dict.fromkeys(check_key(k) for k in keys):
                 current = org.sources.get(key, SourceInfo())
                 org.sources[key] = SourceInfo.model_validate({**current.model_dump(), **fields})
