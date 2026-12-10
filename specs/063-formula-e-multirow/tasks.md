@@ -9,4 +9,4 @@
 - [x] T07 Multi-Row na tela: várias fórmulas, receitas por fórmula com direção, inspetor, "Como funciona" e verso (RF-6311..6315, RF-6324, RF-6325)
 - [x] T08 Outra linha: o seletor com a régua, a dica na referência e o erro de distância (RF-6321..6323)
 - [x] T09 Testes, mutação, conferência de tela nas duas marcas e suíte completa (RF-6331, RF-6332)
-- [ ] T10 Guia e prints; manual e `contexto-ia.md` (RF-6333). PDFs no fechamento da 1.0.0
+- [x] T10 Guia e prints; manual e `contexto-ia.md` (RF-6333). PDFs no fechamento da 1.0.0

@@ -95,6 +95,7 @@ code, kbd, pre, textarea, .mono, .code, .input.code, .input.mono { font-variant-
 .fx-item-column .fx-item-kind { color: var(--fx-col); }
 .fx-item-keyword .fx-item-kind { color: var(--fx-kw); }
 .fx-item-label { font: 600 var(--fs-sm) var(--mono); }
+.fx-item-origin { display: block; font: 400 var(--fs-2xs) var(--font); color: var(--text-3); }
 .fx-item-detail { font: var(--fs-xs) var(--mono); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .fx-item-doc { margin-top: 4px; padding: 6px 8px 4px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); display: grid; gap: 3px; }
 .fx-item-doc code { font: var(--fs-xs) var(--mono); color: var(--text); }
@@ -160,7 +161,8 @@ code, kbd, pre, textarea, .mono, .code, .input.code, .input.mono { font-variant-
 
 /* Spec 063: prévia de cada fórmula com os dados da entrada (RF-6305) */
 .fx-preview:empty { display: none; }
-.fx-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.fx-preview { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 10px; min-width: 0; }
+.fx-preview-scroll { overflow-x: auto; max-width: 100%; }
 .fx-preview-table { width: 100%; border-collapse: collapse; font: var(--fs-2xs) var(--mono); }
 .fx-preview-table th, .fx-preview-table td { padding: 2px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
 .fx-preview-table th { color: var(--text-3); font-weight: 600; }

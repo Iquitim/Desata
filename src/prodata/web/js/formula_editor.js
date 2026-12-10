@@ -138,7 +138,8 @@ function callAt(text, caret) {
 }
 
 /** O tipo da coluna e, na criada por uma fórmula de cima, de onde ela vem (spec 063, RF-6301). */
-const columnDetail = (c) => (c.origin ? `${c.type} · criada na ${c.origin}` : c.type);
+// A origem ("criada na fórmula 1") vai numa linha própria, sob o nome: ao lado do tipo, ela seria cortada.
+const columnItem = (c) => ({ kind: 'column', label: c.name, detail: c.type, origin: c.origin ? `criada na ${c.origin}` : null, insert: `[${c.name}]` });
 
 function suggestions(ctx, columns) {
   const q = (ctx.prefix || '').toLowerCase();
@@ -146,14 +147,14 @@ function suggestions(ctx, columns) {
   if (ctx.kind === 'column') {
     return columns.filter((c) => c.name.toLowerCase().includes(q))
       .sort((a, b) => rank(a.name) - rank(b.name))
-      .slice(0, 10).map((c) => ({ kind: 'column', label: c.name, detail: columnDetail(c), insert: `[${c.name}]` }));
+      .slice(0, 10).map(columnItem);
   }
   if (ctx.kind !== 'word' && ctx.kind !== 'all') return [];
   const fns = functions().filter((f) => f.name.toLowerCase().includes(q))
     .map((f) => ({ kind: 'function', label: f.name, detail: f.signature, doc: f, insert: f.name }));
   const kws = [...keywords().control, ...keywords().logical].filter((k) => k.toLowerCase().startsWith(q))
     .map((k) => ({ kind: 'keyword', label: k, detail: keywords().control.includes(k) ? 'controle' : 'lógico', insert: k }));
-  const cols = ctx.kind === 'all' ? columns.map((c) => ({ kind: 'column', label: c.name, detail: columnDetail(c), insert: `[${c.name}]` })) : [];
+  const cols = ctx.kind === 'all' ? columns.map(columnItem) : [];
   return [...kws, ...fns, ...cols].sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 10);
 }
 
@@ -183,9 +184,10 @@ function suggestPopup(ed) {
         class: ['fx-item', i === active && 'active', `fx-item-${it.kind}`], role: 'option', 'aria-selected': String(i === active),
         onmousedown: (e) => { e.preventDefault(); pop.accept(it); },
         onmousemove: () => { if (pop.active !== i) { pop.active = i; pop.draw(); } },
-      }, h('span', { class: 'fx-item-kind' }, KIND_LABEL[it.kind]), h('span', { class: 'fx-item-label' }, it.label),
+      }, h('span', { class: 'fx-item-kind' }, KIND_LABEL[it.kind]),
+      h('span', { class: 'fx-item-label' }, it.label, it.origin ? h('small', { class: 'fx-item-origin' }, it.origin) : null),
       h('span', { class: 'fx-item-detail' }, it.detail || ''))),
-      items[active]?.doc ? h('div', { class: 'fx-item-doc' }, items[active].doc.description, h('code', {}, items[active].doc.example)) : null,
+      ...(items[active]?.doc ? [h('div', { class: 'fx-item-doc' }, items[active].doc.description, h('code', {}, items[active].doc.example))] : []),
     );
     if (!el.isConnected) {
       (ed.area.closest('dialog') || document.body).append(el); // numa janela, fora dela ficaria por baixo

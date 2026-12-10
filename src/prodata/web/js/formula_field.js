@@ -38,9 +38,10 @@ export function formulaPreview(ctx) {
     } else {
       root.replaceChildren(
         h('span', { class: 'field-label' }, 'Prévia com os seus dados'),
-        h('table', { class: 'fx-preview-table' },
-          h('thead', {}, h('tr', {}, got.columns.map((c) => h('th', { class: c === got.target ? 'fx-preview-to' : null }, c)))),
-          h('tbody', {}, got.rows.map((row) => h('tr', {}, got.columns.map((c) => h('td', { class: c === got.target ? 'fx-preview-to' : null }, shown(row[c]))))))));
+        // Com muitas colunas, a tabela rola de lado dentro do item em vez de vazar do painel.
+        h('div', { class: 'fx-preview-scroll' }, h('table', { class: 'fx-preview-table' },
+          h('thead', {}, h('tr', {}, got.columns.map((c) => h('th', { class: c === got.target ? 'fx-preview-to' : null, title: c }, c)))),
+          h('tbody', {}, got.rows.map((row) => h('tr', {}, got.columns.map((c) => h('td', { class: c === got.target ? 'fx-preview-to' : null }, shown(row[c])))))))));
     }
   }, PREVIEW_WAIT);
   const again = (e) => {

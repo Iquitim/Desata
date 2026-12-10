@@ -79,10 +79,9 @@ def part_092(pg: Any, shot: Callable[..., None]) -> None:
     _link(pg, "n_pdf_vendas_mes", mid)
     pg.evaluate(
         """([m, o, v]) => import('/static/js/multirow_recipes.js').then((R) => { const A = window.__A;
-          A.updateConfig(m, ['recipe'], 'mavg'); A.updateConfig(m, ['base'], v); A.updateConfig(m, ['order_by'], [{ column: o, descending: false }]);
-          const now = window.__S.store.workflow.nodes.find((n) => n.id === m).config;
-          for (const f of ['recipe', 'base']) { const cur = window.__S.store.workflow.nodes.find((n) => n.id === m).config;
-            for (const [k, x] of Object.entries(R.recipePatch(cur, f))) A.updateConfig(m, [k], x); } })""",
+          const item = { ...window.__S.store.tools['prep.multirow'].default_config.formulas[0], recipe: 'mavg', base: v };
+          for (const f of ['recipe', 'base']) Object.assign(item, R.recipePatch(item, f));
+          A.updateConfig(m, ['formulas'], [item]); A.updateConfig(m, ['order_by'], [{ column: o, descending: false }]); })""",
         [mid, order, value],
     )
     _run_to(pg, mid)

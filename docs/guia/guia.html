@@ -1096,6 +1096,20 @@
     <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/formula-crop.png" alt="Editor de fórmulas com sugestões"></div><figcaption>Sugestão de função enquanto se digita, com descrição e exemplo.</figcaption></figure>
   </div>
 
+  <h3>Várias fórmulas na mesma caixa</h3>
+  <p>Uma caixa <em>Formula</em> pode ter várias fórmulas. Elas rodam de cima para baixo, e cada uma <strong>enxerga as colunas criadas pelas de cima</strong>: crie <code>margem</code> na primeira e use <code>[margem]</code> na segunda, sem outra caixa no meio.</p>
+  <ul>
+    <li>O autocompletar e o botão <em>Coluna</em> mostram as colunas novas com a origem, como <em>criada na fórmula 1</em>, e o tipo que elas vão ter.</li>
+    <li>Citar uma coluna que só uma fórmula de baixo cria dá erro na hora, dizendo como resolver: <em>[dobro] só existe a partir da fórmula 2: suba esta fórmula ou mude a ordem.</em></li>
+    <li>Cada fórmula tem a sua <strong>prévia com os seus dados</strong>: as colunas que ela usa e o resultado, antes de executar. O cabeçalho de cada uma diz a coluna que ela cria.</li>
+    <li><strong>Renomear</strong> a coluna de uma fórmula leva o nome novo às de baixo, com <em>Desfazer</em> no aviso. <strong>Remover</strong> uma fórmula usada mais abaixo pergunta antes e diz quais vão ficar com erro. Para mudar a ordem, arraste pela alça ou use as setas.</li>
+    <li>As caixas ligadas depois já veem as colunas novas, com o tipo, mesmo antes de executar.</li>
+  </ul>
+  <div class="grid-2 tight avoid" style="max-width:76%; grid-template-columns: 574fr 888fr; align-items: start">
+    <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/formula-encadeada.png" alt="Duas fórmulas na mesma caixa, com a prévia"></div><figcaption>A fórmula 2 usa <code>[margem]</code>, criada na 1, e a prévia mostra as duas.</figcaption></figure>
+    <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/formula-autocompletar.png" alt="Autocompletar com as colunas criadas em cima"></div><figcaption>O autocompletar diz em qual fórmula cada coluna nasce.</figcaption></figure>
+  </div>
+
   <h3>Datas escritas do seu jeito</h3>
   <div class="side">
     <div>
@@ -1118,6 +1132,28 @@
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/filtro-calendario.png" alt="Calendário com hora opcional no Filter básico"></div><figcaption>Data e hora no Filter básico: sem hora, vale o dia inteiro.</figcaption></figure>
   </div>
+  <h3>Fórmula que olha outras linhas</h3>
+  <div class="side feature slim">
+    <div>
+      <p>A <strong>Multi-Row Formula</strong> compara uma linha com as vizinhas. Você não precisa escrever nada: escolha o que quer fazer, escolha a coluna, e a fórmula sai pronta, à vista. Como na <em>Formula</em>, a mesma caixa pode ter várias fórmulas, cada uma com a sua receita e a sua prévia, e cada uma enxerga as colunas criadas pelas de cima, nesta linha e nas vizinhas.</p>
+      <ul>
+        <li>Em <strong>Ordenar por</strong>, diga a ordem, com uma ou mais colunas: "a linha anterior" depende dela. A ordem e o <strong>Agrupar por</strong> valem para todas as fórmulas da caixa.</li>
+        <li>Com <strong>Agrupar por</strong>, as contas não atravessam grupos.</li>
+        <li><strong>Comparar com</strong>: <em>Diferença</em>, <em>Variação %</em>, <em>Valor anterior</em> e <em>Mudou?</em> olham as <strong>linhas de cima</strong> ou as <strong>linhas de baixo</strong>, de 1 a 100 linhas de distância. Em dados mensais, 12 compara com o mesmo mês do ano anterior.</li>
+        <li><strong>Média móvel</strong> e <strong>Soma móvel</strong> olham para uma janela: a linha atual e as anteriores (em <strong>Quantas linhas na janela</strong>, de 2 a 24). Em dados mensais, uma janela de 3 é a média dos últimos 3 meses. Enquanto ainda não há linhas suficientes, as primeiras de cada grupo ficam vazias, e o esquema acende a janela inteira de cada resultado.</li>
+        <li><strong>Escrever a minha</strong> abre a fórmula livre. O botão <strong>Outra linha</strong> monta a referência sem decorar nada: escolha acima ou abaixo, quantas linhas e a coluna, e a régua mostra de qual linha vem o valor. No editor, passe o mouse em <code>[Row-12:receita]</code> para ler o que ela quer dizer.</li>
+      </ul>
+      <figure style="margin:8pt 0 0; max-width:55mm"><div class="frame"><img src="../../src/prodata/web/manual/img/outra-linha.png" alt="Seletor Outra linha com a régua"></div><figcaption>Outra linha: 12 linhas acima, o mesmo mês do ano anterior.</figcaption></figure>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/multirow-formulas.png" alt="Multi-Row com duas fórmulas"></div><figcaption>Duas fórmulas na mesma caixa: a receita pergunta antes, e a prévia mostra o resultado.</figcaption></figure>
+  </div>
+  <div class="side feature slim" style="break-before: page; padding-top: 12pt">
+    <div>
+      <p>O <strong>Como funciona</strong> mostra o antes e o depois com uma amostra dos seus dados: como as linhas chegam e, depois, na ordem certa, com o resultado. Passe o mouse num resultado para ver as células que ele usou, como no Join.</p>
+      <p>Quando a linha vizinha não existe, como a primeira de cada grupo olhando para cima, o resultado fica vazio (ou zero e texto vazio, em <strong>Linha que não existe vale</strong>). O verso da caixa conta, por fórmula, quantas linhas ficaram sem a vizinha.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/explain-multirow.png" alt="Esquema da Multi-Row Formula"></div><figcaption>A primeira linha de cada UF fica vazia.</figcaption></figure>
+  </div>
   <h3>A mesma fórmula em várias colunas</h3>
   <div class="side feature slim">
     <div>
@@ -1129,18 +1165,6 @@
       </ul>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/explain-multifield.png" alt="Esquema da Multi-Field Formula"></div><figcaption>Antes, a fórmula e depois: <code>[_Atual_]</code> vira cada coluna escolhida.</figcaption></figure>
-  </div>
-  <h3>Fórmula que olha outras linhas</h3>
-  <p>A <strong>Multi-Row Formula</strong> compara uma linha com as vizinhas. Você não precisa escrever nada: escolha o que quer fazer, escolha a coluna, e a fórmula sai pronta, à vista.</p>
-  <ul>
-    <li>Em <strong>Ordenar por</strong>, diga a ordem, com uma ou mais colunas: "a linha anterior" depende dela.</li>
-    <li>Com <strong>Agrupar por</strong>, as contas não atravessam grupos.</li>
-    <li><strong>Média móvel</strong> e <strong>Soma móvel</strong> olham para uma janela: a linha atual e as anteriores (em <strong>Quantas linhas na janela</strong>, de 2 a 24). Em dados mensais, uma janela de 3 é a média dos últimos 3 meses. Enquanto ainda não há linhas suficientes, as primeiras de cada grupo ficam vazias, e o esquema acende a janela inteira de cada resultado.</li>
-    <li><strong>Escrever a minha</strong> abre a fórmula livre, com botões para inserir <code>[Row-1:coluna]</code> e <code>[Row+1:coluna]</code>.</li>
-  </ul>
-  <div class="grid-2 tight" style="max-width:48%">
-    <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/multirow.png" alt="Receitas da Multi-Row Formula"></div><figcaption>As receitas: a pergunta vem antes da fórmula.</figcaption></figure>
-    <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/explain-multirow.png" alt="Esquema da Multi-Row Formula"></div><figcaption>O esquema, como no Join: passe o mouse no resultado para ver as células que ele usou.</figcaption></figure>
   </div>
   <h3>Ranking: o 1º, o 2º e o 3º de cada grupo</h3>
   <div class="side">
@@ -2635,9 +2659,9 @@
     <tr><td colspan="2"><span class="tag">Preparação</span></td></tr>
     <tr><td class="tool">Select</td><td>Escolhe, renomeia, reordena (arrastando) e muda o tipo das colunas. Entende números no padrão brasileiro, datas como 29/10/2026 e sim/não, e avisa quantos valores não converteram.</td></tr>
     <tr><td class="tool">Filter</td><td>Separa linhas por condição, com modo simples ou expressão. No simples, o operador segue o tipo da coluna: calendário na data (com hora opcional em data e hora), relógio na hora, "nas últimas N horas", "hoje" e "pela hora do dia", que passa a meia-noite.</td></tr>
-    <tr><td class="tool">Formula</td><td>Cria colunas calculadas ou altera colunas existentes (SE/ENTÃO, texto, matemática, datas).</td></tr>
+    <tr><td class="tool">Formula</td><td>Cria colunas calculadas ou altera colunas existentes (SE/ENTÃO, texto, matemática, datas). Várias fórmulas na mesma caixa: cada uma enxerga as colunas criadas pelas de cima.</td></tr>
     <tr><td class="tool">DateTime</td><td>Data e hora sem fórmula, em oito cartões: converter texto, separar em partes, tempo entre duas, somar ou tirar tempo, arredondar, juntar data e hora, faixa de horário e horário comercial (dentro do expediente e tempo útil, com almoço e feriados). Veja o capítulo 14.</td></tr>
-    <tr><td class="tool">Multi-Row Formula</td><td>Olha outras linhas, com receitas prontas: preencher para baixo, diferença, variação %, valor anterior, próximo valor, "mudou?", média móvel e soma móvel. Tem o próprio <strong>Ordenar por</strong>.</td></tr>
+    <tr><td class="tool">Multi-Row Formula</td><td>Olha outras linhas, com receitas prontas: preencher para baixo, diferença, variação %, valor anterior, próximo valor, "mudou?", média móvel e soma móvel, olhando para cima ou para baixo. Várias fórmulas na mesma caixa, com o próprio <strong>Ordenar por</strong>.</td></tr>
     <tr><td class="tool">Rank</td><td>Dá a posição de cada linha pela ordem de uma coluna, por grupo, com três jeitos de tratar o empate, e fica com o top N.</td></tr>
     <tr><td class="tool">Data Quality</td><td>Confere regras prontas (não vazio, sem duplicados, CPF, CNPJ, e-mail, faixa de número, data, lista de valores ou uma fórmula sua) e separa o que passou (P) do que falhou (F), com o motivo de cada falha. Veja o capítulo 16.</td></tr>
     <tr><td class="tool">Data Cleansing</td><td>Remove espaços, padroniza maiúsculas e trata vazios em um passo.</td></tr>
