@@ -11,6 +11,7 @@ from prodata.catalog.service import CatalogService
 from prodata.config import Settings
 from prodata.connectors import ConnectionStore
 from prodata.connectors.api_store import ApiStore
+from prodata.connectors.fabric_store import FabricStore
 from prodata.connectors.jira_store import JiraStore
 from prodata.connectors.queries import QueryStore
 from prodata.engine.cache import ResultCache
@@ -57,6 +58,7 @@ class Services:
     sources: SourceCatalog  # spec 066: colunas, linhas e quando cada fonte foi lida
     python_approvals: PythonApprovals  # spec 065: códigos Python aprovados neste computador
     python_libs: PythonLibs  # spec 065: bibliotecas extras da caixa Python
+    fabric: FabricStore  # spec 064: conta, fontes e navegação do Microsoft Fabric
 
 
 def get_services(request: Request) -> Services:

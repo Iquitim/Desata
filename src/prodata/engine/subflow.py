@@ -55,7 +55,7 @@ def load(runner: WorkflowRunner, child_id: str) -> Workflow:
 
 def _is_live(node: Node) -> bool:
     dataset = str(node.config.get("dataset") or "")
-    return node.type in _LIVE or dataset.startswith(("sql:", "api:", "jira:"))
+    return node.type in _LIVE or dataset.startswith(("sql:", "api:", "jira:", "fabric:"))
 
 
 def signature(runner: WorkflowRunner, child_id: str, depth: int = 0) -> str:

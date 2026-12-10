@@ -30,6 +30,7 @@ from prodata.catalog.service import CatalogService
 from prodata.config import Settings
 from prodata.connectors import ConnectionStore, KeyringSecretStore, MemorySecretStore, SecretStore
 from prodata.connectors.api_store import ApiStore
+from prodata.connectors.fabric_store import FabricStore
 from prodata.connectors.jira_store import JiraStore
 from prodata.connectors.queries import QueryStore
 from prodata.connectors.secrets import installation_key
@@ -185,6 +186,7 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         sources=SourceCatalog(settings.storage_dir / "catalogo_fontes.json", datasets),
         python_approvals=approvals,
         python_libs=PythonLibs(settings.storage_dir / "python", secrets),
+        fabric=FabricStore(settings.storage_dir / "fabric", secrets, effective_cache),  # spec 064
     )
     services.runner.python_approvals = approvals  # o runner confere antes de abrir o processo (RF-6511)
     return services

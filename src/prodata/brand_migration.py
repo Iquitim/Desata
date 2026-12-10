@@ -61,7 +61,21 @@ def secret_keys(storage: Path) -> list[str]:
     if (storage / "jira").is_dir():
         for conn in JiraStore(storage / "jira", empty).connections():
             keys += [f"jira:{conn.id}:email", f"jira:{conn.id}:token"]
+    fabric = (
+        storage / "fabric"
+    )  # spec 064: a chave do acesso cifrado e o segredo do aplicativo da organização
+    if (fabric / "acesso.bin").is_file():
+        keys.append("fabric:chave")
+    if '"aplicativo"' in _text(fabric / "conta.json"):
+        keys.append("fabric:app")
     return keys
+
+
+def _text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 def copy_secrets(keys: list[str], source: SecretStore, target: SecretStore) -> tuple[int, list[str]]:

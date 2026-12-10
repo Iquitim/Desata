@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from prodata.connectors.api_model import source_api_id
+from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
 from prodata.connectors.queries import source_query_id
 from prodata.documents.sources import source_pdf_ref
@@ -26,6 +27,7 @@ ACTIONS = {
     "query": "Cadastrar a consulta",
     "api": "Cadastrar a API",
     "jira": "Cadastrar a consulta do Jira",
+    "fabric": "Adicionar a fonte do Fabric",
     "connection": "Cadastrar a conexão",
     "subflow": "Abrir o subfluxo",
     "model": "Importar o modelo",
@@ -37,6 +39,7 @@ KIND_LABELS = {
     "query": "Consulta de banco",
     "api": "API",
     "jira": "Consulta do Jira",
+    "fabric": "Microsoft Fabric",
     "connection": "Conexão de banco",
     "subflow": "Subfluxo",
     "model": "Modelo",
@@ -54,6 +57,8 @@ def kind_of(source: str) -> str:
         return "api"
     if source_jira_id(source) is not None:
         return "jira"
+    if source_fabric_id(source) is not None:
+        return "fabric"
     return "file"
 
 
@@ -80,6 +85,8 @@ def _lookup(services: Any, kind: str, key: str) -> Any | None:
         return _found(lambda: services.apis.get(source_api_id(key)))
     if kind == "jira":
         return _found(lambda: services.jira.query(source_jira_id(key)))
+    if kind == "fabric":
+        return _found(lambda: services.fabric.source(source_fabric_id(key)))
     if kind == "connection":
         return _found(lambda: services.connections.get(key))
     if kind == "subflow":
@@ -151,4 +158,8 @@ def check_sources(workflow: Workflow, services: Any) -> list[dict[str, Any]]:
 
 def _label(kind: str, key: str) -> str:
     """Um nome para mostrar quando a fonte não está aqui: o arquivo, ou o identificador sem o prefixo."""
-    return key.split(":", 1)[1] if kind in ("folder", "pdf", "query", "api", "jira") and ":" in key else key
+    return (
+        key.split(":", 1)[1]
+        if kind in ("folder", "pdf", "query", "api", "jira", "fabric") and ":" in key
+        else key
+    )

@@ -17,7 +17,7 @@ from typing import Any
 from prodata.domain.workflow import Workflow
 from prodata.services.trust import summary
 
-SENSITIVE = frozenset({"file", "folder", "api", "query", "sql", "subflow", "output"})
+SENSITIVE = frozenset({"file", "folder", "api", "query", "sql", "subflow", "output", "fabric"})
 
 
 def sensitive_parts(workflow: Workflow) -> dict[str, str]:
@@ -78,6 +78,10 @@ def definition_prints(workflow: Workflow, defs: Any) -> dict[str, str]:
                 found = {"api": [api.url, api.method, api.body,
                                  [(p.name, p.value) for p in api.params if not p.secret],
                                  [(p.name, p.value) for p in api.headers if not p.secret]]}  # fmt: skip
+        if dataset.startswith("fabric:"):  # workspace, item, tabela, caminho e consulta (spec 064, RF-6442)
+            source = defs.get("fabric", dataset[7:])
+            if source is not None:
+                found = {"fabric": source.sensitive()}
         if node.type == "io.database_input" and cfg.get("connection"):
             found = {"conexao": connection(str(cfg["connection"]))}
         if found and any(v is not None for v in found.values()):

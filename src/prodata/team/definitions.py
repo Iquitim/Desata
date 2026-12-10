@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from prodata.catalog.holidays import TeamHolidayEdits
 from prodata.connectors.api_model import SavedApi
+from prodata.connectors.fabric_model import FabricSource
 from prodata.connectors.models import Connection
 from prodata.connectors.queries import SavedQuery
 from prodata.domain.constants import NAME_PATTERN, Constant
@@ -28,7 +29,7 @@ from prodata.team.repository import SIG, HeldFileError, atomic_write
 from prodata.team.signing import Members, Signature, check_document, sign_document
 from prodata.team.workspaces import CONTROL
 
-DefKind = Literal["constantes", "conexoes", "consultas", "apis", "feriados"]
+DefKind = Literal["constantes", "conexoes", "consultas", "apis", "feriados", "fabric"]
 KINDS: dict[str, type[BaseModel]] = {
     "constantes": Constant,
     "conexoes": Connection,
@@ -36,14 +37,16 @@ KINDS: dict[str, type[BaseModel]] = {
     "apis": SavedApi,
     # Edições dos feriados (spec 049, RF-4948): datas, nomes e leis, sem segredo.
     "feriados": TeamHolidayEdits,
+    # Fontes do Microsoft Fabric (spec 064, RF-6404): sem token; cada pessoa entra com a própria conta.
+    "fabric": FabricSource,
 }
 KIND_NAMES = {"constantes": "constante", "conexoes": "conexão", "consultas": "consulta", "apis": "API",
-              "feriados": "lista de feriados"}  # fmt: skip
+              "feriados": "lista de feriados", "fabric": "fonte do Fabric"}  # fmt: skip
 DEFINITIONS_DIR = "definicoes"
 _KEY = {"constantes": re.compile(NAME_PATTERN)}
 _ID = re.compile(ID_PATTERN)
 
-AnyDefinition = Constant | Connection | SavedQuery | SavedApi | TeamHolidayEdits
+AnyDefinition = Constant | Connection | SavedQuery | SavedApi | TeamHolidayEdits | FabricSource
 
 
 def key_of(kind: str, item: BaseModel) -> str:

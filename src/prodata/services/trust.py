@@ -199,6 +199,8 @@ def summary(
             kind = (
                 "folder"
                 if source.startswith("folder:")
+                else "fabric"
+                if source.startswith("fabric:")
                 else "api"
                 if source.startswith(("api:", "jira:"))
                 else "query"

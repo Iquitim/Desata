@@ -24,6 +24,7 @@ def test_sql_endpoint_alone_or_in_a_connection_string() -> None:
     host = "x6eps4xrq2xudenlfv6naeo3i4-abcdefgh.datawarehouse.fabric.microsoft.com"
     assert parse(host).servidor == host
     a = parse(f"Server=tcp:{host.upper()},1433;Database=lh_vendas;Encrypt=True")
+    assert (parse(f"{host};Database=wh").servidor, parse(f"{host};Database=wh").banco) == (host, "wh")
     assert (a.forma, a.servidor, a.banco) == ("sql", host, "lh_vendas")
 
 

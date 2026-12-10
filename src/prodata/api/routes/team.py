@@ -198,12 +198,12 @@ def team_schedules(space_id: SpaceId, services: ServicesDep) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- definições da equipe (spec 048)
 
-DefKindPath = Annotated[Literal["constantes", "conexoes", "consultas", "apis", "feriados"], Path()]
+DefKindPath = Annotated[Literal["constantes", "conexoes", "consultas", "apis", "feriados", "fabric"], Path()]
 DefKey = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 
 class ShareRequest(BaseModel):
-    tipo: Literal["constantes", "conexoes", "consultas", "apis", "feriados"]
+    tipo: Literal["constantes", "conexoes", "consultas", "apis", "feriados", "fabric"]
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -223,6 +223,8 @@ def _local(services: Services, kind: str, key: str) -> BaseModel:
         if found is None:
             raise NotFoundError(f"Constante não encontrada: {key}")
         return found
+    if kind == "fabric":  # spec 064: vai a fonte, nunca a conta
+        return services.fabric.source(key)
     store: Any = {"conexoes": services.connections, "consultas": services.queries, "apis": services.apis}[
         kind
     ]

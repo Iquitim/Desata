@@ -70,7 +70,7 @@ def parse(text: str) -> FabricAddress:
 def _sql_server(raw: str) -> FabricAddress | None:
     """A cadeia do SQL endpoint, sozinha ou dentro de uma cadeia de conexão (``Server=…;Database=…``)."""
     pieces = {k.strip().lower(): v.strip() for k, _, v in (p.partition("=") for p in raw.split(";")) if v}
-    host = pieces.get("server") or pieces.get("data source") or pieces.get("address") or raw
+    host = pieces.get("server") or pieces.get("data source") or pieces.get("address") or raw.split(";")[0]
     host = re.sub(r"^tcp:", "", host.strip(), flags=re.I).split(",")[0].strip()
     if not SQL_HOST.match(host):
         return None
