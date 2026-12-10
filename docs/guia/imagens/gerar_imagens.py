@@ -692,7 +692,7 @@ def part_manual(pg: Pg) -> None:
 def part_jira(pg: Pg) -> None:
     pg.click("#viewSwitch .segment[data-view=data]")
     pg.wait_for_selector(".dv-list")
-    pg.locator(".dv-list-head button").click()
+    pg.locator(".dv-list-head .btn-primary").click()
     pg.wait_for_timeout(150)
     pg.get_by_text("Conectar ao Jira", exact=True).first.click()
     pg.wait_for_selector(".jira-steps")
@@ -706,7 +706,7 @@ def part_jira(pg: Pg) -> None:
     pg.locator("button.btn-primary", has_text="Salvar").click()  # o Salvar do topo (spec 042) é outro botão
     pg.wait_for_function("() => window.__S.store.jiraConnections.length === 1")
     pg.wait_for_timeout(500)
-    pg.locator(".dv-list-head button").click()
+    pg.locator(".dv-list-head .btn-primary").click()
     pg.wait_for_timeout(150)
     pg.get_by_text("Nova consulta do Jira", exact=True).first.click()
     pg.wait_for_selector(".jira-tables")

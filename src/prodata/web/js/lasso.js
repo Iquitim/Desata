@@ -17,9 +17,11 @@ function scrollerOf(el) {
  * `items()`: os elementos que podem ser marcados, com o valor em `dataset[field]`, na ordem da tela.
  * `get()` / `set(valores)`: as marcadas, na ordem. `canStart(e)`: onde o arrasto pode começar. `stopNative`: onde o
  * arrasto começa, o arrastar do navegador (levar a fonte ao canvas) não começa.
+ * `hits(rect)`: quando devolve uma lista, ela vale no lugar de `items()` (uma lista que só desenha as linhas visíveis
+ * conta pela posição, spec 066); null volta a `items()`.
  * Devolve `pending()`: há um botão apertado que ainda pode virar retângulo (para cancelar o arrastar nativo).
  */
-export function attachLasso(box, { items, field = 'value', get, set, canStart = () => true, stopNative = false }) {
+export function attachLasso(box, { items, field = 'value', get, set, hits = () => null, canStart = () => true, stopNative = false }) {
   const band = document.createElement('div');
   band.className = 'lasso';
   let drag = null;
@@ -36,7 +38,7 @@ export function attachLasso(box, { items, field = 'value', get, set, canStart = 
     if (!band.isConnected) box.append(band); // a lista pode ter sido desenhada de novo
     Object.assign(band.style, { left: `${rect.l}px`, top: `${rect.t}px`, width: `${rect.r - rect.l}px`, height: `${rect.b - rect.t}px` });
     const r = box.getBoundingClientRect();
-    const hit = items().filter((el) => {
+    const hit = hits(rect) || items().filter((el) => {
       const e = el.getBoundingClientRect();
       const l = e.left - r.left + box.scrollLeft;
       const t = e.top - r.top + box.scrollTop;

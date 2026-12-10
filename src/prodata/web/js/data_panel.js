@@ -15,7 +15,8 @@ import { addPdfNode } from './pdf_sources.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { attachLasso, rangeFrom } from './lasso.js';
-import { colorOf, folders } from './organization.js';
+import { flatTree } from './data_tree.js';
+import { colorOf, folderPath, folders } from './organization.js';
 import { on } from './store.js';
 
 const PANEL_KINDS = ['file', 'folder', 'pdf', 'query', 'api'];
@@ -82,14 +83,20 @@ function item(source, openInData, visible) {
     button({ icon: 'chevron-right', title: 'Abrir em Dados', size: 'sm', variant: 'ghost', onClick: () => openInData(source.key) })));
 }
 
-/** Com pastas na vista Dados, o painel agrupa por pasta, na mesma ordem; sem pastas, por tipo (spec 034). */
-function groupsOf(sources) {
+/**
+ * Com pastas na vista Dados, o painel agrupa por pasta, na mesma ordem e com as subpastas pelo caminho
+ * (Financeiro › Fechamento, spec 066); sem pastas, por tipo (spec 034). As arquivadas só aparecem na busca, no fim.
+ */
+function groupsOf(sources, query) {
   const byName = (a, b) => a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
-  if (!folders().length) return PANEL_KINDS.map((kind) => [KINDS[kind].title, null, sources.filter((s) => s.kind === kind)]);
+  const live = sources.filter((s) => !s.info.archived);
+  const archived = query.trim() ? [['Arquivadas', null, sources.filter((s) => s.info.archived).sort(byName)]] : [];
+  if (!folders().length) return [...PANEL_KINDS.map((kind) => [KINDS[kind].title, null, live.filter((s) => s.kind === kind)]), ...archived];
   const known = new Set(folders().map((f) => f.id));
   return [
-    ...folders().map((f) => [f.name, colorOf(f), sources.filter((s) => s.info.folder === f.id).sort(byName)]),
-    ['Sem pasta', null, sources.filter((s) => !known.has(s.info.folder)).sort(byName)],
+    ...flatTree(folders()).map(({ folder: f }) => [folderPath(f.id), colorOf(f), live.filter((s) => s.info.folder === f.id).sort(byName)]),
+    ['Sem pasta', null, live.filter((s) => !known.has(s.info.folder)).sort(byName)],
+    ...archived,
   ];
 }
 
@@ -111,7 +118,7 @@ export function renderSourcesPanel(root, { openInData }) {
   const draw = () => {
     // A busca acha também pelo nome da aba (spec 056, RF-5613): o arquivo aparece com as abas dele.
     const sources = allSources().filter((s) => PANEL_KINDS.includes(s.kind) && (matches(s, query) || sheetChildren(s).some((c) => c.sheet.toLowerCase().includes(query.trim().toLowerCase()))));
-    const groups = groupsOf(sources);
+    const groups = groupsOf(sources, query);
     const visible = groups.flatMap(([, , items]) => items.flatMap((s) => [s, ...sheetChildren(s)]));
     list.replaceChildren(...(sources.length
       ? groups.flatMap(([title, color, items]) => (items.length

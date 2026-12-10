@@ -1,7 +1,7 @@
 // Menu flutuante (botão direito e menus do topo), com submenus (spec 044): um item com `submenu` mostra o valor atual
 // à direita e abre a lista ao lado, ao passar o mouse, clicar ou apertar →. Teclado: ↑ ↓ andam, → abre, ← volta.
 //
-// items: [{ label, icon, color, onSelect, danger, disabled, shortcut, checked, radio, value, submenu: () => items }
+// items: [{ label, icon, color, onSelect, danger, disabled, shortcut, checked, radio, value, indent, submenu: () => items }
 //         | 'separator' | { heading } | { note }]
 
 import { h } from './dom.js';
@@ -47,6 +47,7 @@ function itemEl(item, level) {
     'aria-checked': item.checked === undefined ? null : String(Boolean(item.checked)),
     'aria-haspopup': item.submenu ? 'menu' : null, 'aria-expanded': item.submenu ? 'false' : null,
     title: item.title || null,
+    style: item.indent ? { paddingLeft: `${10 + item.indent * 16}px` } : null, // subpasta recuada (spec 066)
     onclick: () => {
       if (item.submenu) { openSubmenu(btn, item); return; }
       closeMenu();

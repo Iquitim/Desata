@@ -1,238 +1,273 @@
-// Lista organizada da vista Dados (spec 034, RF-3401..3407 e RF-3430..3432): pastas por assunto, fixadas,
-// filtros com contagem e ordem. Arrastar um cartão até a pasta move a fonte. Várias de uma vez (spec 061, RF-6111):
-// Ctrl+clique, Shift+clique, Shift+↓/↑, espaço, Ctrl+A, a caixa de seleção no ícone e o retângulo do mouse.
+// Lista organizada da vista Dados (spec 034, spec 061 e spec 066): pastas e subpastas, fixadas, séries de arquivos,
+// Recentes e Arquivadas, filtros combinados e busca ampliada, em Cartões ou na Lista com colunas. Arrastar uma fonte
+// até a pasta move a fonte; arrastar uma pasta a põe dentro de outra. Várias de uma vez: Ctrl+clique, Shift+clique,
+// Shift+↓/↑, espaço, Ctrl+A, a caixa de seleção no ícone e o retângulo do mouse (data_pick.js).
 
-import { allSources, hasProblem, isUnused, KINDS, matches, sheetChildren, usageText, usesOf } from './data_sources.js';
+import { hitOf, pathOf, sortDeps, titleWithHit, hitNote, updatedOf } from './data_cells.js';
+import { activeCount, applyFilters, countsFor, FILTER_KINDS, filterKind, noFilters, STATES, UPDATED } from './data_filters.js';
+import { DND_FOLDER, folderDrag, folderMenu, moveInto, seriesMenu } from './data_folder_menu.js';
+import { buildTree, comparator, flatten, flowTree, groupIds, pickableKeys, SORT_DIR } from './data_model.js';
+import {
+  bindPicker, isPicked, keysFor, pickByKeyboard, picked, pickedCount, pickRange, prune, resetKeyboard, setPicked, startAt,
+  togglePick, unpick,
+} from './data_pick.js';
+import { isClosed, markUsed, openedAt, prefs, recentKeys, RECENT_MAX, savePrefs, setAllClosed, toggleGroup, viewOf } from './data_prefs.js';
+import { columnsFor, gridOf, headerRow, rowRenderer, virtualList } from './data_rows.js';
+import { allSources, hasProblem, isUnused, KINDS, sheetChildren, usageText, usage, usesOf } from './data_sources.js';
+import { gapsText } from './data_series.js';
+import { pathOf as folderChain, sourcesIn } from './data_tree.js';
+import { countLine, filterRow, recentStrip, scopeBar, suggestLine, tipLine, viewControls } from './data_toolbar.js';
 import { removeSourcesDialog } from './data_remove.js';
 import { flowGroups, readersText, refreshTabUsage } from './flow_usage.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
-import { attachLasso, rangeFrom } from './lasso.js';
-import { changeSources, colorOf, deleteFolder, folderDialog, folderOf, folders, moveFolder, moveItems } from './organization.js';
+import { attachLasso } from './lasso.js';
+import { changeSources, colorOf, folderDialog, folderOf, folders, moveItems } from './organization.js';
 import { store } from './store.js';
-import { showMenu } from './ui.js';
+import { showMenu, toast } from './ui.js';
+
+export { markOpened } from './data_prefs.js';
 
 const DND_KEYS = 'application/x-prodata-sources';
-const PREFS = 'prodata.dados.lista';
-const OPENED = 'prodata.dados.abertas';
-const FILTERS = [
-  ['all', 'Todas', null],
-  ['problem', 'Com problema', 'alert'],
-  ['unused', 'Sem uso', 'clock'],
-  ['pinned', 'Fixadas', 'star'],
-];
-const SORTS = { name: 'Nome', used: 'Mais usadas', recent: 'Mais recentes' };
-const TEST = { all: () => true, problem: hasProblem, unused: isUnused, pinned: (s) => s.info.pinned };
+const DAY = 86400000;
+const STALE_DAYS = 90;
+const SUGGEST_MIN = 10;
+const SUGGEST_EVERY = 7 * DAY;
 
-function load(key, fallback) {
-  try { return { ...fallback, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...fallback }; }
-}
-function keep(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sem armazenamento: só não lembra */ }
-}
-
-// Preferências de quem usa este computador: modo, ordem, pastas recolhidas, dica dispensada.
-const prefs = load(PREFS, { mode: 'folders', sort: 'name', collapsed: [], tipDone: false });
-const opened = load(OPENED, {});
-const state = { filter: 'all', picked: new Set(), anchor: null };
-const keyboard = { anchor: null, base: [] }; // Shift+↓ / Shift+↑
-const savePrefs = () => keep(PREFS, prefs);
-
-/** Lembra quando a fonte foi aberta, para "Mais recentes". */
-export function markOpened(key) {
-  opened[key] = Date.now();
-  const recent = Object.entries(opened).sort((a, b) => b[1] - a[1]).slice(0, 200);
-  keep(OPENED, Object.fromEntries(recent));
-}
-
-function recency(source) {
-  const file = source.kind === 'file' && source.raw.modified_at ? Date.parse(source.raw.modified_at) : 0;
-  return Math.max(file, opened[source.key] || 0);
-}
-
-const byName = (a, b) => a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
-const ORDER = {
-  name: byName,
-  used: (a, b) => usesOf(b).length - usesOf(a).length || byName(a, b),
-  recent: (a, b) => recency(b) - recency(a) || byName(a, b),
-};
-
-/** O que vai junto ao arrastar ou mover: as marcadas, se esta for uma delas; senão, só esta. */
-const keysFor = (source) => (state.picked.has(source.key) ? [...state.picked] : [source.key]);
-/** Depois de agir sobre as marcadas, a marcação acaba: a próxima ação vale só para a fonte clicada. */
-const unpick = () => state.picked.clear();
+/** O que vale enquanto o programa está aberto: os filtros, a pasta aberta sozinha e a sugestão desta sessão. */
+const state = { filters: noFilters(), scope: null, suggest: null };
 
 const sourcesOf = (keys) => { const all = allSources(); return keys.map((k) => all.find((s) => s.key === k)).filter(Boolean); };
-
 const toolName = (type) => store.tools[type]?.name || type;
+const filterDeps = { hasProblem, isUnused, uses: (s) => usesOf(s), updatedAt: updatedOf, kindOf: filterKind };
+const at = (e) => { const r = e.currentTarget.getBoundingClientRect(); return [r.left, r.bottom + 4]; };
+
+/** As fontes paradas: sem uso, sem abrir e sem mudar há mais de 90 dias, fora das arquivadas (RF-6643). */
+export function staleSources(all, now = Date.now()) {
+  if (!usage.loaded) return [];
+  return all.filter((s) => !s.info.archived && isUnused(s) && now - Math.max(openedAt(s.key), updatedOf(s)) > STALE_DAYS * DAY);
+}
+
+/** Os fluxos que aparecem no filtro Fluxo, com a contagem. */
+function flowOptions(sources, filters) {
+  const names = new Map();
+  for (const s of sources) for (const u of usesOf(s)) names.set(u.workflow_id || u.workflow, u.workflow);
+  const counts = countsFor(sources, filters, 'flows', [...names.keys()], filterDeps);
+  return [...names].map(([id, name]) => ({ id, name, n: counts[id] }))
+    .filter((f) => f.n || filters.flows.includes(f.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+}
+
+/** Contagens dos filtros: a situação aparece sempre; Tipo, Fluxo e Atualizada só quando o menu abre. */
+function countsOf(searched, filters, archived) {
+  const memo = {};
+  const lazy = (key, fn) => () => { if (!(key in memo)) memo[key] = fn(); return memo[key]; };
+  const kinds = lazy('kinds', () => countsFor(searched, filters, 'kinds', Object.keys(FILTER_KINDS), filterDeps));
+  const flows = lazy('flows', () => flowOptions(searched, filters));
+  const updated = lazy('updated', () => countsFor(searched, filters, 'updated', Object.keys(UPDATED), filterDeps));
+  return {
+    states: countsFor(searched, filters, 'state', STATES.map(([k]) => k), filterDeps), archived,
+    get kinds() { return kinds(); }, get flows() { return flows(); }, get updated() { return updated(); },
+  };
+}
 
 /**
- * `ctx`: selectedKey, onOpen(key, opts), refresh() (atualiza as fontes depois de excluir), openFlow(id) e goToTab(i)
- * (Por fluxo).
- * Devolve o elemento da lista e `draw(search)`.
+ * `ctx`: selectedKey, onOpen(key, opts), refresh(), openFlow(id), goToTab(i), showDesigner(), search e onSearch(text)
+ * (a busca é lembrada pela vista), wide e setWide(on) (a Lista ampliada).
+ * Devolve o elemento da lista e `draw()`.
  */
 export function organizedList(ctx) {
   const el = h('div', { class: 'org-list' });
-  let search = '';
-  const cards = () => [...el.querySelectorAll('.dv-card-item:not(.dv-sheet-item)')]; // as que podem ser marcadas, na ordem da tela
-  const keysOnScreen = () => [...new Set(cards().map((c) => c.dataset.key))]; // Por fluxo: a mesma fonte em vários grupos
+  let search = ctx.search || '';
+  let rows = []; // a árvore em linhas, na ordem da tela (Cartões e Lista)
+  let view = 'cards';
+  let cols = columnsFor(0);
+  let current = null; // o contexto da barra como está agora (os menus de várias escolhas releem)
 
-  /** Marcar só repinta os cartões e a barra: a lista não é refeita, o foco e a rolagem ficam onde estão. */
-  function setPicked(keys) {
-    state.picked = new Set(keys);
-    for (const c of el.querySelectorAll('.dv-card-item')) {
-      const on = state.picked.has(c.dataset.key);
-      c.classList.toggle('picked', on);
-      c.setAttribute('aria-pressed', String(on));
-      const box = c.querySelector('.dv-card-check');
-      if (box) box.checked = on;
-    }
-    el.classList.toggle('marking', state.picked.size > 0);
-    el.querySelector('.org-picked')?.remove();
-    if (state.picked.size) el.append(pickedBar());
-  }
-  const togglePick = (key) => {
-    const next = new Set(state.picked);
-    next.has(key) ? next.delete(key) : next.add(key);
-    state.anchor = key;
-    keyboard.anchor = null;
-    setPicked([...next]);
-  };
-  /** Shift+clique: da última marcada (ou da aberta) até aqui, na ordem da tela; com Ctrl, soma às marcadas. */
-  const pickRange = (key, add) => {
-    const keys = keysOnScreen();
-    const from = keys.includes(state.anchor) ? state.anchor : keys.includes(ctx.selectedKey) ? ctx.selectedKey : key;
-    const [a, b] = [keys.indexOf(from), keys.indexOf(key)].sort((x, y) => x - y);
-    const range = keys.slice(a, b + 1);
-    keyboard.anchor = null;
-    setPicked(add ? [...state.picked, ...range.filter((k) => !state.picked.has(k))] : range);
-  };
-  const focusCard = (key) => el.querySelector(`.dv-card-item[data-key="${CSS.escape(key)}"]`)?.focus();
+  const input = h('input', {
+    type: 'search', class: 'input input-search', value: search, 'aria-label': 'Buscar fontes',
+    placeholder: 'Buscar fonte, pasta, coluna…', title: 'Acha também pela descrição, pelo responsável e pelos fluxos. coluna:cnpj acha as fontes com a coluna cnpj',
+    oninput: (e) => { search = e.target.value; ctx.onSearch?.(search); draw(); },
+  });
+  const controls = h('span', { class: 'dl-controls' });
+  const barRest = h('div', { class: 'dl-bar-rest' });
+  const bar = h('div', { class: 'dl-bar' }, h('div', { class: 'dl-bar-top' }, input, controls), barRest);
+  const content = h('div', { class: 'dl-content' });
+  el.append(bar, content);
 
-  const redraw = () => draw(search);
-  const toggle = (id) => {
-    prefs.collapsed = prefs.collapsed.includes(id) ? prefs.collapsed.filter((x) => x !== id) : [...prefs.collapsed, id];
+  const vlist = virtualList({ scroller: () => el.closest('.dv-list'), render: (row) => renderRow(row) }); // a coluna da lista rola
+  const sortCtx = () => ({ sort: prefs.sort, dir: prefs.dir });
+  const renderRow = rowRenderer({
+    columns: () => cols, hit: (s) => hitOf(s, search), get selectedKey() { return ctx.selectedKey; },
+    bindItem, toggle, groupMenu, seriesMenu: (node, x, y) => seriesMenu(node, x, y, seriesCtx), groupDrop: dropTarget, folderDrag,
+    newFolder: () => folderDialog(), sortBy, get sort() { return sortCtx(); }, columnsMenu,
+  });
+
+  const redraw = () => draw();
+  function toggle(node) { toggleGroup(node.id, node.defaultClosed); redraw(); }
+  function sortBy(sort, invert = false) {
+    if (invert || prefs.sort === sort) prefs.dir = -prefs.dir;
+    else { prefs.sort = sort; prefs.dir = SORT_DIR[sort] || 1; }
     savePrefs();
     redraw();
-  };
-
-  /** `readers`: em Por fluxo, as caixas do fluxo que leem a fonte (RF-6153). */
-  function card(source, readers = null) {
-    const kind = KINDS[source.kind];
-    const n = usesOf(source).length;
-    const folder = prefs.mode === 'kinds' ? folderOf(source.info.folder) : null;
-    const on = state.picked.has(source.key);
-    return h('div', {
-      role: 'button', tabindex: '0', draggable: 'true', dataset: { key: source.key },
-      class: ['dv-card-item', ctx.selectedKey === source.key && 'active', on && 'picked'],
-      title: `${source.info.label ? `${source.title}\nNome original: ${source.name}` : source.name}\nCtrl+clique ou espaço marca; Shift+clique marca até aqui`,
-      'aria-pressed': String(on),
-      onclick: (e) => {
-        if (e.shiftKey) { pickRange(source.key, e.ctrlKey || e.metaKey); return; }
-        if (e.ctrlKey || e.metaKey) { togglePick(source.key); return; }
-        state.picked.clear();
-        state.anchor = source.key;
-        ctx.onOpen(source.key);
-      },
-      oncontextmenu: (e) => { e.preventDefault(); cardMenu(source, e.clientX, e.clientY); },
-      ondragstart: (e) => {
-        if (lasso.pending()) { e.preventDefault(); return; } // pela coluna dos ícones, marca
-        const keys = keysFor(source);
-        e.dataTransfer.setData(DND_KEYS, JSON.stringify(keys));
-        e.dataTransfer.effectAllowed = 'move';
-        el.classList.add('dragging');
-        const ghost = h('span', { class: 'org-drag-ghost' }, icon(kind.icon, 14), keys.length > 1 ? `${keys.length} fontes` : source.title);
-        document.body.append(ghost);
-        e.dataTransfer.setDragImage(ghost, 12, 12);
-        setTimeout(() => ghost.remove(), 0);
-      },
-      ondragend: () => el.classList.remove('dragging'),
-    },
-    h('span', { class: 'dv-card-icon', style: { '--kind': kind.color } },
-      h('input', { type: 'checkbox', class: 'dv-card-check', checked: on, tabindex: '-1', 'aria-hidden': 'true',
-        title: 'Marcar (para mover, fixar ou excluir várias de uma vez)',
-        onclick: (e) => { e.stopPropagation(); if (e.shiftKey) pickRange(source.key, true); else togglePick(source.key); } }),
-      icon(kind.icon, 17)),
-    h('span', { class: 'dv-card-name' },
-      h('strong', { class: 'ellipsis' }, source.title),
-      source.info.pinned ? h('span', { class: 'org-star', title: 'Fixada no topo' }, icon('star', 12)) : null),
-    h('span', { class: ['dv-state', `tone-${source.state.tone}`] }, source.state.label),
-    h('span', { class: 'dv-card-meta ellipsis' },
-      source.info.label ? [h('span', { class: 'mono org-original' }, source.name), ' · '] : null, source.meta),
-    readers ? h('span', { class: 'dv-card-readers ellipsis', title: readersText(readers, toolName) }, icon('workflow', 11), readersText(readers, toolName)) : null,
-    h('span', { class: 'dv-card-foot' },
-      h('span', { class: ['dv-card-use', !n && 'none'] }, readers && !n ? 'ainda não salva em nenhum fluxo' : usageText(source)),
-      folder ? h('span', { class: 'org-folder-pill', style: { '--folder': colorOf(folder) } }, folder.name) : null));
+  }
+  function columnsMenu(x, y) {
+    showMenu(x, y, [
+      { heading: 'Colunas' },
+      ...columnsFor(10000).slice(1).map((c) => ({
+        label: c.label, checked: !prefs.hidden.includes(c.id), disabled: !columnsFor(el.clientWidth).some((k) => k.id === c.id) && !prefs.hidden.includes(c.id),
+        title: 'Com a lista estreita, as colunas aparecem conforme a largura: arraste a divisória ou amplie a lista',
+        onSelect: () => { prefs.hidden = prefs.hidden.includes(c.id) ? prefs.hidden.filter((k) => k !== c.id) : [...prefs.hidden, c.id]; savePrefs(); redraw(); },
+      })),
+    ]);
   }
 
-  /** Aba do Excel embaixo do arquivo (spec 056, RF-5611): menor, recuada, abre o detalhe da aba. */
-  function sheetCard(sheet) {
-    const n = usesOf(sheet).length;
-    return h('button', {
-      type: 'button', dataset: { key: sheet.key },
-      class: ['dv-card-item', 'dv-sheet-item', ctx.selectedKey === sheet.key && 'active', sheet.gone && 'gone'],
-      title: sheet.gone ? `A aba ${sheet.sheet} não está mais no arquivo` : `Aba ${sheet.sheet} de ${sheet.raw.name}`,
-      onclick: () => ctx.onOpen(sheet.key),
+  // ---- marcar: a ordem é a das linhas (data_pick), igual nos Cartões e na Lista
+  bindPicker({
+    order: () => pickableKeys(rows),
+    selected: () => ctx.selectedKey,
+    changed: () => {
+      if (view === 'list') vlist.repaintPicks();
+      else {
+        for (const c of el.querySelectorAll('.dv-card-item')) {
+          const on = isPicked(c.dataset.key);
+          c.classList.toggle('picked', on);
+          c.setAttribute('aria-pressed', String(on));
+          const box = c.querySelector('.dv-card-check');
+          if (box) box.checked = on;
+        }
+      }
+      el.classList.toggle('marking', pickedCount() > 0);
+      el.querySelector('.org-picked')?.remove();
+      if (pickedCount()) el.append(pickedBar());
     },
-    h('span', { class: 'dv-sheet-branch', 'aria-hidden': 'true' }),
-    h('span', { class: 'dv-card-icon', style: { '--kind': 'var(--cat-inout)' } }, icon('table', 14)),
-    h('span', { class: 'dv-card-name' }, h('strong', { class: 'ellipsis' }, sheet.sheet)),
-    h('span', { class: ['dv-state', `tone-${sheet.state.tone}`] }, sheet.state.label),
-    h('span', { class: 'dv-card-meta ellipsis' }, sheet.meta, ' · ', h('span', { class: ['dv-card-use', !n && 'none'] }, usageText(sheet))));
+  });
+
+  /** Clique, menu e arrastar de uma fonte: o mesmo no cartão e na linha. */
+  function bindItem(node, source, { sheet = false, readers = null } = {}) {
+    node.draggable = !sheet;
+    node.title = sheet ? (source.gone ? `A aba ${source.sheet} não está mais no arquivo` : `Aba ${source.sheet} de ${source.raw.name}`)
+      : `${source.info.label ? `${source.title}\nNome original: ${source.name}` : source.name}${readers ? `\n${readersText(readers, toolName)}` : ''}\nCtrl+clique ou espaço marca; Shift+clique marca até aqui`;
+    node.addEventListener('click', (e) => {
+      if (e.target.closest('.dv-card-check')) {
+        e.stopPropagation();
+        if (e.shiftKey) pickRange(source.key, true); else togglePick(source.key);
+        return;
+      }
+      if (sheet) { ctx.onOpen(source.key); return; }
+      if (e.shiftKey) { pickRange(source.key, e.ctrlKey || e.metaKey); return; }
+      if (e.ctrlKey || e.metaKey) { togglePick(source.key); return; }
+      startAt(source.key);
+      ctx.onOpen(source.key);
+    });
+    if (sheet) return;
+    node.addEventListener('contextmenu', (e) => { e.preventDefault(); itemMenu(source, e.clientX, e.clientY); });
+    node.addEventListener('dragstart', (e) => {
+      if (lasso.pending()) { e.preventDefault(); return; } // pela coluna dos ícones, marca
+      const keys = keysFor(source.key);
+      e.dataTransfer.setData(DND_KEYS, JSON.stringify(keys));
+      e.dataTransfer.effectAllowed = 'move';
+      el.classList.add('dragging');
+      const ghost = h('span', { class: 'org-drag-ghost' }, icon(KINDS[source.kind].icon, 14), keys.length > 1 ? `${keys.length} fontes` : source.title);
+      document.body.append(ghost);
+      e.dataTransfer.setDragImage(ghost, 12, 12);
+      setTimeout(() => ghost.remove(), 0);
+    });
+    node.addEventListener('dragend', () => el.classList.remove('dragging'));
   }
 
-  function cardMenu(source, x, y) {
-    const keys = keysFor(source);
-    const pinned = keys.every((k) => allSources().find((s) => s.key === k)?.info.pinned);
+  /** Arquivar tira da vista sem excluir: os fluxos continuam lendo a fonte (RF-6642). */
+  async function archive(keys, on) {
+    unpick();
+    if (!(await changeSources(keys, { archived: on }))) return;
+    const n = keys.length;
+    toast(on ? `${n} fonte${n > 1 ? 's' : ''} arquivada${n > 1 ? 's' : ''}` : `${n} fonte${n > 1 ? 's' : ''} de volta à lista`, {
+      kind: 'success', detail: on ? 'Os fluxos continuam funcionando. Elas ficam no grupo Arquivadas, no fim da lista.' : '',
+    });
+  }
+
+  function itemMenu(source, x, y) {
+    const keys = keysFor(source.key);
+    const list = sourcesOf(keys);
+    const pinned = list.every((s) => s.info.pinned);
+    const archived = list.every((s) => s.info.archived);
     showMenu(x, y, [
       keys.length > 1 ? { heading: `${keys.length} fontes marcadas` } : { label: 'Abrir', icon: 'eye', onSelect: () => ctx.onOpen(source.key) },
       { label: pinned ? 'Desafixar' : 'Fixar no topo', icon: 'star', onSelect: () => { unpick(); changeSources(keys, { pinned: !pinned }); } },
       { label: 'Mover para…', icon: 'folder-closed', onSelect: () => showMenu(x, y, moveItems(keys, keys.length > 1 ? null : source.info.folder, unpick)) },
       keys.length > 1 ? null : { label: 'Dar um nome de exibição', icon: 'edit', onSelect: () => ctx.onOpen(source.key, { rename: true }) },
-      keys.length > 1 ? null : { label: state.picked.has(source.key) ? 'Desmarcar' : 'Marcar', icon: 'check', onSelect: () => togglePick(source.key) },
+      keys.length > 1 ? null : { label: isPicked(source.key) ? 'Desmarcar' : 'Marcar', icon: 'check', onSelect: () => togglePick(source.key) },
+      { label: archived ? 'Desarquivar' : 'Arquivar', icon: 'archive', title: archived ? 'Volta para a pasta de antes' : 'Tira da lista sem excluir: os fluxos continuam funcionando',
+        onSelect: () => archive(keys, !archived) },
       'separator',
       { label: keys.length > 1 ? `Excluir as ${keys.length} marcadas…` : 'Excluir…', icon: 'trash', danger: true, onSelect: () => removePicked(keys) },
     ].filter(Boolean));
   }
 
-  /** Soltar cartões aqui faz `onDrop(keys)`. A área acende enquanto algo passa por cima. */
-  function dropTarget(node, onDrop) {
-    node.addEventListener('dragover', (e) => {
-      if (!e.dataTransfer.types.includes(DND_KEYS)) return;
+  /** Soltar fontes (ou uma pasta) num grupo. A área acende enquanto algo passa por cima. */
+  function dropTarget(target, node) {
+    const { drop } = node;
+    const takesFolder = drop.kind === 'folder' || drop.kind === 'loose';
+    const accepts = (types) => types.includes(DND_KEYS) || (takesFolder && types.includes(DND_FOLDER));
+    target.addEventListener('dragover', (e) => {
+      if (!accepts(e.dataTransfer.types)) return;
       e.preventDefault();
+      e.stopPropagation(); // a subpasta acende, não a pasta de fora
       e.dataTransfer.dropEffect = 'move';
-      node.classList.add('drop-over');
+      target.classList.add('drop-over');
     });
-    node.addEventListener('dragleave', (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop-over'); });
-    node.addEventListener('drop', (e) => {
-      node.classList.remove('drop-over');
+    target.addEventListener('dragleave', (e) => { if (!target.contains(e.relatedTarget)) target.classList.remove('drop-over'); });
+    target.addEventListener('drop', (e) => {
+      target.classList.remove('drop-over');
+      const folderId = e.dataTransfer.getData(DND_FOLDER);
+      if (folderId && takesFolder) {
+        e.preventDefault();
+        e.stopPropagation();
+        const parent = drop.kind === 'folder' ? drop.id : '';
+        if (folderId !== parent && (folderOf(folderId)?.parent || '') !== parent) moveInto(folderId, parent);
+        return;
+      }
       const raw = e.dataTransfer.getData(DND_KEYS);
       if (!raw) return;
       e.preventDefault();
+      e.stopPropagation();
       unpick();
-      onDrop(JSON.parse(raw));
+      const keys = JSON.parse(raw);
+      const back = sourcesOf(keys).some((s) => s.info.archived) ? { archived: false } : {}; // tirar da Arquivadas
+      if (drop.kind === 'folder') changeSources(keys, { folder: drop.id, ...back });
+      else if (drop.kind === 'loose') changeSources(keys, { folder: '', ...back });
+      else if (drop.kind === 'pinned') changeSources(keys, { pinned: true, ...back });
+      else if (drop.kind === 'archived') archive(keys, true);
     });
-    return node;
+    return target;
   }
 
-  function folderMenu(folder, x, y, index) {
-    const list = folders();
-    showMenu(x, y, [
-      { label: 'Renomear ou mudar a cor', icon: 'edit', onSelect: () => folderDialog(folder, { count: countIn(folder.id) }) },
-      { label: 'Mover para cima', icon: 'arrow-up', disabled: index === 0, onSelect: () => moveFolder(folder.id, index - 1) },
-      { label: 'Mover para baixo', icon: 'arrow-down', disabled: index === list.length - 1, onSelect: () => moveFolder(folder.id, index + 1) },
-      'separator',
-      { label: 'Excluir pasta', icon: 'trash', danger: true, onSelect: () => removeFolder(folder) },
-    ]);
+  function groupMenu(node, x, y) {
+    if (node.folder) { folderMenu(node.folder, x, y, { setScope, refresh: () => ctx.refresh?.() }); return; }
+    const { flow } = node;
+    if (!flow || flow.active) return;
+    showMenu(x, y, [{ label: flow.open ? 'Ir para a aba' : 'Abrir o fluxo', icon: flow.open ? 'arrow' : 'folder',
+      onSelect: () => (flow.open ? ctx.goToTab?.(flow.tab) : ctx.openFlow?.(flow.workflow_id)) }]);
   }
 
-  const countIn = (id) => allSources().filter((s) => s.info.folder === id).length;
+  const seriesCtx = {
+    stack: async (sources) => {
+      const { placeSources, sourcesByKey } = await import('./multi_insert.js');
+      const ok = sourcesByKey(sources.map((s) => s.key));
+      if (!ok.length) { toast('Nenhum arquivo da série pode ir para o fluxo agora', { kind: 'warn' }); return; }
+      placeSources(ok, 'union');
+      for (const s of ok) markUsed(s.key);
+      ctx.showDesigner?.();
+    },
+    pick: (keys) => setPicked(keys),
+    separate: (id) => { prefs.separated = [...new Set([...prefs.separated, id])]; savePrefs(); redraw(); toast('Série separada. Para juntar de novo: menu da lista, Juntar arquivos em séries', { kind: 'info' }); },
+  };
 
-  /** Excluir pasta (RF-6101): vazia sai sem pergunta; com fontes, a escolha Só a pasta / A pasta e as fontes. */
-  async function removeFolder(folder) {
-    const inside = allSources().filter((s) => s.info.folder === folder.id);
-    if (!inside.length) { await deleteFolder(folder.id); return; }
-    await removeSourcesDialog(inside, { folder, deleteFolder: () => deleteFolder(folder.id), refresh: () => ctx.refresh?.() });
+  function setScope(id) {
+    state.scope = id;
+    unpick();
+    redraw();
+    (el.closest('.dv-list') || el).scrollTop = 0;
   }
 
   /** Excluir as marcadas (RF-6112): a mesma janela, com o que acontece com cada tipo e os fluxos afetados. */
@@ -240,198 +275,282 @@ export function organizedList(ctx) {
     if (await removeSourcesDialog(sourcesOf(keys), { refresh: () => ctx.refresh?.() })) unpick();
   }
 
-  /** Um grupo da lista. `folder`: pasta de verdade (tem menu e cor); `drop`: o que soltar aqui faz. */
-  function group({ id, title, items, color, iconName, folder = null, index = 0, drop = null, empty = null, badges = [], action = null, render = null }) {
-    const closed = prefs.collapsed.includes(id);
-    const head = h('div', { class: ['org-folder-title', folder && 'is-folder'], style: { '--folder': color } },
-      h('button', { type: 'button', class: 'org-toggle', 'aria-expanded': String(!closed), onclick: () => toggle(id),
-        title: closed ? 'Mostrar' : 'Recolher' },
-      icon(closed ? 'chevron-right' : 'chevron-down', 14),
-      h('span', { class: 'org-folder-icon' }, icon(iconName, 15)),
-      h('strong', { class: 'ellipsis' }, title),
-      badges.map(([text, tone]) => h('span', { class: ['org-flow-badge', `tone-${tone}`] }, text)),
-      h('span', { class: 'org-count' }, String(items.length))),
-      action,
-      folder ? button({ icon: 'more', title: `Opções da pasta ${folder.name}`, size: 'sm', variant: 'ghost',
-        onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); folderMenu(folder, r.left, r.bottom + 4, index); } }) : null);
-    const body = closed ? null : items.length ? items.flatMap(render || ((s) => [card(s), ...sheetChildren(s).map(sheetCard)])) : empty;
-    const section = h('section', { class: ['org-group', closed && 'closed'], dataset: { group: id } }, head, body);
-    return drop ? dropTarget(section, drop) : section;
+  // ---- Cartões
+  function card(source, readers = null) {
+    const kind = KINDS[source.kind];
+    const n = usesOf(source).length;
+    const path = prefs.mode !== 'folders' ? pathOf(source) : '';
+    const on = isPicked(source.key);
+    const hit = hitOf(source, search);
+    const node = h('div', {
+      role: 'button', tabindex: '0', dataset: { key: source.key },
+      class: ['dv-card-item', ctx.selectedKey === source.key && 'active', on && 'picked'], 'aria-pressed': String(on),
+    },
+    h('span', { class: 'dv-card-icon', style: { '--kind': kind.color } },
+      h('input', { type: 'checkbox', class: 'dv-card-check', checked: on, tabindex: '-1', 'aria-hidden': 'true',
+        title: 'Marcar (para mover, fixar, arquivar ou excluir várias de uma vez)' }),
+      icon(kind.icon, 17)),
+    h('span', { class: 'dv-card-name' },
+      h('strong', { class: 'ellipsis' }, titleWithHit(source, hit)),
+      source.info.pinned ? h('span', { class: 'org-star', title: 'Fixada no topo' }, icon('star', 12)) : null),
+    h('span', { class: ['dv-state', `tone-${source.state.tone}`] }, source.state.label),
+    h('span', { class: 'dv-card-meta ellipsis' },
+      source.info.label ? [h('span', { class: 'mono org-original' }, source.name), ' · '] : null, source.meta),
+    hitNote(hit),
+    readers ? h('span', { class: 'dv-card-readers ellipsis', title: readersText(readers, toolName) }, icon('workflow', 11), readersText(readers, toolName)) : null,
+    h('span', { class: 'dv-card-foot' },
+      h('span', { class: ['dv-card-use', !n && 'none'] }, readers && !n ? 'ainda não salva em nenhum fluxo' : usageText(source)),
+      path ? h('span', { class: 'org-folder-pill', style: { '--folder': colorOf(folderOf(source.info.folder)) }, title: path }, path) : null));
+    bindItem(node, source, { readers });
+    return node;
   }
 
-  /** Dica da primeira pasta: aparece com 5 fontes ou mais e nenhuma pasta, até a pessoa dispensar (RF-3407). */
-  function tip() {
-    const chips = [['file', 'extrato.xlsx'], ['query', 'Saldos do ERP'], ['api', 'Cotação do dia']];
-    return h('section', { class: 'org-tip' },
-      h('div', { class: 'org-tip-art', 'aria-hidden': 'true' },
-        h('div', { class: 'org-tip-chips' }, chips.map(([k, label]) => h('span', { class: 'org-tip-chip', style: { '--kind': KINDS[k].color } }, icon(KINDS[k].icon, 11), label))),
-        h('span', { class: 'org-tip-arrow' }, icon('arrow-down', 14)),
-        h('span', { class: 'org-tip-folder' }, icon('folder-closed', 14), 'Numerário', h('b', {}, '3'))),
-      h('div', { class: 'org-tip-text' },
-        h('strong', {}, 'Organize por assunto'),
-        h('p', {}, 'Junte arquivos, consultas e APIs do mesmo tema numa pasta. Os fluxos continuam iguais.')),
-      h('div', { class: 'row' },
-        button({ icon: 'plus', label: 'Criar a primeira pasta', size: 'sm', variant: 'primary', onClick: () => folderDialog() }),
-        button({ label: 'Agora não', size: 'sm', variant: 'ghost', onClick: () => { prefs.tipDone = true; savePrefs(); redraw(); } })));
+  /** Aba do Excel embaixo do arquivo (spec 056, RF-5611): menor, recuada, abre o detalhe da aba. */
+  function sheetCard(sheet) {
+    const n = usesOf(sheet).length;
+    const node = h('button', {
+      type: 'button', dataset: { key: sheet.key },
+      class: ['dv-card-item', 'dv-sheet-item', ctx.selectedKey === sheet.key && 'active', sheet.gone && 'gone'],
+    },
+    h('span', { class: 'dv-sheet-branch', 'aria-hidden': 'true' }),
+    h('span', { class: 'dv-card-icon', style: { '--kind': 'var(--cat-inout)' } }, icon('table', 14)),
+    h('span', { class: 'dv-card-name' }, h('strong', { class: 'ellipsis' }, sheet.sheet)),
+    h('span', { class: ['dv-state', `tone-${sheet.state.tone}`] }, sheet.state.label),
+    h('span', { class: 'dv-card-meta ellipsis' }, sheet.meta, ' · ', h('span', { class: ['dv-card-use', !n && 'none'] }, usageText(sheet))));
+    bindItem(node, sheet, { sheet: true });
+    return node;
   }
 
-  function toolbar() {
-    const seg = (mode, label, iconName) => h('button', {
-      type: 'button', role: 'radio', class: 'org-seg', 'aria-checked': String(prefs.mode === mode),
-      onclick: () => {
-        prefs.mode = mode; savePrefs(); redraw();
-        if (mode === 'flows') refreshTabUsage().then(redraw); // as abas como estão agora
-      },
-    }, icon(iconName, 13), label);
-    return h('div', { class: 'org-toolbar' },
-      h('div', { class: 'org-segmented', role: 'radiogroup', 'aria-label': 'Agrupar a lista' },
-        seg('folders', 'Pastas', 'folder-closed'), seg('kinds', 'Tipos', 'stack'), seg('flows', 'Fluxos', 'workflow')),
-      h('label', { class: 'org-sort', title: 'Ordenar' }, icon('sort', 13),
-        h('select', { 'aria-label': 'Ordenar fontes', onchange: (e) => { prefs.sort = e.target.value; savePrefs(); redraw(); } },
-          Object.entries(SORTS).map(([k, label]) => h('option', { value: k, selected: k === prefs.sort }, label)))));
+  function cardHead(node, extra) {
+    return h('div', { class: ['org-folder-title', node.folder && 'is-folder'], style: { '--folder': node.color } },
+      h('button', { type: 'button', class: 'org-toggle', 'aria-expanded': String(!node.closed), onclick: () => toggle(node),
+        title: node.closed ? 'Mostrar' : 'Recolher' },
+      icon(node.closed ? 'chevron-right' : 'chevron-down', 14),
+      ...extra,
+      node.alert && node.closed ? h('span', { class: 'dl-alert', title: 'Alguma fonte aqui dentro tem problema' }) : null,
+      h('span', { class: 'org-count' }, String(node.count))));
   }
 
-  function chips(base) {
-    return h('div', { class: 'org-chips', role: 'radiogroup', 'aria-label': 'Filtrar fontes' }, FILTERS.map(([k, label, ic]) => {
-      const n = base.filter(TEST[k]).length;
-      if (k !== 'all' && !n && state.filter !== k) return null;
-      return h('button', {
-        type: 'button', role: 'radio', class: ['org-chip', `org-chip-${k}`], 'aria-checked': String(state.filter === k),
-        onclick: () => { state.filter = state.filter === k ? 'all' : k; redraw(); },
-      }, ic ? icon(ic, 12) : null, label, h('b', {}, String(n)));
-    }));
+  function cardGroup(node) {
+    const { flow } = node;
+    const head = cardHead(node, [
+      h('span', { class: 'org-folder-icon' }, icon(node.icon, 15)),
+      h('strong', { class: 'ellipsis' }, node.title),
+      ...(flow ? [flow.active ? ['aberto', 'info'] : flow.open ? ['em outra aba', 'info'] : null, flow.dirty ? ['não salvo', 'warn'] : null]
+        .filter(Boolean).map(([text, tone]) => h('span', { class: ['org-flow-badge', `tone-${tone}`] }, text)) : []),
+    ]);
+    if (flow && !flow.active) {
+      head.append(button({ icon: flow.open ? 'arrow' : 'folder', label: flow.open ? 'Ir para a aba' : 'Abrir o fluxo', size: 'sm', variant: 'ghost',
+        dataset: { action: 'open-flow' }, onClick: () => (flow.open ? ctx.goToTab?.(flow.tab) : ctx.openFlow?.(flow.workflow_id)) }));
+    }
+    if (node.folder) {
+      head.append(button({ icon: 'more', title: `Opções da pasta ${node.title}`, size: 'sm', variant: 'ghost',
+        onClick: (e) => groupMenu(node, ...at(e)) }));
+      head.addEventListener('contextmenu', (e) => { e.preventDefault(); groupMenu(node, e.clientX, e.clientY); });
+      folderDrag(head, node.folder);
+    }
+    const empty = node.empty === 'loose' ? h('div', { class: 'org-empty-drop' }, 'Tudo organizado em pastas')
+      : node.empty ? h('div', { class: 'org-empty-drop' }, icon('download', 14), 'Arraste fontes para cá') : null;
+    const body = node.closed ? null : node.children.length ? node.children.flatMap(cardNode) : empty;
+    const section = h('section', { class: ['org-group', node.closed && 'closed', node.depth && 'org-sub'], dataset: { group: node.id } }, head, body);
+    return node.drop ? dropTarget(section, node) : section;
   }
 
-  /** A barra das marcadas, embaixo da lista (aparecer em cima empurraria os cartões no meio do retângulo). */
+  function cardSeries(node) {
+    const s = node.series;
+    const gaps = gapsText(s.gaps);
+    const head = cardHead(node, [
+      h('span', { class: 'org-folder-icon' }, icon('stack', 15)),
+      h('span', { class: 'org-series-name' }, h('strong', { class: 'mono ellipsis' }, s.template),
+        h('small', { class: 'ellipsis' }, `${s.items[0].label} a ${s.items.at(-1).label}`, gaps ? h('span', { class: 'dl-gaps' }, ` · ${gaps}`) : null)),
+    ]);
+    head.style.setProperty('--folder', KINDS.file.color);
+    head.append(button({ icon: 'more', title: `Opções da série ${s.template}`, size: 'sm', variant: 'ghost',
+      onClick: (e) => seriesMenu(node, ...at(e), seriesCtx) }));
+    head.addEventListener('contextmenu', (e) => { e.preventDefault(); seriesMenu(node, e.clientX, e.clientY, seriesCtx); });
+    return h('section', { class: ['org-group', 'org-series', node.closed && 'closed'], dataset: { group: node.id }, title: s.summary },
+      head, node.closed ? null : node.children.flatMap(cardNode));
+  }
+
+  function cardNode(node) {
+    if (node.type === 'group') return [cardGroup(node)];
+    if (node.type === 'series') return [cardSeries(node)];
+    if (node.type === 'new-folder') return [h('button', { type: 'button', class: 'org-new-folder', onclick: () => folderDialog() }, icon('plus', 14), 'Nova pasta')];
+    return [card(node.source, node.readers), ...node.children.map((c) => sheetCard(c.source))];
+  }
+
+  /** A barra das marcadas, embaixo da lista (aparecer em cima empurraria as fontes no meio do retângulo). */
   function pickedBar() {
-    const keys = [...state.picked];
-    const linked = sourcesOf(keys).some((s) => (s.kind === 'file' && s.raw.linked_path) || s.kind === 'folder');
+    const keys = picked();
+    const list = sourcesOf(keys);
+    const linked = list.some((s) => (s.kind === 'file' && s.raw.linked_path) || s.kind === 'folder');
+    const archived = list.length && list.every((s) => s.info.archived);
     return h('div', { class: 'org-picked', role: 'status' },
       h('strong', {}, `${keys.length} marcada${keys.length > 1 ? 's' : ''}`),
       button({ icon: 'folder-closed', label: 'Mover para', size: 'sm',
         onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.top - 4, moveItems(keys, null, unpick)); } }),
       button({ icon: 'star', label: 'Fixar', size: 'sm', onClick: () => { unpick(); changeSources(keys, { pinned: true }); } }),
+      button({ icon: 'archive', label: archived ? 'Desarquivar' : 'Arquivar', size: 'sm', dataset: { action: 'archive' }, onClick: () => archive(keys, !archived) }),
       button({ icon: 'trash', label: linked ? 'Excluir / remover vínculo' : 'Excluir', size: 'sm', variant: 'ghost', dataset: { action: 'remove' },
         onClick: () => removePicked(keys) }),
       button({ icon: 'x', title: 'Desmarcar todas (Esc)', size: 'sm', variant: 'ghost', onClick: () => setPicked([]) }));
   }
 
-  /** Por fluxo (RF-6151..6153): um grupo por fluxo que usa fontes, com as abas abertas primeiro; Sem uso no fim. */
-  function flowView(pool) {
-    const { flows, unused } = flowGroups(pool, search, matches);
-    const out = flows.map((flow) => group({
-      id: `flow:${flow.open ? `tab:${flow.tab}` : flow.workflow_id}`, title: flow.name, items: flow.items,
-      color: flow.open ? 'var(--accent)' : 'var(--text-3)', iconName: 'workflow',
-      badges: [flow.active ? ['aberto', 'info'] : flow.open ? ['em outra aba', 'info'] : null, flow.dirty ? ['não salvo', 'warn'] : null].filter(Boolean),
-      action: flow.active ? null : button({
-        icon: flow.open ? 'arrow' : 'folder', label: flow.open ? 'Ir para a aba' : 'Abrir o fluxo', size: 'sm', variant: 'ghost',
-        dataset: { action: 'open-flow' },
-        onClick: () => (flow.open ? ctx.goToTab?.(flow.tab) : ctx.openFlow?.(flow.workflow_id)),
-      }),
-      render: (it) => [card(it.source, it.readers)],
-    }));
-    if (unused.length) out.push(group({ id: 'flow:unused', title: 'Sem uso', items: unused, color: 'var(--text-3)', iconName: 'clock' }));
-    if (!out.length) out.push(h('p', { class: 'muted pad' }, 'Nenhum fluxo usa as fontes que aparecem.'));
-    return out;
+  // ---- a barra
+  function setFilters(change) {
+    state.filters = { ...state.filters, ...change };
+    unpick();
+    redraw();
   }
+  const barContext = (extra) => ({
+    ...extra, view, prefs, filters: state.filters, current: () => current,
+    setView: (v) => { prefs.view = v; savePrefs(); redraw(); },
+    setMode: (mode) => { prefs.mode = mode; savePrefs(); redraw(); if (mode === 'flows') refreshTabUsage().then(redraw); }, // as abas como estão agora
+    setSort: (sort, invert = false) => sortBy(sort, invert),
+    collapseAll: (closed) => { setAllClosed(groupIds(extra.tree), closed); redraw(); },
+    toggleSeries: () => { prefs.series = !prefs.series; if (prefs.series) prefs.separated = []; savePrefs(); redraw(); },
+    showTip: () => { prefs.tipDone = false; savePrefs(); redraw(); },
+    setFilters,
+    clearFilters: () => setFilters({ ...noFilters(), archived: state.filters.archived }),
+  });
 
-  function groups(sources, narrowed) {
-    const pinned = sources.filter((s) => s.info.pinned);
-    const rest = state.filter === 'pinned' ? [] : sources.filter((s) => !s.info.pinned);
-    const out = [];
-    if (pinned.length) {
-      out.push(group({ id: 'pinned', title: 'Fixadas', items: pinned, color: 'var(--warn)', iconName: 'star',
-        drop: (keys) => changeSources(keys, { pinned: true }) }));
+  function suggestion(all, narrowed) {
+    if (narrowed || state.scope || state.suggest === 'off') return null;
+    const stale = staleSources(all);
+    if (stale.length < SUGGEST_MIN) return null;
+    if (state.suggest !== 'on') {
+      if (Date.now() - (prefs.suggestedAt || 0) < SUGGEST_EVERY) return null;
+      state.suggest = 'on'; // fica nesta sessão até a pessoa decidir; a próxima, só daqui a uma semana
+      prefs.suggestedAt = Date.now();
+      savePrefs();
     }
-    const newFolder = () => h('button', { type: 'button', class: 'org-new-folder', onclick: () => folderDialog() }, icon('plus', 14), 'Nova pasta');
-    // Sem nenhuma pasta ainda, o modo Pastas continua agrupando por tipo, como antes, e oferece a primeira pasta.
-    if (prefs.mode === 'kinds' || !folders().length) {
-      for (const [kind, meta] of Object.entries(KINDS)) {
-        const items = rest.filter((s) => s.kind === kind);
-        if (items.length) out.push(group({ id: `kind:${kind}`, title: meta.title, items, color: meta.color, iconName: meta.icon }));
-      }
-      if (prefs.mode === 'folders' && !narrowed) out.push(newFolder());
-      return out;
-    }
-    const known = new Set(folders().map((f) => f.id));
-    folders().forEach((folder, index) => {
-      const items = rest.filter((s) => s.info.folder === folder.id);
-      if (narrowed && !items.length) return;
-      out.push(group({
-        id: folder.id, title: folder.name, items, color: colorOf(folder), iconName: 'folder-closed', folder, index,
-        drop: (keys) => changeSources(keys, { folder: folder.id }),
-        empty: h('div', { class: 'org-empty-drop' }, icon('download', 14), 'Arraste fontes para cá'),
-      }));
+    return suggestLine({
+      count: stale.length,
+      review: () => {
+        state.suggest = 'off';
+        setFilters({ state: 'unused', updated: 'old90' });
+        toast('Estas são as fontes sem uso e paradas há mais de 90 dias', { kind: 'info', detail: 'Marque as que quer tirar da lista (Ctrl+A marca todas) e use Arquivar. Os fluxos não mudam.' });
+      },
+      dismiss: () => { state.suggest = 'off'; redraw(); },
     });
-    const loose = rest.filter((s) => !known.has(s.info.folder));
-    if (loose.length || !narrowed) {
-      out.push(group({
-        id: 'loose', title: 'Sem pasta', items: loose, color: 'var(--text-3)', iconName: 'stack',
-        drop: (keys) => changeSources(keys, { folder: '' }),
-        empty: h('div', { class: 'org-empty-drop' }, 'Tudo organizado em pastas'),
-      }));
-    }
-    if (!narrowed) out.push(newFolder());
-    return out;
   }
 
-  function draw(text = search) {
-    search = text;
+  function draw() {
     const all = allSources();
-    const live = new Set(all.map((s) => s.key));
-    for (const key of state.picked) if (!live.has(key)) state.picked.delete(key);
-    const base = all.filter((s) => matches(s, search));
-    if (!base.some(TEST[state.filter]) && state.filter !== 'all') state.filter = 'all';
-    const sources = base.filter(TEST[state.filter]).sort(ORDER[prefs.sort]);
-    const pool = all.filter(TEST[state.filter]).sort(ORDER[prefs.sort]); // Por fluxo: a busca acha também pelo fluxo
-    const narrowed = Boolean(search.trim()) || state.filter !== 'all';
-    const showTip = prefs.mode === 'folders' && !folders().length && all.length >= 5 && !prefs.tipDone && !narrowed;
-    el.replaceChildren(...[
-      toolbar(),
-      chips(base),
-      showTip ? tip() : null,
-      h('div', { class: 'dv-groups' }, prefs.mode === 'flows' ? flowView(pool)
-        : sources.length ? groups(sources, narrowed) : h('p', { class: 'muted pad' }, 'Nenhuma fonte encontrada.')),
-      state.picked.size ? pickedBar() : null,
+    prune(new Set(all.map((s) => s.key)));
+    if (state.scope && !folderOf(state.scope)) state.scope = null;
+    const scoped = state.scope ? sourcesIn(folders(), all, state.scope) : all;
+    const query = search.trim();
+    const searched = query ? scoped.filter((s) => hitOf(s, search)) : scoped;
+    const f = state.filters;
+    if (f.state !== 'all' && !applyFilters(searched, { ...noFilters(), state: f.state, archived: f.archived }, filterDeps).length) {
+      state.filters = { ...f, state: 'all' }; // a situação ficou vazia (a última fonte com problema foi resolvida)
+    }
+    const filters = state.filters;
+    const cmp = comparator(prefs.sort, prefs.dir, sortDeps);
+    const passed = applyFilters(searched, filters, filterDeps).sort(cmp);
+    const main = passed.filter((s) => !s.info.archived);
+    const narrowed = Boolean(query) || activeCount(filters) > 0;
+    const archivedAll = scoped.filter((s) => s.info.archived);
+    const archived = state.scope ? [] : filters.archived ? passed.filter((s) => s.info.archived) : narrowed ? [] : archivedAll.sort(cmp);
+    const o = {
+      mode: prefs.mode, folders: folders(), kinds: KINDS, colorOf, problem: hasProblem, sheetsOf: sheetChildren,
+      // buscando com Incluir arquivadas, o grupo Arquivadas abre sozinho: o que a busca achou fica à vista
+      closed: (id, byDefault) => (id === 'archived' && filters.archived && narrowed ? false : isClosed(id, byDefault)),
+      narrowed, scope: state.scope, pinnedOnly: filters.state === 'pinned', series: { off: !prefs.series, separated: prefs.separated }, archived,
+    };
+    const tree = prefs.mode === 'flows'
+      ? flowTree(flowGroups(applyFilters(scoped, filters, filterDeps).filter((s) => !s.info.archived).sort(cmp), search, (s, q) => !q.trim() || Boolean(hitOf(s, q))), o)
+      : buildTree(main, o);
+    rows = flatten(tree);
+    view = viewOf(all.length);
+    cols = view === 'list' ? columnsFor(el.clientWidth || 300, prefs.hidden) : columnsFor(0);
+    el.classList.toggle('dl-list-mode', view === 'list');
+    el.style.setProperty('--dl-cols', gridOf(cols));
+
+    current = barContext({ tree, counts: countsOf(searched, filters, archivedAll.length), narrowed, shown: main.length, total: scoped.filter((s) => !s.info.archived).length, active: activeCount(filters) });
+    controls.replaceChildren(...viewControls(current));
+    barRest.replaceChildren(...[
+      filterRow(current),
+      countLine(current),
+      view === 'list' && cols.length > 1 && rows.length ? headerRow({ columns: () => cols, sort: sortCtx(), sortBy, columnsMenu }) : null,
     ].filter(Boolean));
-    el.classList.toggle('marking', state.picked.size > 0);
+
+    const recent = narrowed || state.scope ? [] : recentKeys().map((k) => all.find((s) => s.key === k)).filter((s) => s && !s.info.archived).slice(0, RECENT_MAX);
+    const showTip = prefs.mode === 'folders' && !folders().length && all.length >= 5 && !prefs.tipDone && !narrowed;
+    const scopePath = state.scope ? folderChain(folders(), state.scope) : [];
+    const empty = h('p', { class: 'muted pad' }, prefs.mode === 'flows' ? 'Nenhum fluxo usa as fontes que aparecem.'
+      : state.scope ? 'Nenhuma fonte nesta pasta com essa busca e esses filtros.' : 'Nenhuma fonte encontrada.');
+    const hasRows = rows.some((r) => r.type !== 'new-folder');
+    content.replaceChildren(...[
+      state.scope ? scopeBar({ path: scopePath, color: colorOf(scopePath.at(-1)), setScope }) : null,
+      recent.length ? recentStrip({
+        items: recent, closed: prefs.recentClosed, selectedKey: ctx.selectedKey, onOpen: (key) => ctx.onOpen(key),
+        toggle: () => { prefs.recentClosed = !prefs.recentClosed; savePrefs(); redraw(); },
+      }) : null,
+      showTip ? tipLine({ newFolder: () => folderDialog(), closeTip: () => { prefs.tipDone = true; savePrefs(); redraw(); } }) : null,
+      suggestion(all, narrowed),
+      view === 'list' ? (hasRows ? vlist.body : empty) : h('div', { class: 'dv-groups' }, hasRows ? tree.flatMap(cardNode) : [empty, ...tree.flatMap(cardNode)]),
+      pickedCount() ? pickedBar() : null,
+    ].filter(Boolean));
+    if (view === 'list') vlist.setRows(rows);
+    el.classList.toggle('marking', pickedCount() > 0);
   }
 
-  // Segurar e arrastar pela coluna dos ícones ou pelo espaço entre os cartões desenha o retângulo; pelo nome, a fonte
-  // vai para uma pasta, como antes.
+  // A largura muda (divisória, Lista ampliada, janela): as colunas acompanham.
+  let lastWidth = 0;
+  new ResizeObserver(() => {
+    const w = el.clientWidth;
+    if (view !== 'list' || !w || Math.abs(w - lastWidth) < 4) return;
+    lastWidth = w;
+    if (columnsFor(w, prefs.hidden).length !== cols.length) redraw(); else vlist.paint();
+  }).observe(el);
+
+  // Segurar e arrastar pela coluna dos ícones ou pelo espaço entre as fontes desenha o retângulo; pelo nome, a fonte
+  // vai para uma pasta, como antes. Na Lista, o retângulo conta as linhas pela posição, mesmo as que não estão desenhadas.
   const lasso = attachLasso(el, {
-    items: cards, field: 'key', get: () => [...state.picked], set: (keys) => { keyboard.anchor = null; setPicked(keys); },
-    canStart: (e) => Boolean(e.target.closest('.dv-card-icon')) || (Boolean(e.target.closest('.dv-groups'))
-      && !e.target.closest('.dv-card-item, .org-folder-title, .org-new-folder, .org-tip, button, input, select')),
+    items: () => [...el.querySelectorAll('.dv-card-item:not(.dv-sheet-item)')], field: 'key',
+    hits: (rect) => (view === 'list' ? vlist.hits(rect, el) : null),
+    get: () => picked(), set: (keys) => setPicked(keys),
+    canStart: (e) => Boolean(e.target.closest('.dv-card-icon')) || (Boolean(e.target.closest('.dv-groups, .dl-body'))
+      && !e.target.closest('.dv-card-item, .dl-row, .org-folder-title, .org-new-folder, .org-tip, button, input, select')),
     stopNative: true,
   });
 
   el.addEventListener('keydown', (e) => {
-    if (e.target.matches?.('input, select, textarea')) return;
-    if (e.key === 'Escape' && state.picked.size) { e.stopPropagation(); setPicked([]); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { // todas as que aparecem, com a busca e o filtro
-      e.preventDefault();
-      keyboard.anchor = null;
-      setPicked(keysOnScreen());
+    if (e.target.matches?.('input, select, textarea')) {
+      if (e.key === 'ArrowDown' && e.target === input) { e.preventDefault(); focusKey(rows.find((r) => r.type === 'source')?.key); } // da busca para a lista
       return;
     }
-    const here = e.target.closest?.('.dv-card-item');
+    if (e.key === 'Escape' && pickedCount()) { e.stopPropagation(); setPicked([]); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { // todas as que aparecem, com a busca e os filtros
+      e.preventDefault();
+      setPicked(pickableKeys(rows));
+      return;
+    }
+    const here = e.target.closest?.('.dv-card-item, .dl-item');
     if (!here) return;
-    const all = [...el.querySelectorAll('.dv-card-item')].map((c) => c.dataset.key);
-    const at = all.indexOf(here.dataset.key);
+    const keys = rows.filter((r) => r.type === 'source' || r.type === 'sheet').map((r) => r.key);
+    const pos = keys.indexOf(here.dataset.key);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // as setas andam entre as fontes; com Shift, marcam
       e.preventDefault();
-      const to = all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
-      if (e.shiftKey) setPicked(rangeFrom(keyboard, keysOnScreen(), here.dataset.key, to, [...state.picked]));
-      else keyboard.anchor = null;
-      focusCard(to);
-    } else if (e.key === ' ' && !here.classList.contains('dv-sheet-item')) { // espaço marca e desmarca
+      const to = keys[Math.max(0, Math.min(keys.length - 1, pos + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (e.shiftKey) pickByKeyboard(here.dataset.key, to); else resetKeyboard();
+      focusKey(to);
+    } else if (e.key === ' ' && !here.classList.contains('dv-sheet-item') && !here.classList.contains('dl-sheet')) { // espaço marca e desmarca
       e.preventDefault();
       togglePick(here.dataset.key);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       here.click();
-    } else if (e.key !== 'Shift') keyboard.anchor = null;
+    } else if (e.key !== 'Shift') resetKeyboard();
   });
+
+  function focusKey(key) {
+    if (!key) return;
+    if (view === 'list') vlist.focusKey(key);
+    else el.querySelector(`.dv-card-item[data-key="${CSS.escape(key)}"]`)?.focus();
+  }
+
   return { el, draw };
 }

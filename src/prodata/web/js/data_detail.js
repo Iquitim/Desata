@@ -24,6 +24,7 @@ import { columnQuality, stat } from './data_stats.js';
 import { icon } from './icons.js';
 import { brand } from './brand.js';
 import { shareButton } from './team_definitions.js';
+import { markUsed } from './data_prefs.js';
 
 /** Abre outra fonte na vista Dados (o arquivo de uma aba, ou uma aba do arquivo), sem importar a vista. */
 const openInData = (key) => emit('data:open', key);
@@ -129,7 +130,7 @@ function editorPane(source, ctx) {
 }
 
 function actionsFor(source, ctx) {
-  const add = (fn) => () => { fn(); ctx.showDesigner(); };
+  const add = (fn) => () => { fn(); markUsed(source.key); ctx.showDesigner(); }; // entra nas Recentes (spec 066)
   const replace = h('input', { type: 'file', hidden: true,
     onchange: (e) => { uploadFiles([...e.target.files], { overwrite: true }).then(ctx.refresh); e.target.value = ''; } });
   const list = {

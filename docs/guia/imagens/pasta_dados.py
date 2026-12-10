@@ -44,7 +44,7 @@ def part_folder_source(pg: Any, tmp: Path, shot: Callable[..., None]) -> None:
     main = pg.locator(".dv-main").bounding_box()
     shot(pg, "dados-pasta", clip={**main, "height": min(main["height"], 900)})
 
-    pg.locator(".dv-list-head button").click()
+    pg.locator(".dv-list-head .btn-primary").click()
     pg.locator(".menu .menu-item", has_text="Pasta de arquivos").click()
     pg.wait_for_selector(".fd-editor")
     form = pg.locator(".fd-form")

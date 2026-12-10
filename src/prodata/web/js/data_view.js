@@ -15,10 +15,12 @@ import { addPublicNode } from './public_data_box.js';
 import { refreshSaved } from './public_news.js';
 import { PUBLIC_PREFIX, publicSavedDetail, publicSection, savePublic } from './public_saved.js';
 import { sourceDetail } from './data_detail.js';
+import { refreshCatalog, scanCatalogOnce } from './data_catalog.js';
 import { markOpened, organizedList } from './data_folders.js';
+import { prefs, savePrefs } from './data_prefs.js';
 import { refreshTabUsage } from './flow_usage.js';
 import { switchTab } from './tabs.js';
-import { findSource, KINDS, refreshUsage, usesOf } from './data_sources.js';
+import { allSources, findSource, KINDS, refreshUsage, usesOf } from './data_sources.js';
 import { accept, linkFile, refreshDatasets, uploadFiles } from './datasets.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -28,7 +30,12 @@ import { refreshTeamDefinitions, teamDetail, teamSection } from './team_definiti
 import { on, store } from './store.js';
 import { confirmDialog, showMenu, toast, toastError } from './ui.js';
 
-const ui = { key: null, tab: 'overview', search: '', creating: null, rename: false, pdfDoc: null };
+// `wide`: a Lista ampliada (spec 066, RF-6603): 'auto' amplia sem fonte aberta e com 20 fontes ou mais; 'on' e 'off'
+// são a escolha da pessoa, até ela abrir outra fonte.
+const ui = { key: null, tab: 'overview', search: '', creating: null, rename: false, pdfDoc: null, wide: 'auto' };
+const WIDE_FROM = 20;
+const MIN_LIST = 260;
+const MIN_MAIN = 420;
 let root = null;
 let handlers = { openFlow: async () => {}, showDesigner: () => {} };
 const fileInput = h('input', { type: 'file', multiple: true, hidden: true,
@@ -93,31 +100,88 @@ function addMenu(e) {
 /** Abrir pela lista: lembra para "Mais recentes" e, se pedido, já põe o título em edição. */
 function openFromList(key, opts = {}) {
   markOpened(key);
+  ui.wide = 'auto';
   openInData(key, ui.key === key ? ui.tab : 'overview');
   ui.rename = Boolean(opts.rename);
   renderDataView();
 }
 
+/** A Lista ampliada está valendo agora? */
+function isWide() {
+  if (ui.wide !== 'auto') return ui.wide === 'on';
+  return !ui.key && !ui.creating && allSources().length >= WIDE_FROM;
+}
+
+function setWide(on) {
+  ui.wide = on ? 'on' : 'off';
+  renderDataView();
+}
+
 function listPane() {
+  const wide = isWide();
   const list = organizedList({
     selectedKey: ui.key, onOpen: openFromList, refresh: afterChange,
     openFlow: (workflowId) => handlers.openFlow(workflowId), // Por fluxo (spec 061)
     goToTab: (i) => { switchTab(i); handlers.showDesigner(); },
+    showDesigner: () => handlers.showDesigner(),
+    search: ui.search, onSearch: (text) => { ui.search = text; },
+    wide, setWide,
   });
-  const search = h('input', {
-    type: 'search', class: 'input input-search', placeholder: 'Buscar fonte, pasta, responsável ou fluxo', 'aria-label': 'Buscar fontes', value: ui.search,
-    oninput: (e) => { ui.search = e.target.value; list.draw(ui.search); },
-  });
-  list.draw(ui.search);
-  return h('aside', { class: 'dv-list' },
+  const aside = h('aside', { class: ['dv-list', !wide && prefs.width && 'sized'], style: !wide && prefs.width ? { '--dv-list-w': `${prefs.width}px` } : null },
     h('div', { class: 'dv-list-head' },
-      h('div', {}, h('h1', {}, 'Seus dados'), h('p', {}, 'Valem para todos os fluxos deste computador')),
-      button({ icon: 'plus', label: 'Adicionar', variant: 'primary', onClick: addMenu })),
-    missingSection(), downloadsSection(), search, list.el, // downloads do CNPJ (spec 049)
+      h('div', { title: 'Valem para todos os fluxos deste computador' }, h('h1', {}, 'Seus dados'), h('p', {}, 'Valem para todos os fluxos deste computador')),
+      h('div', { class: 'row' },
+        button({ icon: wide ? 'minimize' : 'maximize', title: wide ? 'Voltar a lista para o lado (Esc)' : 'Ampliar a lista: todas as colunas na tela',
+          variant: 'ghost', dataset: { action: 'wide' }, 'aria-pressed': String(wide), onClick: () => setWide(!wide) }),
+        button({ icon: 'plus', label: 'Adicionar', variant: 'primary', onClick: addMenu }))),
+    missingSection(), downloadsSection(), list.el); // downloads do CNPJ (spec 049)
+  list.draw();
+  aside.append(...[
     // fontes do catálogo Dados públicos guardadas com as escolhas (spec 049)
     publicSection({ selectedKey: ui.key, onOpen: (key) => { ui.key = key; ui.creating = null; renderDataView(); } }),
     // espaço da equipe (spec 048): as definições compartilhadas, numa pasta por espaço
-    teamSection({ selectedKey: ui.key, onOpen: (key) => { ui.key = key; ui.creating = null; renderDataView(); } }), fileInput);
+    teamSection({ selectedKey: ui.key, onOpen: (key) => { ui.key = key; ui.creating = null; renderDataView(); } }), fileInput].filter(Boolean));
+  return aside;
+}
+
+/** A divisória entre a lista e o detalhe (RF-6602): arrastar muda a largura, que fica lembrada; duplo clique volta. */
+function splitter() {
+  const clamp = (w) => Math.round(Math.max(MIN_LIST, Math.min(w, (root?.clientWidth || 1200) - MIN_MAIN)));
+  const apply = (w) => {
+    const aside = root.querySelector('.dv-list');
+    aside.classList.toggle('sized', Boolean(w));
+    if (w) aside.style.setProperty('--dv-list-w', `${w}px`);
+    else aside.style.removeProperty('--dv-list-w');
+  };
+  const save = (w) => { prefs.width = w; savePrefs(); apply(w); };
+  const el = h('div', {
+    class: 'dv-divider', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Largura da lista',
+    title: 'Arraste para alargar a lista e ver mais colunas. Duplo clique volta ao tamanho de sempre',
+    ondblclick: () => save(0),
+    onkeydown: (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const now = root.querySelector('.dv-list').getBoundingClientRect().width;
+      save(clamp(now + (e.key === 'ArrowRight' ? 32 : -32)));
+    },
+    onpointerdown: (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const left = root.getBoundingClientRect().left;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+      const move = (ev) => apply(clamp(ev.clientX - left));
+      const up = (ev) => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        el.classList.remove('dragging');
+        save(clamp(ev.clientX - left));
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+    },
+  });
+  return el;
 }
 
 /** Primeira vez, ou nenhuma fonte escolhida: explica os tipos de fonte e leva a cada um (RF-2809). */
@@ -256,7 +320,9 @@ export function renderDataView() {
       : selected ? sourceDetail(selected, ctx) : welcome();
   ui.rename = false;
   ui.pdfDoc = null;
-  root.replaceChildren(listPane(), h('main', { class: 'dv-main' }, main));
+  const wide = isWide();
+  root.classList.toggle('dv-wide', wide);
+  root.replaceChildren(...[listPane(), wide ? null : splitter(), h('main', { class: 'dv-main', hidden: wide }, main)].filter(Boolean));
   // A pasta Dados públicos fica no fim da lista: a fonte aberta aparece à vista, sem a pessoa procurar.
   if (pub) root.querySelector('.pd-saved .team-def-item.selected')?.scrollIntoView({ block: 'nearest' });
 }
@@ -273,6 +339,7 @@ function refreshKeepingEditor() {
   const fresh = listPane();
   root.replaceChild(fresh, list);
   fresh.scrollTop = scroll;
+  fresh.querySelector('.dl-body') && fresh.dispatchEvent(new Event('scroll')); // a Lista desenha as linhas da rolagem certa
 }
 
 export function initDataView(el, opts) {
@@ -281,8 +348,15 @@ export function initDataView(el, opts) {
   initPortable(); // o que falta neste computador, para o fluxo aberto (spec 040)
   for (const event of ['datasets', 'queries', 'apis', 'connections', 'constants', 'organization', 'folders']) on(event, () => refreshKeepingEditor());
   on('public-saved', () => renderDataView()); // pasta Dados públicos (spec 049)
+  // Esc fora da lista também volta da Lista ampliada (dentro dela, a lista trata antes: desmarcar vem primeiro).
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || store.view !== 'data' || e.defaultPrevented || !isWide() || ui.wide === 'off') return;
+    if (e.target.closest?.('.menu, dialog, input, textarea, select') || document.querySelector('dialog[open]')) return;
+    setWide(false);
+  });
   on('data:open', (key) => { openInData(key); renderDataView(); }); // o detalhe de uma aba abre o arquivo, e vice-versa (spec 056)
   on('pdfs', () => refreshKeepingEditor());
+  on('catalog', () => refreshKeepingEditor()); // as colunas e as linhas das fontes (spec 066)
   on('numbers', () => refreshKeepingEditor());
   on('sources', () => refreshKeepingEditor()); // o que falta neste computador (spec 040)
 }
@@ -290,6 +364,7 @@ export function initDataView(el, opts) {
 /** Ao entrar na vista: dados de uso frescos, porque outro fluxo pode ter sido salvo. */
 export async function showDataView() {
   renderDataView();
-  await Promise.all([refreshUsage(), refreshTeamDefinitions(), refreshSaved(), refreshTabUsage()]); // as abas: Por fluxo (spec 061)
+  await Promise.all([refreshUsage(), refreshTeamDefinitions(), refreshSaved(), refreshTabUsage(), refreshCatalog()]); // as abas: Por fluxo (spec 061)
+  scanCatalogOnce(); // os arquivos que mudaram são lidos em segundo plano (spec 066)
   renderDataView();
 }

@@ -133,9 +133,10 @@ export async function runRemoval(sources, onProgress = () => {}) {
 
 /**
  * A janela da exclusão em grupo. `folder`: excluir a pasta também, com a escolha Só a pasta / A pasta e as fontes
- * (RF-6101). `deleteFolder()` exclui a pasta; `refresh()` atualiza as listas. Devolve true se algo mudou.
+ * (RF-6101). `deleteFolder()` exclui a pasta; `refresh()` atualiza as listas. `subfolders`: quantas subpastas saem
+ * junto (spec 066); as fontes contadas são as de todos os níveis. Devolve true se algo mudou.
  */
-export function removeSourcesDialog(sources, { folder = null, deleteFolder = async () => {}, refresh = async () => {} } = {}) {
+export function removeSourcesDialog(sources, { folder = null, deleteFolder = async () => {}, refresh = async () => {}, subfolders = 0 } = {}) {
   const { own, others } = splitRemovable(sources);
   return new Promise((resolve) => {
     let changed = false;
@@ -151,7 +152,8 @@ export function removeSourcesDialog(sources, { folder = null, deleteFolder = asy
       h('input', { type: 'radio', name: 'rm-choice', value, checked: value === choice, onchange: () => pick(value) }),
       h('span', {}, h('strong', {}, title), h('small', {}, help)));
     const choices = folder ? h('div', { class: 'rm-choices', role: 'radiogroup', 'aria-label': 'O que excluir' },
-      option('folder', 'Só a pasta', `As ${plural(own.length, 'fonte volta', 'fontes voltam')} para "Sem pasta". Nenhuma fonte é apagada e nenhum fluxo muda.`),
+      option('folder', subfolders ? `Só a pasta e ${subfolders === 1 ? 'a subpasta' : `as ${subfolders} subpastas`}` : 'Só a pasta',
+        `As ${plural(own.length, 'fonte volta', 'fontes voltam')} para "Sem pasta"${subfolders ? ', de todos os níveis' : ''}. Nenhuma fonte é apagada e nenhum fluxo muda.`),
       option('all', `A pasta e ${plural(own.length, 'fonte', 'fontes')}`, 'Cada fonte sai como no detalhe dela: veja abaixo o que acontece com cada tipo.')) : null;
     const details = h('div', { class: 'rm-details', hidden: Boolean(folder) }, summary);
     const progress = h('div', { class: 'rm-progress', hidden: true, role: 'status', 'aria-live': 'polite' });

@@ -2,6 +2,7 @@
 // Só metadados de tela, guardados neste computador: nenhum fluxo muda quando a pessoa organiza.
 
 import { api } from './api.js';
+import { canHaveChild, flatTree, pathText } from './data_tree.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { emit, store } from './store.js';
@@ -48,7 +49,10 @@ async function call(promise, failure) {
 
 export const changeSources = (keys, changes) => call(api.changeSources(keys, changes), 'Não foi possível salvar a organização');
 export const deleteFolder = (id) => call(api.deleteFolder(id), 'Não foi possível excluir a pasta');
-export const moveFolder = (id, position) => call(api.moveFolder(id, position), 'Não foi possível mover a pasta');
+/** `parent`: a nova mãe ('' é a raiz); sem ela, a pasta fica na mesma mãe e só muda de posição (spec 066). */
+export const moveFolder = (id, position, parent = null) => call(api.moveFolder(id, position, parent), 'Não foi possível mover a pasta');
+/** "Financeiro › Fechamento": o caminho da pasta, para a tela. */
+export const folderPath = (id) => (id ? pathText(folders(), id) : '');
 
 /** Id da pasta com esse nome; cria se não existir. Para agrupar fontes novas sem perguntar (spec 035). */
 export async function ensureFolder(name) {
@@ -65,10 +69,10 @@ export async function forgetSources(keys) {
 }
 
 /** Mostra como a pasta vai aparecer na lista, enquanto a pessoa digita e escolhe a cor. */
-function folderPreview(name, color, count) {
+function folderPreview(name, color, count, parent) {
   return h('div', { class: 'org-preview', style: { '--folder': FOLDER_COLORS[color].value }, 'aria-hidden': 'true' },
-    h('span', { class: 'org-preview-label' }, 'Assim ela aparece na lista'),
-    h('div', { class: 'org-folder-title' },
+    h('span', { class: 'org-preview-label' }, parent ? `Assim ela aparece dentro de ${folderPath(parent)}` : 'Assim ela aparece na lista'),
+    h('div', { class: ['org-folder-title', parent && 'org-preview-sub'] },
       h('span', { class: 'org-folder-icon' }, icon('folder-closed', 16)),
       h('strong', {}, name || 'Nome da pasta'),
       h('span', { class: 'org-count' }, String(count))));
@@ -76,9 +80,10 @@ function folderPreview(name, color, count) {
 
 /**
  * Criar ou editar uma pasta. Resolve com o id da pasta, ou null se a pessoa desistir.
- * `count`: quantas fontes vão entrar nela, para a prévia mostrar o número certo.
+ * `count`: quantas fontes vão entrar nela, para a prévia mostrar o número certo. `parent`: a pasta onde a nova fica
+ * (subpasta, spec 066).
  */
-export function folderDialog(folder = null, { count = 0 } = {}) {
+export function folderDialog(folder = null, { count = 0, parent = '' } = {}) {
   return new Promise((resolve) => {
     let color = folder?.color || Object.keys(FOLDER_COLORS)[folders().length % 5];
     let answer = null;
@@ -91,7 +96,7 @@ export function folderDialog(folder = null, { count = 0 } = {}) {
     });
     const swatches = h('div', { class: 'org-swatches', role: 'radiogroup', 'aria-label': 'Cor da pasta' });
     const draw = () => {
-      preview.replaceChildren(folderPreview(name.value.trim(), color, count));
+      preview.replaceChildren(folderPreview(name.value.trim(), color, count, folder ? '' : parent));
       swatches.replaceChildren(...Object.entries(FOLDER_COLORS).map(([key, c]) => h('button', {
         type: 'button', role: 'radio', class: 'org-swatch', title: c.label, 'aria-label': c.label,
         'aria-checked': String(key === color), style: { '--folder': c.value },
@@ -101,7 +106,7 @@ export function folderDialog(folder = null, { count = 0 } = {}) {
     const save = async () => {
       const text = name.value.trim();
       if (!text) { name.focus(); name.classList.add('invalid'); return; }
-      const org = await call(folder ? api.updateFolder(folder.id, text, color) : api.addFolder(text, color),
+      const org = await call(folder ? api.updateFolder(folder.id, text, color) : api.addFolder(text, color, parent),
         folder ? 'Não foi possível salvar a pasta' : 'Não foi possível criar a pasta');
       if (!org) return;
       answer = folder ? folder.id : org.folders.at(-1).id;
@@ -109,12 +114,13 @@ export function folderDialog(folder = null, { count = 0 } = {}) {
     };
     draw();
     const dialog = openDialog({
-      title: folder ? 'Editar pasta' : 'Nova pasta',
+      title: folder ? 'Editar pasta' : parent ? `Nova subpasta em ${folderOf(parent)?.name || ''}` : 'Nova pasta',
       size: 'sm',
       onClose: () => resolve(answer),
       body: h('div', { class: 'stack-sm org-dialog' },
-        folder ? null : h('p', { class: 'dialog-text' },
-          'Junte fontes do mesmo assunto, de qualquer tipo: arquivos, consultas, APIs e constantes. Os fluxos não mudam.'),
+        folder ? null : h('p', { class: 'dialog-text' }, parent
+          ? `Fica dentro de ${folderPath(parent)}. Use para separar por período ou por parte do assunto. Os fluxos não mudam.`
+          : 'Junte fontes do mesmo assunto, de qualquer tipo: arquivos, consultas, APIs e constantes. Os fluxos não mudam.'),
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Nome'), name),
         h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Cor'), swatches),
         preview),
@@ -135,12 +141,15 @@ export function moveItems(keys, current = null, before = () => {}) {
   const move = (folder) => { before(); return changeSources(keys, { folder }); };
   return [
     { heading: keys.length > 1 ? `Mover ${keys.length} fontes para` : 'Mover para' },
-    ...folders().map((f) => ({
-      label: f.name, icon: 'folder-closed', color: colorOf(f), disabled: f.id === current, onSelect: () => move(f.id),
+    ...flatTree(folders()).map(({ folder: f, level }) => ({ // as subpastas recuadas debaixo da mãe (spec 066)
+      label: f.name, icon: 'folder-closed', color: colorOf(f), disabled: f.id === current, indent: level - 1,
+      title: level > 1 ? folderPath(f.id) : null, onSelect: () => move(f.id),
     })),
     { label: 'Sem pasta', icon: 'x', disabled: current === '', onSelect: () => move('') },
     'separator',
     { label: 'Nova pasta…', icon: 'plus',
       onSelect: async () => { const id = await folderDialog(null, { count: keys.length }); if (id) await move(id); } },
-  ];
+    current && canHaveChild(folders(), current) ? { label: `Nova subpasta em ${folderOf(current)?.name}…`, icon: 'plus',
+      onSelect: async () => { const id = await folderDialog(null, { count: keys.length, parent: current }); if (id) await move(id); } } : null,
+  ].filter(Boolean);
 }

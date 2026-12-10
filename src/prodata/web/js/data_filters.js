@@ -72,6 +72,20 @@ export function searchHit(source, query, deps) {
   return col ? { field: 'column', text: col, start: fold(col).indexOf(text), end: fold(col).indexOf(text) + text.length } : null;
 }
 
+/** As opções do filtro Tipo, como a pessoa pensa: o Excel separado dos outros arquivos, banco junto com conexão. */
+export const FILTER_KINDS = {
+  file: 'Arquivo', excel: 'Excel', folder: 'Pasta de arquivos', pdf: 'PDF', db: 'Banco', api: 'API', jira: 'Jira',
+  const: 'Constante', public: 'Dados públicos',
+};
+
+/** Em qual opção do filtro Tipo a fonte cai. */
+export function filterKind(source) {
+  if (source.kind === 'file') return source.raw?.format === 'excel' ? 'excel' : 'file';
+  if (source.kind === 'query' || source.kind === 'conn') return 'db';
+  if (source.kind === 'jiraconn') return 'jira';
+  return source.kind;
+}
+
 /** Um conjunto de filtros vazio. */
 export const noFilters = () => ({ state: 'all', kinds: [], flows: [], updated: null, archived: false });
 
@@ -79,16 +93,18 @@ export const activeCount = (f) => (f.state !== 'all') + f.kinds.length + f.flows
 
 /**
  * As fontes que passam por todos os filtros (combinados com E; dentro de Tipo ou de Fluxo, com OU).
- * `deps`: hasProblem, isUnused, uses, updatedAt, now. As arquivadas ficam de fora, a não ser com `archived`.
+ * `deps`: hasProblem, isUnused, uses, updatedAt, now e kindOf (sem ele, o tipo da fonte). As arquivadas ficam de fora,
+ * a não ser com `archived`.
  */
 export function applyFilters(sources, filters, deps) {
   const f = { ...noFilters(), ...filters };
   const test = {
     all: () => true, problem: deps.hasProblem, unused: deps.isUnused, pinned: (s) => Boolean(s.info?.pinned),
   }[f.state] || (() => true);
+  const kindOf = deps.kindOf || ((s) => s.kind);
   return sources.filter((s) => (f.archived || !s.info?.archived)
     && test(s)
-    && (!f.kinds.length || f.kinds.includes(s.kind))
+    && (!f.kinds.length || f.kinds.includes(kindOf(s)))
     && (!f.flows.length || (deps.uses(s) || []).some((u) => f.flows.includes(u.workflow_id || u.workflow)))
     && (!f.updated || inUpdated(deps.updatedAt(s), f.updated, deps.now ?? Date.now())));
 }

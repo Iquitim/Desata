@@ -277,9 +277,11 @@ export const api = {
     const { status, ...body } = source;
     return request('POST', `/api/folders/preview?rows=${rows}`, { source: body });
   },
-  addFolder: (name, color) => request('POST', '/api/organization/folders', { name, color }),
+  addFolder: (name, color, parent = '') => request('POST', '/api/organization/folders', { name, color, parent }),
   updateFolder: (id, name, color) => request('PUT', `/api/organization/folders/${enc(id)}`, { name, color }),
-  moveFolder: (id, position) => request('POST', `/api/organization/folders/${enc(id)}/move`, { position }),
+  moveFolder: (id, position, parent = null) => request('POST', `/api/organization/folders/${enc(id)}/move`, { position, parent }),
+  sourceCatalog: () => request('GET', '/api/sources/catalog'), // colunas e linhas de cada fonte (spec 066)
+  scanCatalog: () => request('POST', '/api/sources/catalog/scan'),
   deleteFolder: (id) => request('DELETE', `/api/organization/folders/${enc(id)}`),
   changeSources: (keys, changes) => request('PUT', '/api/organization/sources', { keys, changes }),
   forgetSources: (keys) => request('POST', '/api/organization/sources/forget', { keys }),

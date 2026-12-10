@@ -146,10 +146,22 @@ def _upload(pg: Page, *names: str) -> None:
 
 
 def _data_view(pg: Page, search: str = "") -> None:
+    # os Cartões, sem juntar os arquivos numerados em séries (spec 066): estas conferências são das fontes uma a uma
+    pg.evaluate(
+        "() => import('/static/js/data_prefs.js').then((P) => { P.prefs.view = 'cards'; P.prefs.series = false; })"
+    )
     pg.locator("#viewSwitch .segment[data-view=data]").click()
     pg.locator(".org-list .dv-card-item").first.wait_for(timeout=10000)
     box = pg.locator(".dv-list input[type=search]")
     box.fill(search)
+    pg.wait_for_timeout(300)
+
+
+def _mode(pg: Page, mode: str) -> None:
+    """Agrupar por Pastas, Tipos ou Fluxos: pelo botão de agrupar e ordenar da barra (spec 066)."""
+    pg.locator(".dl-options").click()
+    pg.locator(".menu .menu-item", has_text="Agrupar por").click()
+    pg.locator(".menu.submenu .menu-item", has_text=mode).click()
     pg.wait_for_timeout(300)
 
 
@@ -293,7 +305,7 @@ def pasta(pg: Page) -> None:
     pg.locator("#viewSwitch .segment[data-view=designer]").click()
     _data_view(pg, "")
     pg.locator(".dv-list input[type=search]").fill("")
-    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title = pg.locator(f'.org-group[data-group="{folder}"] > .org-folder-title')
     title.wait_for(timeout=10000)
 
     def open_dialog():
@@ -342,7 +354,7 @@ def pasta(pg: Page) -> None:
     pg.evaluate("() => import('/static/js/organization.js').then((O) => O.refreshOrganization())")
     pg.locator("#viewSwitch .segment[data-view=designer]").click()
     _data_view(pg, "")
-    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title = pg.locator(f'.org-group[data-group="{folder}"] > .org-folder-title')
     title.locator('button[title^="Opções da pasta"]').click()
     pg.locator(".menu .menu-item", has_text="Excluir pasta").click()
     dialog = pg.locator("dialog", has_text="Excluir a pasta Lote 061 b?")
@@ -372,7 +384,7 @@ def pasta(pg: Page) -> None:
     pg.locator("#viewSwitch .segment[data-view=designer]").click()
     _data_view(pg, "")
     pg.route("**/api/datasets/p061_1.csv", lambda route: route.fulfill(status=500, json={"detail": "em uso"}))
-    title = pg.locator(f'.org-group[data-group="{folder}"] .org-folder-title')
+    title = pg.locator(f'.org-group[data-group="{folder}"] > .org-folder-title')
     title.locator('button[title^="Opções da pasta"]').click()
     pg.locator(".menu .menu-item", has_text="Excluir pasta").click()
     dialog = pg.locator("dialog", has_text="Excluir a pasta Lote 061 c?")
@@ -411,7 +423,7 @@ def por_fluxo(pg: Page) -> None:
         A.addNode('prep.filter', 320, 80, { mode: 'expression', expression: 'valor > [#f061_meta]', __label: 'Acima da meta' }); }"""
     )
     _data_view(pg, "f061")
-    pg.locator(".org-seg[role=radio]", has_text="Fluxos").click()
+    _mode(pg, "Fluxos")
     pg.wait_for_function(
         "() => document.querySelector('.org-group[data-group^=\"flow:tab:\"]')", timeout=10000
     )
@@ -434,7 +446,7 @@ def por_fluxo(pg: Page) -> None:
     foot = first.locator('.dv-card-item[data-key="file:f061_aba.csv"] .dv-card-use').inner_text()
     check("só a aba usa: o cartão não diz sem uso", foot == "ainda não salva em nenhum fluxo", foot)
     edges = pg.evaluate(
-        """() => { const s = document.querySelector('.org-sort select')?.getBoundingClientRect();
+        """() => { const s = document.querySelector('.dl-options')?.getBoundingClientRect();
         const p = document.querySelector('.dv-list')?.getBoundingClientRect();
         return s && p && s.width ? [s.right, p.right] : null; }"""
     )  # medidos juntos: a lista é redesenhada quando o uso das abas chega
@@ -478,7 +490,7 @@ def por_fluxo(pg: Page) -> None:
         "a aba de antes aparece como em outra aba, com Ir para a aba",
         other.locator('[data-action="open-flow"]').inner_text().strip() == "Ir para a aba",
     )
-    pg.locator(".org-seg[role=radio]", has_text="Pastas").click()
+    _mode(pg, "Pastas")
 
 
 CHECKS_061 = {

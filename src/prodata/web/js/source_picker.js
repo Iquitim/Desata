@@ -101,8 +101,8 @@ export function sourceCard(value, set, extras = [], { onPickMany = null } = {}) 
  * Shift+clique e a caixa de seleção marcam várias, e "Escolher N fontes" entrega as marcadas na ordem (RF-6027).
  */
 export async function openSourcePicker({ value = '', onPick, onPickMany = null, kinds = PICKABLE, title = 'Escolher a fonte' } = {}) {
-  const [{ allSources, KINDS, refreshUsage, usageText, matches }, { folders, colorOf }] = await Promise.all([
-    import('./data_sources.js'), import('./organization.js'),
+  const [{ allSources, KINDS, refreshUsage, usageText, matches }, { folders, colorOf, folderPath }, { flatTree, subtreeIds }] = await Promise.all([
+    import('./data_sources.js'), import('./organization.js'), import('./data_tree.js'),
   ]);
   await refreshUsage().catch(() => {});
   const ui = { scope: 'all', query: '', sort: 'name', view: storage(VIEW_KEY, 'list'), selected: value || null, marked: [], anchor: null };
@@ -110,17 +110,22 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
   const reload = () => { items = pickables(allSources()).filter((s) => kinds.includes(s.kind)); };
   reload();
 
+  // As arquivadas (spec 066) ficam fora das listas, num item próprio no fim; a que está na caixa aparece sempre.
+  const live = (s) => !s.info?.archived || s.value === ui.selected;
+  const inFolder = (id) => { const ids = new Set(subtreeIds(folders(), id)); return (s) => ids.has(s.info?.folder || ''); };
   const scopes = () => [
-    ['all', 'Todas as fontes', 'database', items.length],
-    ['pinned', 'Fixadas', 'star', items.filter((s) => s.info?.pinned).length],
-    ['recent', 'Recentes', 'clock', items.filter((s) => recent().includes(s.value)).length],
+    ['all', 'Todas as fontes', 'database', items.filter(live).length],
+    ['pinned', 'Fixadas', 'star', items.filter((s) => live(s) && s.info?.pinned).length],
+    ['recent', 'Recentes', 'clock', items.filter((s) => live(s) && recent().includes(s.value)).length],
   ];
   const inScope = (s) => {
+    if (ui.scope === 'archived') return Boolean(s.info?.archived);
+    if (!live(s)) return false;
     if (ui.scope === 'all') return true;
     if (ui.scope === 'pinned') return s.info?.pinned;
     if (ui.scope === 'recent') return recent().includes(s.value);
     if (ui.scope === 'nofolder') return !s.info?.folder;
-    if (ui.scope.startsWith('folder:')) return s.info?.folder === ui.scope.slice(7);
+    if (ui.scope.startsWith('folder:')) return inFolder(ui.scope.slice(7))(s); // com as subpastas
     if (ui.scope.startsWith('kind:')) return s.kind === ui.scope.slice(5);
     return true;
   };
@@ -196,18 +201,21 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
     drawMarks();
   };
 
-  const navItem = (id, text, ic, count, color = null) => h('button', {
+  const navItem = (id, text, ic, count, color = null, level = 1, title = null) => h('button', {
     type: 'button', class: ['sp-nav-item', ui.scope === id && 'active'], onclick: () => { ui.scope = id; drawNav(); drawList(); },
+    style: level > 1 ? { paddingLeft: `${8 + (level - 1) * 14}px` } : null, title, // subpasta recuada (spec 066)
   }, ic ? icon(ic, 14) : h('span', { class: 'sp-dot', style: { background: color } }), h('span', { class: 'ellipsis' }, text), h('small', {}, String(count)));
   const drawNav = () => {
     const kindsHere = PICKABLE.filter((k) => kinds.includes(k) && items.some((s) => s.kind === k));
     nav.replaceChildren(...[
       ...scopes().map(([id, t, ic, n]) => navItem(id, t, ic, n)),
       folders().length ? h('div', { class: 'sp-nav-title' }, 'Pastas') : null,
-      ...folders().map((f) => navItem(`folder:${f.id}`, f.name, null, items.filter((s) => s.info?.folder === f.id).length, colorOf(f))),
-      folders().length ? navItem('nofolder', 'Sem pasta', 'folder-closed', items.filter((s) => !s.info?.folder).length) : null,
+      ...flatTree(folders()).map(({ folder: f, level }) => navItem(`folder:${f.id}`, f.name, null,
+        items.filter((s) => live(s) && inFolder(f.id)(s)).length, colorOf(f), level, level > 1 ? folderPath(f.id) : null)),
+      folders().length ? navItem('nofolder', 'Sem pasta', 'folder-closed', items.filter((s) => live(s) && !s.info?.folder).length) : null,
       h('div', { class: 'sp-nav-title' }, 'Tipos'),
-      ...kindsHere.map((k) => navItem(`kind:${k}`, KINDS[k].title, KINDS[k].icon, items.filter((s) => s.kind === k).length)),
+      ...kindsHere.map((k) => navItem(`kind:${k}`, KINDS[k].title, KINDS[k].icon, items.filter((s) => live(s) && s.kind === k).length)),
+      items.some((s) => s.info?.archived) ? navItem('archived', 'Arquivadas', 'archive', items.filter((s) => s.info?.archived).length) : null,
     ].filter(Boolean));
   };
 

@@ -75,10 +75,22 @@ def _run(pg: Any) -> None:
     pg.wait_for_timeout(600)
 
 
+def _mode(pg: Any, mode: str) -> None:
+    """Agrupar por Pastas, Tipos ou Fluxos: pelo botão de agrupar e ordenar da barra (spec 066)."""
+    pg.locator(".dl-options").click()
+    pg.locator(".menu .menu-item", has_text="Agrupar por").click()
+    pg.locator(".menu.submenu .menu-item", has_text=mode).click()
+    pg.wait_for_timeout(300)
+
+
 def _data_view(pg: Any, search: str = "", mode: str = "Pastas") -> None:
+    # os Cartões, sem juntar os arquivos numerados em séries (spec 066): estas conferências são das fontes uma a uma
+    pg.evaluate(
+        "() => import('/static/js/data_prefs.js').then((P) => { P.prefs.view = 'cards'; P.prefs.series = false; })"
+    )
     pg.locator("#viewSwitch .segment[data-view=data]").click()
     pg.locator(".org-list .dv-card-item").first.wait_for(timeout=15000)
-    pg.locator(".org-seg[role=radio]", has_text=mode).click()
+    _mode(pg, mode)
     pg.locator(".dv-list input[type=search]").fill(search)
     pg.wait_for_timeout(600)
 
@@ -179,7 +191,7 @@ def _por_fluxo(pg: Any, shot: Shot) -> None:
     pg.locator('.org-group[data-group^="flow:tab:"]').first.wait_for(timeout=10000)
     pg.wait_for_timeout(500)
     _list_shot(pg, shot, "dados-por-fluxo")
-    pg.locator(".org-seg[role=radio]", has_text="Pastas").click()
+    _mode(pg, "Pastas")
     pg.locator(".dv-list input[type=search]").fill("")
     pg.locator("#viewSwitch .segment[data-view=designer]").click()
     pg.wait_for_timeout(300)
