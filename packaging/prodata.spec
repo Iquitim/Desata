@@ -58,8 +58,18 @@ hiddenimports = (
     + _stdlib()  # biblioteca padrão para a caixa Python (spec 065)
     + collect_submodules("pandas")  # entradas e saídas em pandas na caixa Python (spec 065)
     + collect_submodules("pip")  # instalar bibliotecas extras, só rodas (spec 065)
+    + collect_submodules("msal")  # login da Microsoft para o Fabric (spec 064)
+    + collect_submodules("mssql_python") + ["mssql_py_core", "mssql_python_odbc"]  # SQL endpoint do Fabric (spec 064)
     + ["keyring.backends.Windows", "sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes", "pyodbc"]
 )
+
+def _package_dir(name: str) -> Path:
+    import importlib.util
+
+    spec = importlib.util.find_spec(name)
+    assert spec is not None and spec.origin, name
+    return Path(spec.origin).parent
+
 
 def _runtime_dists() -> list[str]:
     """As dependências do programa, sem as de desenvolvimento, pela árvore do ``prodata`` instalado."""
@@ -94,6 +104,7 @@ datas = (
     + collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")  # versão do PDFium (spec 037)
     + collect_data_files("pip")  # certificados do pip para baixar do índice (spec 065)
     + collect_data_files("pandas")
+    + collect_data_files("mssql_python_odbc")  # licença do driver ODBC 18 que vai junto (spec 064)
     # Bibliotecas que leem a própria versão ou usam entry points (keyring acha o cofre do Windows assim).
     + [m for pkg in ("connectorx", "keyring", "polars", "duckdb", "fastexcel", "pywebview", "fastapi",
                      "uvicorn", "pydantic", "scikit-learn", "pyarrow", "xlsxwriter", "pypdfium2", "pandas", "pip", "numpy")
@@ -106,7 +117,11 @@ a = Analysis(  # noqa: F821
     # Dois pontos de entrada no mesmo pacote: a janela e a linha de comando (spec 033).
     [f"{HERE}/launcher.py", f"{HERE}/launcher_cli.py"],
     pathex=[],
-    binaries=collect_dynamic_libs("pypdfium2_raw"),  # pdfium.dll: leitor de PDF (spec 037)
+    binaries=collect_dynamic_libs("pypdfium2_raw")  # pdfium.dll: leitor de PDF (spec 037)
+    # Driver ODBC 18 do mssql-python, na mesma pasta relativa: o driver é achado por mssql_python_odbc/libs (spec 064)
+    + collect_dynamic_libs("mssql_python_odbc") + collect_dynamic_libs("mssql_python")
+    # ddbc_bindings.*.pyd é carregado pelo caminho, da pasta do próprio mssql_python (não por import)
+    + [(str(f), "mssql_python") for f in _package_dir("mssql_python").glob("ddbc_bindings*.pyd")],
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=["matplotlib", "IPython", "pytest", "mypy", "ruff", "PyInstaller"],

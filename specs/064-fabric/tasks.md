@@ -2,7 +2,7 @@
 
 Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham com a conferência nas duas marcas.
 
-- [ ] T01 Pacote: `msal` e `mssql-python` nas dependências; PyInstaller com o driver do mssql-python; tamanho medido;
+- [x] T01 Pacote: `msal` e `mssql-python` nas dependências; PyInstaller com o driver do mssql-python; tamanho medido;
   teste do congelado (driver carrega, erro de rede e não de driver) (seção H)
 - [ ] T02 Conta: `connectors/fabric_auth.py` (login de pessoa e aplicativo da organização, cache cifrado com a chave no
   cofre, Sair da conta, último uso, login vencido) e testes (RF-6401..6403)
