@@ -4,9 +4,9 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 
 - [x] T01 Pacote: `msal` e `mssql-python` nas dependências; PyInstaller com o driver do mssql-python; tamanho medido;
   teste do congelado (driver carrega, erro de rede e não de driver) (seção H)
-- [ ] T02 Conta: `connectors/fabric_auth.py` (login de pessoa e aplicativo da organização, cache cifrado com a chave no
+- [x] T02 Conta: `connectors/fabric_auth.py` (login de pessoa e aplicativo da organização, cache cifrado com a chave no
   cofre, Sair da conta, último uso, login vencido) e testes (RF-6401..6403)
-- [ ] T03 Cliente do Fabric e do OneLake, só leitura, erros do RF-6441, `fabric_address` (RF-6414), o Fabric falso e
+- [x] T03 Cliente do Fabric e do OneLake, só leitura, erros do RF-6441, `fabric_address` (RF-6414), o Fabric falso e
   os testes (RF-6441, RF-6451)
 - [ ] T04 Leitor do Delta: log e checkpoints, recursos aceitos, column mapping, deletion vectors, leitura por faixas,
   partições e estatísticas, tipos; `tests/delta_build.py` (RF-6422, RF-6423, RF-6427)
