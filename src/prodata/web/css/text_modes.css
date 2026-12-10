@@ -14,7 +14,8 @@
 .fr-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 9%, transparent); pointer-events: none; }
 .fr-band-alt { background: color-mix(in srgb, var(--cat-bi) 12%, transparent); }
 .fr-cut {
-  position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: ew-resize; touch-action: none; z-index: 1;
+  /* começa abaixo da linha dos números (4px do palco + uma linha da régua): o número fica legível */
+  position: absolute; top: calc(4px + 1.5em); bottom: 0; font-size: var(--fs-xs); width: 9px; margin-left: -4px; cursor: ew-resize; touch-action: none; z-index: 1;
   background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
 }
 .fr-cut:hover, .fr-cut:focus-visible { background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 6px, transparent 6px); }

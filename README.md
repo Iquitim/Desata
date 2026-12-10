@@ -309,11 +309,11 @@ e roda localmente.
 - **Replay analítico**: linha do tempo no dashboard, corrida de barras, bolhas, Sankey,
   destaques com critério, história em cenas, GIF por gráfico e HTML com tudo isso.
 - **Lições guiadas** no Manual, cada uma num fluxo próprio.
-- **48 ferramentas** na paleta, em 6 famílias: entrada/saída, preparação (com
+- **49 ferramentas** na paleta, em 6 famílias: entrada/saída, preparação (com
   Text To Columns, Record ID, Running Total, Multi-Row Formula, Rank e Data Quality), combinação e transformação (Join
   com saídas L/J/R, Multiple Join, Cross Tab, Transpose, Append Fields, Summarize, Union, SQL via
-  DuckDB, Fuzzy Match), conferência e reúso (Reconcile, Compare Runs, Subflow), BI (Chart, KPI Card, Venn e Table)
-  e Machine Learning (scikit-learn). Entradas sem fonte cadastrada: Text Input e Generate Rows.
+  DuckDB, Fuzzy Match, Caixa Python), conferência e reúso (Reconcile, Compare Runs, Subflow), BI (Chart, KPI Card,
+  Venn e Table) e Machine Learning (scikit-learn). Entradas sem fonte cadastrada: Text Input e Generate Rows.
 - **Conferência**: Data Quality, Reconcile (linhas, somas e distintos entre duas tabelas) e
   Compare Runs (o que mudou desde a execução anterior) podem interromper o fluxo em vez de
   gravar um número errado; o Join avisa quando a chave repetida multiplica linhas.

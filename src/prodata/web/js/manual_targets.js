@@ -56,6 +56,7 @@ export const CONTEXT = {
     'prep.formula': 'Fórmulas e cálculos',
     'prep.multi_field': 'Fórmulas e cálculos',
     'prep.multirow': 'Fórmulas e cálculos',
+    'code.python': 'Caixa Python',
     'prep.rank': 'Fórmulas e cálculos',
     'prep.running_total': 'Fórmulas e cálculos',
     'prep.datetime': 'Datas, horas e durações',

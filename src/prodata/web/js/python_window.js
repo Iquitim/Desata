@@ -46,7 +46,7 @@ function libsTab(root, start) {
   const stop = button({ icon: 'x', label: 'Parar', size: 'sm', onClick: () => state.task && api.pythonLibStop(state.task) });
   progress.append(h('div', { class: 'py-progress-head' }, icon('hourglass', 14), h('span', { class: 'py-progress-what' }), stop), logView);
   const planBox = h('div', { class: 'py-plan' });
-  const nameInput = h('input', { class: 'input', placeholder: 'rapidfuzz  ou  rapidfuzz==3.10.1', spellcheck: false, 'aria-label': 'Nome da biblioteca' });
+  const nameInput = h('input', { class: 'input mono', placeholder: 'rapidfuzz  ou  rapidfuzz==3.10.1', spellcheck: false, 'aria-label': 'Nome da biblioteca' });
 
   const run = async (what, call) => {
     if (state.task) return null;

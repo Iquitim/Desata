@@ -314,7 +314,7 @@ async function openDialogList() {
         dlg.close();
         try { await open(await api.workflow(w.id)); } catch (err) { toastError(err, 'Não foi possível abrir'); }
       },
-    }, icon('workflow', 16), h('span', { class: 'grow' }, h('strong', {}, w.name), h('small', { class: 'muted' }, ` · ${w.node_count} caixas · ${fmt.date(w.modified_at)}`),
+    }, icon('workflow', 16), h('span', { class: 'grow' }, h('strong', {}, w.name), h('small', { class: 'muted' }, ` · ${w.node_count === 1 ? '1 caixa' : `${w.node_count} caixas`} · ${fmt.date(w.modified_at)}`),
       w.description ? h('span', { class: 'wf-desc' }, w.description) : null)),
     moveButton(w, () => { items = items.filter((x) => x.id !== w.id); draw(); }),
     button({
@@ -469,7 +469,7 @@ function buildStatusbar() {
     left.replaceChildren(...[
       h('span', { class: ['status-dot', queued ? 'queued' : store.running ? 'busy' : errors ? 'error' : ex ? 'ok' : ''] }),
       store.running ? (store.progress?.cancelling && store.progress?.detail ? h('span', { class: 'status-stop-msg' }, runText) : runText)
-        : ex ? `${results.length} caixas · ${fmt.ms(ex.total_elapsed_ms)}${errors ? ` · ${errors} com erro` : ''}` : 'Pronto',
+        : ex ? `${results.length === 1 ? '1 caixa' : `${results.length} caixas`} · ${fmt.ms(ex.total_elapsed_ms)}${errors ? ` · ${errors} com erro` : ''}` : 'Pronto',
       stale ? h('span', { class: 'muted' }, `· ${store.pending.size} alterado(s) desde a execução`) : null,
       skipped && !store.running ? h('span', { class: 'status-held', title: 'Caixas antes de um ponto de cache: não precisaram executar' },
         `· ${skipped} pulada(s) pelo cache`) : null, slowestNote((id) => { select(id); revealNode(id); }),

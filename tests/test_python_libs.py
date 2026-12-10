@@ -98,6 +98,7 @@ def test_package_libraries_cannot_be_replaced(libs: PythonLibs) -> None:
 
 def test_dependency_on_other_numpy_is_refused(libs: PythonLibs, tmp_path: Path) -> None:
     wheel = _wheel(tmp_path / "rodas", "precisa_numpy", requires="numpy<1")
+    _wheel(tmp_path / "rodas", "numpy", "0.5")  # há um numpy<1 ali: só as restrições do pacote o barram
     plan = _wait(libs, libs.plan(wheel=str(wheel)))
     assert plan["estado"] == "erro"
     assert "numpy" in plan["erro"] and "não pode ser trocada" in plan["erro"], plan["erro"]
@@ -132,6 +133,9 @@ def test_box_stops_when_a_library_is_missing(tmp_path: Path) -> None:
 
     folder = tmp_path / "bibliotecas"
     assert pl_libs.missing(folder, [Library(nome="polars"), Library(nome="pandas")]) == []
+    # do pacote com o módulo de outro nome (python-dateutil → dateutil): conta pelos metadados
+    other = sorted(n for n in pl_libs.package_versions() if not pl_libs._bundled(n))
+    assert other and pl_libs.missing(folder, [Library(nome=other[0])]) == []
     absent = pl_libs.missing(folder, [Library(nome="biblioteca-inexistente", versao="3.1.5")])
     assert absent == [{"nome": "biblioteca-inexistente", "versao": "3.1.5"}]
     error = pl_libs.MissingLibraryError(absent)

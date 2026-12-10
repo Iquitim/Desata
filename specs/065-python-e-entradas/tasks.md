@@ -26,7 +26,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
   abas Bibliotecas e Códigos aprovados, faixa da abertura protegida, agendamento parado com Revisar e aprovar
   (RF-6512, RF-6514..6516, RF-6551, RF-6556)
 - [x] T10 Tela do Como ler: os modos de texto, a régua da largura fixa, Colar leiaute, a árvore do XML (RF-6541..6545)
-- [ ] T11 Testes que faltarem, prova por mutação, conferência de tela com `scripts/conferir_tela_065.py` nas duas marcas
+- [x] T11 Testes que faltarem, prova por mutação, conferência de tela com `scripts/conferir_tela_065.py` nas duas marcas
   e suíte completa (RF-6561..6563)
-- [ ] T12 Guia ("Caixa Python" e "Arquivos de texto fora do comum") com prints; manual e `contexto-ia.md` (RF-6564).
+- [x] T12 Guia ("Caixa Python" e "Arquivos de texto fora do comum") com prints; manual e `contexto-ia.md` (RF-6564).
   PDFs no fechamento da 1.0.0

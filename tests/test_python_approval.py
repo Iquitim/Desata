@@ -162,7 +162,9 @@ def test_waiting_for_approval_stops_there(runner: WorkflowRunner, approvals: Pyt
 
 def test_runner_without_approval_list_runs_nothing(runner: WorkflowRunner) -> None:
     assert runner.python_approvals is None
-    assert runner.run(_flow()).node_results["py"].status == "error"
+    result = runner.run(_flow()).node_results["py"]
+    assert result.status == "error" and "Aguardando aprovação" in (result.error or "")
+    assert result.extra["python_aprovacao"] == {"fluxo": "py_flow", "caixa": "py"}
 
 
 def test_approved_box_runs_with_named_outputs(runner: WorkflowRunner, approvals: PythonApprovals) -> None:

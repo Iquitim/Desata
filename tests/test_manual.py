@@ -44,8 +44,8 @@ def test_manual_is_generated_from_the_guide() -> None:
 
 
 def test_every_chapter_has_a_title_and_text(manual: dict[str, Any]) -> None:
-    # 32 numerados, em 7 partes (1.0.0: Datas, horas e durações), e a abertura
-    assert len(manual["chapters"]) == 33
+    # 33 numerados, em 7 partes (1.0.0: Datas, horas e durações; Caixa Python), e a abertura
+    assert len(manual["chapters"]) == 34
     assert {c["part"] for c in manual["chapters"] if c["number"]} == {
         "Parte I · Começar",
         "Parte II · Trazer dados",
