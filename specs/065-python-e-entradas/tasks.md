@@ -12,7 +12,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 - [x] T04 Aprovação: `services/python_approvals.py`, rotas, bloqueio no runner (executar, Testar, agendamento, linha
   de comando), colar caixa aprovada, pontos de atenção por `ast`, abertura protegida e testes (RF-6511..6516, RF-6536,
   RF-6557)
-- [ ] T05 Texto para o script: `ler_texto`/`ler_linhas`/`ler_bytes`, arquivos e pasta, rota do Texto do arquivo e
+- [x] T05 Texto para o script: `ler_texto`/`ler_linhas`/`ler_bytes`, arquivos e pasta, rota do Texto do arquivo e
   rota do Testar com amostra (RF-6505, RF-6531..6534)
 - [ ] T06 Bibliotecas extras: `services/python_libs.py` (instalar de índice e de `.whl`, simulação com relatório,
   recusas, listar, remover, atualizar, índice interno com senha no cofre), `bibliotecas` da caixa pela análise dos

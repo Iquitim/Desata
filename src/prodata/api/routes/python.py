@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 
 from prodata.api.deps import ServicesDep
 from prodata.domain.workflow import ID_PATTERN, Workflow
+from prodata.engine import limits, python_run
 from prodata.errors import InvalidInputError
 from prodata.services import python_approvals as pa
+from prodata.services import python_try
 
 router = APIRouter(prefix="/api/python", tags=["python"])
 
@@ -113,3 +115,42 @@ def approvals(services: ServicesDep) -> list[dict[str, Any]]:
 def revoke(req: RevokeRequest, services: ServicesDep) -> dict[str, Any]:
     """Revogar faz a caixa voltar a Aguardando aprovação (RF-6515)."""
     return {"revogados": services.python_approvals.revoke(req.fluxo, req.caixa, req.resumo)}
+
+
+class TryRequest(BaseModel):
+    workflow: Workflow
+    caixa: str
+    teste: str = Field("", max_length=64)  # identifica o teste para o Parar
+
+
+class TextRequest(BaseModel):
+    workflow: Workflow
+    caixa: str
+    caminho: str = Field(min_length=1, max_length=4000)
+    linhas: int = Field(2000, ge=1, le=2000)
+
+
+@router.post("/testar")
+def try_box(req: TryRequest, services: ServicesDep) -> dict[str, Any]:
+    """Testar com uma amostra (RF-6505, RF-6534): as saídas, as mensagens e, com arquivos, o que virou registro."""
+    try:
+        return python_try.try_box(services, req.workflow, req.caixa, req.teste)
+    except pa.PythonNotApprovedError as exc:
+        return {"ready": True, "aprovacao": False, "erro": exc.message}
+    except python_run.PythonStopped:
+        return {"ready": True, "parado": True}
+    except python_run.PythonBoxError as exc:
+        return {"ready": True, "erro": exc.message, "detalhe": exc.detail}
+    except limits.LimitExceededError as exc:
+        return {"ready": True, "erro": exc.message, **exc.extra_dict()}
+
+
+@router.post("/testar/parar")
+def stop_try(req: dict[str, str]) -> dict[str, bool]:
+    return {"parado": python_try.stop(str(req.get("teste") or ""))}
+
+
+@router.post("/texto")
+def file_text(req: TextRequest) -> dict[str, Any]:
+    """Painel Texto do arquivo (RF-6533): as primeiras linhas, a codificação e o tamanho."""
+    return python_try.file_text(req.workflow, req.caixa, req.caminho, req.linhas)
