@@ -19,6 +19,7 @@ from prodata.engine import limits, python_run, python_text
 from prodata.errors import InvalidInputError
 from prodata.forms import ui
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, group_ports, in_group, tool
+from prodata.services import python_libs
 
 MAX_INPUTS = MAX_OUTPUTS = 5
 TOOL_TYPE = "code.python"
@@ -148,6 +149,11 @@ def run_in_process(
 
         raise PythonNotApprovedError(workflow.id, node.id)
     approvals.check(workflow.id, node.id, dict(node.config))
+    libs = (
+        Path(runner.storage_dir) / "python" / "bibliotecas" if getattr(runner, "storage_dir", None) else None
+    )
+    if absent := python_libs.missing(libs, cfg.bibliotecas):  # antes do processo (RF-6556)
+        raise python_libs.MissingLibraryError(absent)
     if progress is not None:
         progress["interruptible"] = True
     mem_mb, mem_scope = limits.node_memory_limit(workflow, cfg)
@@ -160,9 +166,6 @@ def run_in_process(
             python_run.DEFAULT_TIME_S,
             "node",
         )
-    libs = (
-        Path(runner.storage_dir) / "python" / "bibliotecas" if getattr(runner, "storage_dir", None) else None
-    )
     answer = python_run.run(
         build_request(ctx, cfg, libs),
         Path(runner.cache.cache_dir),

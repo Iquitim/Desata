@@ -61,6 +61,30 @@ hiddenimports = (
     + ["keyring.backends.Windows", "sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes", "pyodbc"]
 )
 
+def _runtime_dists() -> list[str]:
+    """As dependências do programa, sem as de desenvolvimento, pela árvore do ``prodata`` instalado."""
+    import importlib.metadata as md
+    import re
+
+    seen: set[str] = set()
+    names: list[str] = []
+    todo = ["prodata"]
+    while todo:
+        name = todo.pop()
+        key = re.sub(r"[-_.]+", "-", name).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            dist = md.distribution(name)
+        except md.PackageNotFoundError:
+            continue
+        if key != "prodata":
+            names.append(dist.metadata["Name"])
+        todo += [re.split(r"[ ;<>=!~\[(]", r, maxsplit=1)[0] for r in dist.requires or [] if "extra ==" not in r]
+    return sorted(names)
+
+
 datas = (
     [d for d in collect_data_files("prodata") if not _other_brand(d[1]) and not d[0].endswith("LEIA-ME.md")]  # interface web e só a marca escolhida
     + [(str(ACTIVE), "prodata/marcas")]
@@ -74,6 +98,8 @@ datas = (
     + [m for pkg in ("connectorx", "keyring", "polars", "duckdb", "fastexcel", "pywebview", "fastapi",
                      "uvicorn", "pydantic", "scikit-learn", "pyarrow", "xlsxwriter", "pypdfium2", "pandas", "pip", "numpy")
        for m in copy_metadata(pkg)]
+    # As outras dependências do programa: a caixa Python sabe o que já vem no pacote e o pip não troca (spec 065).
+    + [m for pkg in _runtime_dists() for m in copy_metadata(pkg)]
 )
 
 a = Analysis(  # noqa: F821

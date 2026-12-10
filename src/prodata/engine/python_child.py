@@ -342,6 +342,7 @@ def execute(folder: Path) -> dict[str, Any]:
     extra = req.get("bibliotecas_pasta")
     if extra and extra not in sys.path:
         sys.path.append(extra)  # no fim: as do pacote vêm antes (RF-6552)
+        sys.dont_write_bytecode = True  # nada é gravado na pasta das bibliotecas pelo código da caixa
     files = dict(req.get("arquivos") or {})
     stdout, stderr = sys.stdout, sys.stderr
     sys.stdout = _Messages(folder / "mensagens.txt", "out")

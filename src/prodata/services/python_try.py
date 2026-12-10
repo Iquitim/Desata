@@ -22,6 +22,7 @@ from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError, NotFoundError
 from prodata.nodes.base import NodeContext, in_group
 from prodata.nodes.python_box import PythonConfig, build_request, files_of, output_name
+from prodata.services import python_libs
 
 PREVIEW_ROWS = 200
 TRY_FILES = 20  # com uma pasta e "uma vez por arquivo", o teste usa os primeiros arquivos
@@ -99,6 +100,8 @@ def try_box(services: Any, workflow: Workflow, node_id: str, token: str = "") ->
     node = python_node(workflow, node_id)
     cfg = PythonConfig.model_validate(node.config or {})
     services.python_approvals.check(workflow.id, node.id, dict(node.config))
+    if absent := python_libs.missing(_libraries(services), cfg.bibliotecas):
+        raise python_libs.MissingLibraryError(absent)
     tables = _inputs(services, workflow, node, cfg.amostra)
     if tables is None:
         return {"ready": False}

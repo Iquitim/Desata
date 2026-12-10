@@ -16,7 +16,7 @@ from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.engine import limits, python_run
 from prodata.errors import InvalidInputError
 from prodata.services import python_approvals as pa
-from prodata.services import python_try
+from prodata.services import python_libs, python_try
 
 router = APIRouter(prefix="/api/python", tags=["python"])
 
@@ -137,6 +137,8 @@ def try_box(req: TryRequest, services: ServicesDep) -> dict[str, Any]:
         return python_try.try_box(services, req.workflow, req.caixa, req.teste)
     except pa.PythonNotApprovedError as exc:
         return {"ready": True, "aprovacao": False, "erro": exc.message}
+    except python_libs.MissingLibraryError as exc:
+        return {"ready": True, "erro": exc.message, **exc.extra_dict()}
     except python_run.PythonStopped:
         return {"ready": True, "parado": True}
     except python_run.PythonBoxError as exc:

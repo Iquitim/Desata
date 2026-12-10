@@ -14,7 +14,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
   RF-6557)
 - [x] T05 Texto para o script: `ler_texto`/`ler_linhas`/`ler_bytes`, arquivos e pasta, rota do Texto do arquivo e
   rota do Testar com amostra (RF-6505, RF-6531..6534)
-- [ ] T06 Bibliotecas extras: `services/python_libs.py` (instalar de índice e de `.whl`, simulação com relatório,
+- [x] T06 Bibliotecas extras: `services/python_libs.py` (instalar de índice e de `.whl`, simulação com relatório,
   recusas, listar, remover, atualizar, índice interno com senha no cofre), `bibliotecas` da caixa pela análise dos
   `import`, Precisa de (RF-6551..6558)
 - [ ] T07 Input Data com texto: modos Uma linha por registro, Largura fixa (cortes sugeridos e leiaute colado), Blocos,

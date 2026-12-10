@@ -58,6 +58,7 @@ from prodata.services.constants import ConstantStore
 from prodata.services.organization import OrganizationStore
 from prodata.services.perf_settings import PerfSettings
 from prodata.services.python_approvals import PythonApprovals
+from prodata.services.python_libs import PythonLibs
 from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.source_catalog import SourceCatalog
@@ -183,6 +184,7 @@ def build_services(settings: Settings, *, cache_dir: Path | None = None) -> Serv
         perf=perf,
         sources=SourceCatalog(settings.storage_dir / "catalogo_fontes.json", datasets),
         python_approvals=approvals,
+        python_libs=PythonLibs(settings.storage_dir / "python", secrets),
     )
     services.runner.python_approvals = approvals  # o runner confere antes de abrir o processo (RF-6511)
     return services
