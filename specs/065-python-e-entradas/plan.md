@@ -132,17 +132,21 @@ Versão 1.0.0 · 2026-12-10 · Constituição 1.9.0 (emenda do princípio IV em 
 ## E. Bibliotecas extras (`services/python_libs.py`)
 
 - **Pasta:** `python/bibliotecas` na pasta de dados (na portátil, dentro da pasta dela, RF-6558).
-- **Instalar (RF-6551, RF-6553, RF-6555):** o `pip` roda num processo filho do próprio executável, sempre com `--target <pasta>`, `--only-binary=:all:`,
-  `--no-compile` e a versão e a plataforma do Python do programa (`--python-version`, `--platform`,
-  `--implementation cp`, `--abi`): nada é compilado nem executado na instalação. Antes de instalar, um
+- **Instalar (RF-6551, RF-6553, RF-6555):** o `pip` vendorizado roda num processo novo do próprio executável, pelo
+  mesmo mecanismo da caixa (`multiprocessing` com `spawn`, que o executável congelado já atende), com o ambiente
+  limpo de segredos. Como esse processo é o mesmo Python do programa, o `pip` só escolhe rodas compatíveis com ele;
+  `--only-binary=:all:` e `--no-compile` garantem que nada é compilado nem executado na instalação. Antes, um
   `pip install --dry-run --report` lista o que vem (nome e versão de cada uma, com as dependências, e o tamanho
-  quando o índice informa) para a confirmação; uma biblioteca sem roda para esta versão do Python ou para o Windows
-  é recusada aí, com o motivo. O `launcher` ganha o modo `--pip` só com `install` e `uninstall`. O índice vem da escolha da pessoa
-  (`--index-url`); usuário e senha do índice interno ficam no cofre e vão ao `pip` por variável de ambiente só do
-  processo filho. Um `.whl` do computador instala com `--no-index` (e `--find-links` da pasta dele, para as
-  dependências que estiverem ao lado).
-- **Recusas (RF-6552):** os nomes das bibliotecas do pacote (numpy, polars, pandas, pyarrow e as do programa) não
-  podem ser instalados nem chegar como dependência: a lista do relatório é conferida antes de instalar.
+  quando o servidor informa) para a confirmação; uma biblioteca sem roda para esta versão do Python ou para o
+  Windows é recusada aí, com o motivo e a versão do Python do programa. A instalação baixa só a lista conferida
+  (`--no-deps`, versões exatas) numa pasta de preparo, e só depois move para a pasta das bibliotecas. O índice vem da
+  escolha da pessoa (`--index-url`); usuário e senha do índice interno ficam no cofre e vão ao `pip` por variável de
+  ambiente só do processo filho. Um `.whl` do computador instala com `--no-index` (e `--find-links` da pasta dele,
+  para as dependências que estiverem ao lado).
+- **As do pacote (RF-6552):** as bibliotecas do pacote (numpy, polars, pandas, pyarrow e as do programa) entram no
+  `pip` como restrição de versão (`-c`, a versão do pacote). Uma biblioteca que precisa de outra versão delas é
+  recusada com o motivo; uma que aceita a do pacote instala sem ela, porque o processo da caixa já a tem. Pedir
+  diretamente uma do pacote (`pandas`) é recusado antes de chamar o `pip`.
 - **Listar, Remover, Atualizar:** pelos `*.dist-info` da pasta (`importlib.metadata` com o caminho da pasta, sem
   importar nada).
 - **O que o código pede (RF-6556):** análise `ast` dos `import`; o que não é da biblioteca padrão
