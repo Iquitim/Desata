@@ -8,11 +8,31 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from prodata.forms import ui
 
-FileFormat = Literal["auto", "csv", "excel", "parquet", "json", "ndjson", "arrow"]
+FileFormat = Literal[
+    "auto", "csv", "excel", "parquet", "json", "ndjson", "arrow", "lines", "fixed", "blocks", "xml", "raw"
+]
+TEXT_FORMATS = ("lines", "fixed", "blocks", "xml", "raw")  # texto fora do comum (spec 065, RF-6541)
 
 # Campos que só fazem sentido para texto delimitado / planilhas.
 _CSV = {"$format": ["csv"]}
 _TABULAR = {"$format": ["csv", "excel"]}
+_TEXT = {"$format": ["csv", "lines", "fixed", "blocks", "xml", "raw"]}
+_LINES = {"$format": ["lines", "fixed"]}
+
+
+class FixedCut(BaseModel):
+    """Uma coluna da largura fixa (spec 065, RF-6543): começa em ``inicio`` (a primeira posição é 1)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    nome: str = Field("coluna", min_length=1, max_length=120, title="Nome")
+    inicio: int = Field(1, ge=1, le=100_000, title="Começa em")
+    tamanho: int = Field(1, ge=1, le=100_000, title="Tamanho")
+    tipo: Literal["texto", "numero", "data"] = Field(
+        "texto",
+        title="Tipo",
+        json_schema_extra=ui(labels={"texto": "Texto", "numero": "Número", "data": "Data"}),
+    )
 
 
 class ReadOptions(BaseModel):
@@ -32,6 +52,11 @@ class ReadOptions(BaseModel):
                 "json": "JSON (array)",
                 "ndjson": "JSON Lines",
                 "arrow": "Arrow IPC / Feather",
+                "lines": "Uma linha por registro",
+                "fixed": "Largura fixa",
+                "blocks": "Blocos de linhas",
+                "xml": "XML",
+                "raw": "Texto bruto (para tratar com Python)",
             },
         ),
     )
@@ -55,7 +80,7 @@ class ReadOptions(BaseModel):
         title="Encoding",
         json_schema_extra=ui(
             group="Leitura",
-            show_if=_CSV,
+            show_if=_TEXT,
             labels={
                 "auto": "Automático",
                 "utf-8": "UTF-8",
@@ -100,7 +125,7 @@ class ReadOptions(BaseModel):
         title="Pular linhas iniciais",
         description="Linhas acima da tabela (título, logotipo…). No Excel, contadas desde a linha 1: "
         "cabeçalho na linha 4 → pular 3.",
-        json_schema_extra=ui(group="Leitura", show_if=_TABULAR),
+        json_schema_extra=ui(group="Leitura", show_if={"$format": ["csv", "excel", "lines", "fixed"]}),
     )
     skip_columns: int = Field(
         0,
@@ -115,6 +140,61 @@ class ReadOptions(BaseModel):
         title="Primeira linha é cabeçalho",
         description="A primeira linha depois das puladas tem os nomes das colunas.",
         json_schema_extra=ui(group="Leitura", show_if=_TABULAR),
+    )
+    lines_blank: bool = Field(
+        True, title="Pular linhas em branco", json_schema_extra=ui(group="Leitura", show_if=_LINES)
+    )
+    lines_ignore: str = Field(
+        "",
+        max_length=40,
+        title="Ignorar linhas que começam com",
+        description="Ex.: # para comentários. Os espaços do começo da linha não contam.",
+        json_schema_extra=ui(group="Leitura", show_if=_LINES, placeholder="#"),
+    )
+    lines_number: bool = Field(
+        False,
+        title="Coluna com o número da linha",
+        description="O número da linha no arquivo, contando as puladas.",
+        json_schema_extra=ui(group="Leitura", show_if=_LINES),
+    )
+    fixed_cuts: list[FixedCut] = Field(
+        default_factory=list,
+        max_length=500,
+        title="Colunas",
+        description="Cada coluna: o nome, a posição em que começa (a primeira é 1) e o tamanho. Vazio = sugerir "
+        "pelas colunas de espaço que se repetem em todas as linhas.",
+        json_schema_extra=ui(widget="list", group="Leitura", show_if={"$format": ["fixed"]}),
+    )
+    block_split: Literal["blank", "starts"] = Field(
+        "blank",
+        title="Um registro",
+        json_schema_extra=ui(
+            group="Leitura",
+            show_if={"$format": ["blocks"]},
+            labels={"blank": "Termina na linha em branco", "starts": "Começa na linha que começa com…"},
+        ),
+    )
+    block_start: str = Field(
+        "",
+        max_length=200,
+        title="Começa com",
+        json_schema_extra=ui(group="Leitura", show_if={"block_split": ["starts"], "$format": ["blocks"]}),
+    )
+    block_key: Literal["auto", ":", "="] = Field(
+        "auto",
+        title="Chave e valor separados por",
+        json_schema_extra=ui(
+            group="Leitura",
+            show_if={"$format": ["blocks"]},
+            labels={"auto": "Automático", ":": "Dois-pontos (chave: valor)", "=": "Igual (chave = valor)"},
+        ),
+    )
+    xml_element: str = Field(
+        "",
+        max_length=200,
+        title="Elemento que se repete",
+        description="Cada ocorrência vira uma linha. Vazio = o mais frequente.",
+        json_schema_extra=ui(group="Leitura", show_if={"$format": ["xml"]}),
     )
     null_values: str = Field(
         "",

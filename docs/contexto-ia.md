@@ -355,16 +355,28 @@ Lê qualquer fonte cadastrada na vista Dados: arquivos (CSV, Excel, Parquet, JSO
 Entradas: nenhuma. Saídas: `out` (Dados).
 
 - `on_new_columns` ("seguir"): Se aparecer coluna nova. Opções: `seguir`, `parar`. Vale para execuções agendadas e pela linha de comando. Uma coluna usada no fluxo que sumiu sempre para a execução antes de gravar qualquer saída
-- `format` ("auto"): Formato. Opções: `auto`, `csv`, `excel`, `parquet`, `json`, `ndjson`, `arrow`. 'auto' detecta pela extensão e pelo conteúdo
+- `format` ("auto"): Formato. Opções: `auto`, `csv`, `excel`, `parquet`, `json`, `ndjson`, `arrow`, `lines`, `fixed`, `blocks`, `xml`, `raw`. 'auto' detecta pela extensão e pelo conteúdo
 - `delimiter` ("auto"): Delimitador. Opções: `auto`, `,`, `;`, `	`, `|`. Aparece se `$format` em csv
-- `encoding` ("auto"): Encoding. Opções: `auto`, `utf-8`, `utf-8-sig`, `cp1252`, `latin-1`. Aparece se `$format` em csv
+- `encoding` ("auto"): Encoding. Opções: `auto`, `utf-8`, `utf-8-sig`, `cp1252`, `latin-1`. Aparece se `$format` em csv, lines, fixed, blocks, xml, raw
 - `decimal` ("auto"): Separador decimal. Opções: `auto`, `.`, `,`. Aparece se `$format` em csv
 - `sheet` (""): Aba. Aparece se `$format` em excel. Vazio = primeira aba
 - `sheets` ([]): Abas empilhadas. Aparece se `$format` em excel. Lê estas abas, na ordem, e junta numa tabela só, casando as colunas pelo nome. Vazio = só a aba acima
 - `sheet_column` ("aba"): Coluna com o nome da aba. Aparece se `$format` em excel. Nas abas empilhadas, diz de que aba veio cada linha
-- `skip_rows` (0): Pular linhas iniciais. De 0 a …. Aparece se `$format` em csv, excel. Linhas acima da tabela (título, logotipo…). No Excel, contadas desde a linha 1: cabeçalho na linha 4 → pular 3
+- `skip_rows` (0): Pular linhas iniciais. De 0 a …. Aparece se `$format` em csv, excel, lines, fixed. Linhas acima da tabela (título, logotipo…). No Excel, contadas desde a linha 1: cabeçalho na linha 4 → pular 3
 - `skip_columns` (0): Pular colunas iniciais. De 0 a …. Aparece se `$format` em csv, excel. Descarta as N primeiras colunas que aparecem na prévia. No Excel, colunas vazias à esquerda da tabela já são ignoradas sozinhas: só conte as que têm conteúdo
 - `has_header` (true): Primeira linha é cabeçalho. Aparece se `$format` em csv, excel. A primeira linha depois das puladas tem os nomes das colunas
+- `lines_blank` (true): Pular linhas em branco. Aparece se `$format` em lines, fixed
+- `lines_ignore` (""): Ignorar linhas que começam com. Aparece se `$format` em lines, fixed. Ex.: # para comentários. Os espaços do começo da linha não contam
+- `lines_number` (false): Coluna com o número da linha. Aparece se `$format` em lines, fixed. O número da linha no arquivo, contando as puladas
+- `fixed_cuts` ([]): Colunas. Aparece se `$format` em fixed. Cada coluna: o nome, a posição em que começa (a primeira é 1) e o tamanho. Vazio = sugerir pelas colunas de espaço que se repetem em todas as linhas
+  - `nome` ("coluna"): Nome
+  - `inicio` (1): Começa em. De 1 a 100000
+  - `tamanho` (1): Tamanho. De 1 a 100000
+  - `tipo` ("texto"): Tipo. Opções: `texto`, `numero`, `data`
+- `block_split` ("blank"): Um registro. Opções: `blank`, `starts`. Aparece se `$format` em blocks
+- `block_start` (""): Começa com. Aparece se `block_split` em starts; `$format` em blocks
+- `block_key` ("auto"): Chave e valor separados por. Opções: `auto`, `:`, `=`. Aparece se `$format` em blocks
+- `xml_element` (""): Elemento que se repete. Aparece se `$format` em xml. Cada ocorrência vira uma linha. Vazio = o mais frequente
 - `null_values` (""): Valores nulos. Aparece se `$format` em csv. Separados por vírgula, ex.: NA, NULL, -
 - `infer_schema_rows` (10000): Linhas para inferir tipos. De 0 a …. 0 = arquivo inteiro
 - `parse_dates` (true): Detectar datas. Aparece se `$format` em csv

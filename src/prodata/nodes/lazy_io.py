@@ -68,7 +68,15 @@ def input_lazy(ctx: NodeContext, cfg: InputDataConfig) -> LazyOutput:
         return _whole(ctx, cfg)
     scanned = scan_table(path, cfg, ctx.keep_alive) if path.is_file() else None
     if scanned is None:
-        return _whole(ctx, cfg)
+        whole = _whole(ctx, cfg)
+        if path.is_file() and resolve_options(path, cfg).format in (
+            "blocks",
+            "xml",
+            "raw",
+        ):  # spec 065, RF-6546
+            note = "Blocos de linhas, XML e texto bruto não leem em partes: o arquivo foi lido inteiro."
+            whole.extra = {**whole.extra, "warnings": [*whole.extra.get("warnings", []), note]}
+        return whole
     lf, notes = scanned
     rows, estimated, below = _rows_of(path, cfg)
     extra: dict[str, Any] = {

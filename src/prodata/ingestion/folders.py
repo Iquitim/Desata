@@ -22,7 +22,7 @@ import polars as pl
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from prodata.errors import ConflictError, InvalidInputError, NotFoundError
-from prodata.ingestion.detect import EXTENSIONS
+from prodata.ingestion.detect import EXTENSIONS, accepted
 from prodata.ingestion.options import ReadOptions
 
 FOLDER_PREFIX = "folder:"
@@ -58,7 +58,7 @@ def folder_files(folder: str, pattern: str) -> list[Path]:
             p
             for p in path.iterdir()
             if p.is_file()
-            and p.suffix.lower() in EXTENSIONS
+            and (p.suffix.lower() in EXTENSIONS or (wanted != "*" and accepted(p)))  # texto (spec 065)
             and not p.name.startswith("~$")  # arquivo temporário do Excel aberto
             and fnmatch.fnmatch(p.name.lower(), wanted.lower())
         ),

@@ -17,7 +17,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 - [x] T06 Bibliotecas extras: `services/python_libs.py` (instalar de índice e de `.whl`, simulação com relatório,
   recusas, listar, remover, atualizar, índice interno com senha no cofre), `bibliotecas` da caixa pela análise dos
   `import`, Precisa de (RF-6551..6558)
-- [ ] T07 Input Data com texto: modos Uma linha por registro, Largura fixa (cortes sugeridos e leiaute colado), Blocos,
+- [x] T07 Input Data com texto: modos Uma linha por registro, Largura fixa (cortes sugeridos e leiaute colado), Blocos,
   XML e Texto bruto; extensões novas e texto de extensão desconhecida; sugestão do modo; Input Folder e grande volume
   (RF-6535, RF-6541..6546)
 - [ ] T08 Tela da caixa: editor Python, painel, modelos com os arquivos de exemplo, Testar, Mensagens do script, Texto

@@ -29,7 +29,7 @@ from prodata.ingestion.options import ReadOptions
 from prodata.ingestion.readers import IDENTIFIER_DIGITS, _csv_kwargs, resolve_options
 
 CHUNK = 4 * 2**20
-SCANNABLE = ("csv", "parquet", "arrow", "ndjson")
+SCANNABLE = ("csv", "parquet", "arrow", "ndjson", "lines", "fixed")  # linhas e largura fixa: spec 065
 
 
 class Temporary:
@@ -79,9 +79,27 @@ def scan_table(
                 return _zoned(arrow_parts.scan(path)), []  # lote a lote (o scan_ipc traz as colunas inteiras)
             case "ndjson":
                 return _zoned(pl.scan_ndjson(path, infer_schema_length=opts.infer_schema_rows or None)), []
+            case "lines" | "fixed":
+                return _scan_text(path, opts, keep_alive), []
         return _scan_csv(path, opts, keep_alive)
     except (pl.exceptions.PolarsError, OSError, ValueError) as exc:
         raise InvalidInputError(f"Falha ao ler '{path.name}' como {opts.format}: {exc}") from exc
+
+
+def _scan_text(path: Path, opts: ReadOptions, keep_alive: list[object]) -> pl.LazyFrame:
+    """Uma linha por registro e largura fixa em partes (spec 065, RF-6546): o mesmo plano do modo memória."""
+    from prodata.ingestion import text_modes
+
+    source = path
+    if opts.encoding not in ("utf-8", "utf-8-sig"):
+        temporary = _to_utf8(path, opts.encoding)
+        keep_alive.append(temporary)
+        source = temporary.path
+    plan = text_modes.lines_plan(str(source), opts)
+    if opts.format == "fixed":
+        sample = text_modes.sample_lines(path, opts, 2000)
+        plan = text_modes.fixed_plan(plan, opts.fixed_cuts or text_modes.suggest_cuts(sample[:200]), sample)
+    return plan
 
 
 def _scan_csv(path: Path, opts: ReadOptions, keep_alive: list[object]) -> tuple[pl.LazyFrame, list[str]]:

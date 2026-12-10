@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from prodata.documents.sources import source_pdf_ref
 from prodata.documents.store import PdfStore
 from prodata.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
-from prodata.ingestion.detect import EXTENSIONS
+from prodata.ingestion.detect import EXTENSIONS, accepted
 from prodata.ingestion.folders import FolderSources, source_folder_id
 from prodata.ingestion.sheets import SheetChoices
 
@@ -95,11 +95,13 @@ class DatasetStore:
             raise InvalidInputError(
                 "Informe o caminho completo do arquivo, como D:\\Relatorios\\vendas.xlsx."
             )
-        if path.suffix.lower() not in EXTENSIONS:
-            allowed = ", ".join(sorted(EXTENSIONS))
-            raise InvalidInputError(f"Extensão não suportada. Use uma destas: {allowed}")
         if not path.is_file():
             raise NotFoundError(f"Arquivo não encontrado: {path}")
+        if not accepted(path):  # extensão conhecida, ou um arquivo de texto (spec 065, RF-6541)
+            allowed = ", ".join(sorted(EXTENSIONS))
+            raise InvalidInputError(
+                f"Extensão não suportada, e o arquivo não é de texto. Use uma destas: {allowed}, ou um arquivo de texto."
+            )
         label = sanitize_filename(name or path.name)
         if Path(label).suffix.lower() != path.suffix.lower():
             label = Path(label).stem + path.suffix.lower()
@@ -134,7 +136,7 @@ class DatasetStore:
         return linked, skipped
 
     def _info(self, name: str, path: Path, *, linked: bool) -> DatasetInfo:
-        fmt = EXTENSIONS.get(path.suffix.lower(), "csv")
+        fmt = EXTENSIONS.get(path.suffix.lower(), "lines")  # extensão desconhecida: texto (spec 065)
         try:
             stat = path.stat()
         except OSError:

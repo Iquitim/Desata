@@ -15,7 +15,7 @@ from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError
 from prodata.ingestion import detect, mixed, temporal
-from prodata.ingestion.options import ReadOptions
+from prodata.ingestion.options import TEXT_FORMATS, ReadOptions
 from prodata.ingestion.sheets import sheet_names
 
 PREVIEW_BYTES = 8 * 1024 * 1024
@@ -27,6 +27,8 @@ def resolve_options(path: Path, options: ReadOptions) -> ReadOptions:
     """Substitui todos os valores ``auto`` pelo que foi detectado no arquivo."""
     fmt = detect.detect_format(path) if options.format == "auto" else options.format
     resolved = options.model_copy(update={"format": fmt})
+    if fmt in TEXT_FORMATS and options.encoding == "auto":
+        return resolved.model_copy(update={"encoding": detect.detect_encoding(detect.read_sample(path))})
     if fmt != "csv":
         return resolved
 
@@ -60,6 +62,8 @@ def read_table_noted(
             return _read_stacked(path, opts, n_rows, notes), notes
         elif opts.format == "excel":
             df = _read_excel(path, opts, n_rows, notes)
+        elif opts.format in TEXT_FORMATS:
+            df = read_text_mode(path, opts, n_rows)  # textos fora do comum (spec 065)
         else:
             df = _READERS[opts.format](path, opts, n_rows)
             # Parquet, Arrow e JSON trazem o tipo certo; só o fuso vai para o do computador
@@ -67,6 +71,24 @@ def read_table_noted(
     except (pl.exceptions.PolarsError, fastexcel.FastExcelError, OSError, ValueError) as exc:
         raise InvalidInputError(f"Falha ao ler '{path.name}' como {opts.format}: {exc}") from exc
     return _skip_columns(df, opts), notes
+
+
+def read_text_mode(path: Path, opts: ReadOptions, n_rows: int | None = None) -> pl.DataFrame:
+    """Linhas, largura fixa, blocos, XML e texto bruto (spec 065, RF-6535, RF-6541..6545)."""
+    from prodata.ingestion import text_modes, xml_read
+
+    match opts.format:
+        case "xml":
+            return xml_read.read_xml(path, opts.xml_element, n_rows)
+        case "raw":
+            return text_modes.read_raw(path, opts)
+        case "blocks":
+            return text_modes.read_blocks(text_modes.read_text(path, opts), opts, n_rows)
+    plan = text_modes.lines_plan(text_modes.source_of(path, opts), opts)
+    if opts.format == "fixed":
+        cuts = opts.fixed_cuts or text_modes.suggest_cuts(text_modes.sample_lines(path, opts))
+        plan = text_modes.fixed_plan(plan, cuts, text_modes.sample_lines(path, opts, 2000))
+    return (plan.head(n_rows) if n_rows is not None else plan).collect()
 
 
 def _timed(df: pl.DataFrame, notes: list[str] | None, excel: bool = False) -> pl.DataFrame:
@@ -99,7 +121,19 @@ def inspect_file(path: Path, options: ReadOptions, rows: int = 50) -> dict[str, 
         "rows": json_rows(df.head(rows)),
         "row_count": count_rows(path, opts),
         "header_guess": _header_guess(path, opts),  # título acima da tabela (spec 057)
+        **_text_help(path, opts),
     }
+
+
+def _text_help(path: Path, opts: ReadOptions) -> dict[str, Any]:
+    """Para texto: o modo sugerido, as primeiras linhas e os cortes (régua); para XML, a árvore (spec 065)."""
+    from prodata.ingestion import text_modes, xml_read
+
+    if opts.format == "xml":
+        return {"xml_tree": xml_read.tree(path)}
+    if opts.format in ("csv", "lines", "fixed", "blocks", "raw"):
+        return {"text": text_modes.suggestion(path, opts)}
+    return {}
 
 
 def _header_guess(path: Path, opts: ReadOptions) -> dict[str, Any] | None:
@@ -181,6 +215,12 @@ def count_rows(path: Path, opts: ReadOptions) -> int | None:
                 return int(pl.scan_csv(path, **_csv_kwargs(opts)).select(pl.len()).collect().item())
             case "csv" if path.stat().st_size <= COUNT_REENCODE_MAX_BYTES:
                 return _read_csv(path, opts, None).height
+            case "lines" | "fixed" if opts.encoding in ("utf-8", "utf-8-sig"):
+                from prodata.ingestion import text_modes
+
+                return int(text_modes.lines_plan(str(path), opts).select(pl.len()).collect().item())
+            case "raw":
+                return 1
             case _:
                 return None
     except pl.exceptions.PolarsError, fastexcel.FastExcelError, OSError:
