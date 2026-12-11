@@ -906,6 +906,7 @@ def parallel(themes: list[str]) -> None:
     """Os temas ao mesmo tempo, cada um num processo com o seu bloco de portas. Se alguma etapa falha, uma nova volta
     (processos novos) refaz só o que falta; IMAGENS_VOLTAS limita as voltas."""
     rounds = int(os.environ.get("IMAGENS_VOLTAS", "3"))
+    redo = os.environ.pop("IMAGENS_REFAZER", None)  # só na primeira volta; depois o registro vale como está
     for round_ in range(rounds):
         if round_:
             print(f"--- volta {round_ + 1} de {rounds}: só as etapas que faltam", flush=True)
@@ -913,6 +914,8 @@ def parallel(themes: list[str]) -> None:
         procs = []
         for n, theme in enumerate(themes):
             env = {**os.environ, "IMAGENS_PORTA": str(PORT + 10 * n), "IMAGENS_FILHO": "1"}
+            if redo and not round_:
+                env["IMAGENS_REFAZER"] = redo
             procs.append((theme, subprocess.Popen([sys.executable, __file__, theme], env=env)))  # noqa: S603
         if all(proc.wait() == 0 for _, proc in procs):
             break

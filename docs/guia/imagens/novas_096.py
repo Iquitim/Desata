@@ -167,9 +167,14 @@ def _welcome(pg: Any, shot: Shot) -> None:
     )
     welcome = pg.locator(".dv-welcome")
     welcome.wait_for(timeout=10000)
+    # Os sete cartões (o Microsoft Fabric é o sétimo) não cabem na janela de 1000 px: a captura do elemento cortaria
+    # o último. A janela cresce só para este print.
+    pg.set_viewport_size({"width": 1600, "height": 1500})
     pg.wait_for_timeout(500)
     _quiet(pg)
     shot(welcome, "dados-comece")
+    pg.set_viewport_size({"width": 1600, "height": 1000})
+    pg.wait_for_timeout(300)
 
 
 def _catalog(pg: Any, shot: Shot) -> None:
