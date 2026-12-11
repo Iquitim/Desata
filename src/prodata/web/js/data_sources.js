@@ -7,7 +7,7 @@ import { showValue, TYPES } from './constants.js';
 import { fmt } from './dom.js';
 import { folderOf, infoOf } from './organization.js';
 import { pdfMeta, pdfState, pdfUsable } from './pdf_sources.js';
-import { API_PREFIX, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, QUERY_PREFIX, store } from './store.js';
+import { API_PREFIX, FABRIC_PREFIX, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, QUERY_PREFIX, store } from './store.js';
 
 export const KINDS = {
   file: { title: 'Arquivos', one: 'arquivo', color: 'var(--cat-inout)', icon: 'file' },
@@ -17,6 +17,7 @@ export const KINDS = {
   api: { title: 'APIs', one: 'API', color: 'var(--cat-ml)', icon: 'globe' },
   jira: { title: 'Consultas do Jira', one: 'consulta do Jira', color: 'var(--cat-transform)', icon: 'list' },
   jiraconn: { title: 'Conexões com o Jira', one: 'conexão com o Jira', color: 'var(--cat-org)', icon: 'link' },
+  fabric: { title: 'Microsoft Fabric', one: 'fonte do Microsoft Fabric', color: 'var(--cat-transform)', icon: 'warehouse' }, // spec 064
   conn: { title: 'Conexões com bancos', one: 'conexão', color: 'var(--cat-org)', icon: 'database' },
   const: { title: 'Constantes', one: 'constante compartilhada', color: 'var(--cat-bi)', icon: 'hash' },
   public: { title: 'Dados públicos', one: 'dados públicos', color: 'var(--cat-inout)', icon: 'landmark' }, // pasta própria (spec 049)
@@ -108,6 +109,14 @@ function pdfUses(id, map) {
   return [...byFlow.values()];
 }
 
+/** "Vendas › lh_vendas › dbo.pedidos": onde a fonte do Fabric lê (spec 064, RF-6412). */
+export function fabricWhere(f) {
+  const head = `${f.workspace.nome || f.workspace.id} › ${f.item.nome || f.item.id}`;
+  if (f.tipo === 'tabela') return `${head} › ${f.esquema}.${f.tabela}`;
+  if (f.tipo === 'consulta') return `${head} › consulta`;
+  return `${head} › Files/${f.caminho}`.replace(/\/$/, '');
+}
+
 /** Todas as fontes, já com o que a tela precisa: nome, detalhe, situação e chave de uso. */
 export function allSources() {
   const out = [];
@@ -166,6 +175,13 @@ export function allSources() {
       meta: `${JIRA_TABLES[q.table]}${q.rows !== null && q.rows !== undefined ? ` · ${fmt.int(q.rows)} linhas` : ''}`,
       state: !conn ? { label: 'sem conexão', tone: 'err' } : !conn.has_token ? { label: 'falta token', tone: 'warn' } : q.interrupted ? { label: 'carga parada', tone: 'warn' } : ok,
       draggable: Boolean(conn), dragValue: `${JIRA_PREFIX}${q.id}`,
+    });
+  }
+  for (const f of store.fabricSources) { // spec 064: o caminho no Fabric; a conta é de quem usa
+    const what = { tabela: 'Tabela', arquivo: 'Arquivo', pasta: 'Pasta', consulta: 'Consulta' }[f.tipo];
+    out.push({
+      kind: 'fabric', key: `${FABRIC_PREFIX}${f.id}`, id: f.id, usageKey: `${FABRIC_PREFIX}${f.id}`, name: f.nome, raw: f,
+      meta: `${what} · ${fabricWhere(f)}`, state: ok, draggable: true, dragValue: `${FABRIC_PREFIX}${f.id}`,
     });
   }
   for (const c of store.jiraConnections) {

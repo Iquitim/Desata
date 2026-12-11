@@ -39,7 +39,7 @@ function row(item, refresh) {
       ` Última: ${when(item.last.finished_at)} · ${STATUS[item.last.status]} · ${seconds(item.last.started_at, item.last.finished_at)} s`,
       item.last.wait_text ? ` · ${item.last.wait_text}` : '',
       item.last.files ? ` · ${item.last.files} arquivo(s)` : '',
-      item.last.python_caixa ? pythonWaiting(item) : item.last.message ? h('div', { class: 'sch-last-msg' }, item.last.message) : null)
+      item.last.python_caixa ? pythonWaiting(item) : item.last.fabric_login ? fabricStopped(refresh) : item.last.message ? h('div', { class: 'sch-last-msg' }, item.last.message) : null)
     : h('div', { class: 'sch-last muted' }, 'Ainda não rodou.');
   const actions = h('div', { class: 'sch-actions' },
     button({ icon: 'play', title: 'Executar agora', size: 'sm', variant: 'ghost', disabled: item.task === 'missing', onClick: async () => {
@@ -94,6 +94,30 @@ function pythonWaiting(item) {
       : h('span', {}, 'Abra o fluxo, clique na caixa Python e escolha Revisar e aprovar.'));
 }
 
+/** Entrar de novo no Microsoft Fabric (spec 064, RF-6403): o navegador abre com a conta no topo. */
+const fabricLogin = (refresh) => import('./fabric_browser.js').then(({ openFabricBrowser }) => {
+  const d = openFabricBrowser({ title: 'Microsoft Fabric · entrar de novo' });
+  d.el.addEventListener('close', () => refresh(), { once: true });
+});
+
+/** Parou por acesso ao Fabric vencido ou ausente: o motivo e o botão. */
+function fabricStopped(refresh) {
+  return h('div', { class: 'sch-last-msg' }, icon('warehouse', 13),
+    ' Parou: o acesso ao Microsoft Fabric venceu ou não há conta conectada. ',
+    button({ label: 'Entrar de novo', size: 'sm', variant: 'primary', onClick: () => fabricLogin(refresh) }));
+}
+
+/** O aviso do Fabric no topo da lista: só quando algum agendamento lê do Fabric e há algo a fazer. */
+function fabricNotice(info, refresh) {
+  if (!info?.aviso) return null;
+  return h('div', { class: 'banner banner-warn sch-fabric', role: 'status' }, icon('warehouse', 15),
+    h('div', { class: 'banner-body' }, h('div', {}, info.aviso),
+      h('div', { class: 'banner-detail' }, `${info.agendamentos.length} agendamento${info.agendamentos.length === 1 ? '' : 's'} lê${info.agendamentos.length === 1 ? '' : 'em'} do Fabric com a conta deste computador. Para não depender de uma pessoa, use o aplicativo da organização em Arquivo › Microsoft Fabric…`),
+      h('div', { class: 'banner-action row wrap' },
+        button({ icon: 'user', label: info.conta ? 'Entrar de novo' : 'Entrar na conta', size: 'sm', variant: 'primary', onClick: () => fabricLogin(refresh) }),
+        button({ label: 'Aplicativo da organização', size: 'sm', variant: 'ghost', onClick: () => import('./fabric_window.js').then((m) => m.openFabricWindow()) }))));
+}
+
 /** Excluir, com confirmação (na lista e no Editar). */
 export async function removeSchedule(item, done) {
   const ok = await confirmDialog({ title: 'Excluir agendamento', message: `Excluir o agendamento de "${item.name}" (${item.sentence.toLowerCase()})? A tarefa sai do Agendador do Windows. O fluxo continua na biblioteca. Para só parar por um tempo, desative em vez de excluir.`, confirm: 'Excluir', danger: true });
@@ -130,6 +154,7 @@ function watchRun(item, refresh) {
 export async function openSchedulesList() {
   const list = h('div', { class: 'sch-list' }, h('p', { class: 'muted' }, 'Carregando…'));
   const concurrencyBar = h('div', { class: 'sch-concurrency', hidden: true });
+  const fabricBar = h('div', { class: 'sch-fabric-host' });
   const renderConcurrency = (current) => {
     concurrencyBar.hidden = false;
     concurrencyBar.replaceChildren(
@@ -149,7 +174,8 @@ export async function openSchedulesList() {
   };
   const refresh = async () => {
     try {
-      const { supported, items, max_concurrent: maxConcurrent = 1 } = await api.schedules();
+      const { supported, items, max_concurrent: maxConcurrent = 1, fabric = null } = await api.schedules();
+      fabricBar.replaceChildren(fabricNotice(fabric, refresh) || '');
       if (!supported) {
         concurrencyBar.hidden = true;
         list.replaceChildren(h('p', { class: 'muted' }, 'O agendamento com botões existe no Windows. Use Arquivo › Agendar este fluxo… para ver a linha de comando.'));
@@ -164,7 +190,7 @@ export async function openSchedulesList() {
       list.replaceChildren(h('p', { class: 'text-error' }, err.message));
     }
   };
-  openDialog({ title: 'Agendamentos', size: 'lg', body: h('div', { class: 'sch-list-wrap' }, concurrencyBar, list,
+  openDialog({ title: 'Agendamentos', size: 'lg', body: h('div', { class: 'sch-list-wrap' }, fabricBar, concurrencyBar, list,
     h('p', { class: 'field-help' }, 'Cada agendamento é uma tarefa do Agendador de Tarefas do Windows, com o nome do programa e do fluxo. Roda com você conectado ao Windows.')) });
   await refresh();
 }

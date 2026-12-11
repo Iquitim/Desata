@@ -21,12 +21,13 @@ import { formatOf, openPreview } from './datasets.js';
 import { convertLegacyFolder } from './folder_sources.js';
 import { icon } from './icons.js';
 import {
-  API_PREFIX, apiOf, emit, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, mutate, node, nodeResult, on, QUERY_PREFIX, queryOf, select, selectedIds, selectMany, sourceLabel, store, toolOf, upstreamColumns,
+  API_PREFIX, apiOf, emit, FABRIC_PREFIX, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, mutate, node, nodeResult, on, QUERY_PREFIX, queryOf, select, selectedIds, selectMany, sourceLabel, store, toolOf, upstreamColumns,
 } from './store.js';
 import { showMenu, toast, toastError } from './ui.js';
 import { commentItems } from './team_comments.js';
 import { schemaNotice } from './schema_notice.js';
 import { errorDetails } from './error_panel.js';
+import { fabricBanner, refreshFabric } from './fabric_ui.js';
 import './python_box.js'; // registra o painel da caixa Python (spec 065)
 
 let root;
@@ -48,6 +49,7 @@ export function initInspector(el, opts) {
   on('execution', rerender);
   on('datasets', rerender);
   on('queries', rerender);
+  on('fabric', rerender); // o caminho de leitura mudou no painel da caixa (spec 064)
   on('connections', () => { tablesState.clear(); rerender(); });
   render();
 }
@@ -189,6 +191,7 @@ function cacheBanner(n) {
 /** De quando são os dados de uma fonte (spec 017): data do arquivo, vínculo ou consulta refeita. */
 function sourceBanner(n) {
   if (n.type !== 'io.input_data') return null;
+  if (n.config.dataset?.startsWith(FABRIC_PREFIX)) return fabricBanner(n, nodeResult(n.id), { banner, setPath: setFabricPath });
   const extra = nodeResult(n.id)?.extra || {};
   const when = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   if (extra.source_linked) {
@@ -204,6 +207,17 @@ function sourceBanner(n) {
       'Consultas ao banco são refeitas a cada execução (a menos que "Reaproveitar resultado" esteja ligado).');
   }
   return null;
+}
+
+/** O caminho de leitura escolhido no painel da caixa (spec 064, RF-6422) fica na fonte, para todos os fluxos. */
+async function setFabricPath(source, value) {
+  try {
+    await api.saveFabricSource({ ...source, caminho_leitura: value });
+    await refreshFabric();
+    toast(value === 'auto' ? 'Caminho automático' : `Lendo pelo ${value === 'sql' ? 'SQL endpoint' : 'OneLake'}`, { kind: 'success', detail: 'Vale na próxima execução.' });
+  } catch (err) {
+    toastError(err, 'Não foi possível trocar o caminho');
+  }
 }
 
 /** Várias caixas selecionadas (spec 012): ações de grupo e a lista das selecionadas. */
@@ -322,7 +336,8 @@ function sourceContext(n, spec) {
   const isApi = Boolean(cfg.dataset?.startsWith(API_PREFIX));
   const isJira = Boolean(cfg.dataset?.startsWith(JIRA_PREFIX));
   const isFolder = Boolean(cfg.dataset?.startsWith(FOLDER_PREFIX)) || Boolean(cfg.dataset?.startsWith(PDF_PREFIX));
-  const isQuery = isApi || isJira || isFolder || Boolean(cfg.dataset?.startsWith(QUERY_PREFIX));
+  const isFabric = Boolean(cfg.dataset?.startsWith(FABRIC_PREFIX));
+  const isQuery = isApi || isJira || isFolder || isFabric || Boolean(cfg.dataset?.startsWith(QUERY_PREFIX));
   const ctx = {
     queries: store.queries,
     folders: store.folderSources,
@@ -336,7 +351,7 @@ function sourceContext(n, spec) {
     // Várias fontes na janela Escolher a fonte (spec 060, RF-6027): esta caixa fica com a #1.
     onPickMany: (sources) => import('./multi_insert.js').then(({ openMultiInsert }) => openMultiInsert(sources, { from: n.id })),
   };
-  if (isJira || isFolder) return ctx; // o cadastro fica na vista Dados
+  if (isJira || isFolder || isFabric) return ctx; // o cadastro fica na vista Dados
   if (isApi) {
     const a = apiOf(cfg.dataset);
     ctx.onPreview = () => a && openApiEditor({ source: a, onSaved: () => {} });
@@ -423,6 +438,15 @@ function databaseContext(n) {
     connectionChosen: Boolean(conn),
     tables: conn ? tablesState.get(conn.id) : null,
     onNewConnection: () => openConnectionDialog(),
+    // Microsoft Fabric (spec 064): a tabela escolhida no navegador vira Input Data, no mesmo lugar e com as mesmas ligações.
+    onFabric: () => import('./fabric_browser.js').then(({ openFabricBrowser }) => openFabricBrowser({
+      onAdded: (saved) => mutate((wf) => {
+        const x = wf.nodes.find((k) => k.id === n.id);
+        x.type = 'io.input_data';
+        x.config = { ...structuredClone(store.tools['io.input_data'].default_config), dataset: `${FABRIC_PREFIX}${saved.id}`, limit: cfg.limit || 0 };
+        x.label = saved.nome;
+      }, { affects: [n.id], structural: true }),
+    })),
     onExplore: (override = {}) => conn && openQueryEditor({
       initial: {
         name: n.label, connection: conn.id, mode: override.query !== undefined ? 'query' : cfg.mode,

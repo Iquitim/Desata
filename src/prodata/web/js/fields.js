@@ -393,6 +393,7 @@ function connectionField(field, value, set, ctx, id) {
       items.map((c) => h('option', { value: c.id, selected: c.id === value }, c.name)),
       value && !known ? h('option', { value, selected: true }, `${value} (não encontrada)`) : null),
     button({ icon: 'plus', title: 'Nova conexão', onClick: ctx.onNewConnection }),
+    ctx.onFabric ? button({ icon: 'warehouse', title: 'Conectar ao Microsoft Fabric', onClick: ctx.onFabric }) : null,
     button({ icon: 'eye', title: 'Explorar tabelas e pré-visualizar', disabled: !known, onClick: ctx.onExplore }));
 }
 

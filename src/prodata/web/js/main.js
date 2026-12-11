@@ -1,6 +1,6 @@
 // Ponto de entrada: carrega catálogo e fluxo, liga os módulos e os atalhos globais.
 
-import { refreshJira } from './jira_ui.js';
+import { refreshConnected } from './fabric_ui.js';
 import { duplicateNode, removeContainer, removeEdge, removeNodes } from './actions.js';
 import { api } from './api.js';
 import { addContainerAtCenter, canvasTool, currentZoom, fitView, heldBy, initCanvas, NODE_W, pointerWorld, render as renderCanvas, revealNode, setCanvasTool, showProgress, zoomBy } from './canvas.js';
@@ -741,7 +741,7 @@ async function boot() {
     refreshConnections().catch((err) => toastError(err, 'Não foi possível listar as conexões')),
     refreshQueries().catch((err) => toastError(err, 'Não foi possível listar as consultas')),
     refreshApis().catch((err) => toastError(err, 'Não foi possível listar as APIs')),
-    refreshJira().catch((err) => toastError(err, 'Não foi possível listar as consultas do Jira')),
+    refreshConnected(), // Jira e Microsoft Fabric (spec 064)
     refreshConstants().catch((err) => toastError(err, 'Não foi possível listar as constantes')),
     refreshOrganization(),
     refreshFolderSources().catch((err) => toastError(err, 'Não foi possível listar as pastas de arquivos')),

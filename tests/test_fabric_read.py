@@ -115,7 +115,8 @@ def test_same_version_uses_what_was_read_until_read_again(
     _source(api)
     _run(api, _flow())
     again = _run(api, _flow())["i"]["extra"]
-    assert again["fabric"]["sem_mudancas"] and any("Sem mudanças desde" in w for w in again["warnings"])
+    assert again["fabric"]["sem_mudancas"] and again["fabric"]["lido_em"]
+    assert not again.get("warnings")  # boa notícia: o painel da caixa diz "sem mudanças desde", não é aviso
     table.write(pl.DataFrame({"id": [5], "uf": ["BA"], "valor": [1.0]}))
     changed = _run(api, _flow())["i"]
     assert not changed["extra"]["fabric"].get("sem_mudancas") and changed["anchors"]["out"]["row_count"] == 5
@@ -184,7 +185,7 @@ def test_files_and_folders_download_only_what_changed(api: TestClient, fake: Fak
     first = _run(api, _flow("a"))["i"]
     assert first["anchors"]["out"]["row_count"] == 2 and first["extra"]["fabric"]["baixados"] == 1
     again = _run(api, _flow("a"))["i"]["extra"]
-    assert again["fabric"]["baixados"] == 0 and any("Sem mudanças no Fabric" in w for w in again["warnings"])
+    assert again["fabric"]["baixados"] == 0 and not again.get("warnings")
     _source(api, "p", tipo="pasta", caminho="entrada", tabela="", opcoes={"pattern": "*.csv"})
     out = _run(api, _flow("p"))["i"]
     assert out["anchors"]["out"]["row_count"] == 3 and out["extra"]["fabric"]["arquivos"] == 2

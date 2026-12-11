@@ -1,0 +1,113 @@
+/* Microsoft Fabric (spec 064): o navegador (conta, colar endereço, busca, árvore e prévia), a janela Microsoft
+   Fabric… do menu Arquivo, o cadastro na vista Dados e o painel da caixa Input Data. */
+
+/* ---------------------------------------------------------------- navegador */
+
+.fab-dialog .dialog-body:has(> .fab-browser) { padding: 0; display: flex; min-height: 0; }
+.fab-browser { flex: 1; display: flex; flex-direction: column; min-height: min(640px, calc(100vh - 180px)); min-width: 0; }
+
+.fab-account, .fab-window-account {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+}
+.fab-window-account { border: 1px solid var(--border); border-radius: var(--radius); }
+.fab-avatar {
+  flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); font-size: var(--fs-sm); font-weight: 700;
+}
+.fab-avatar-empty { background: var(--surface-3); color: var(--text-3); }
+.fab-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fab-who b { font-size: var(--fs-md); }
+.fab-who small { color: var(--text-2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fab-warn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--warn-weak); color: var(--text); font-size: var(--fs-xs);
+}
+.fab-warn svg { color: var(--warn); }
+
+.fab-bar { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.fab-paste, .fab-search { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-3); }
+.fab-paste .input, .fab-search .input { flex: 1; min-width: 0; }
+
+.fab-panes { flex: 1; display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); min-height: 0; }
+.fab-tree { display: flex; flex-direction: column; padding: 6px 0; border-right: 1px solid var(--border); overflow: auto; max-height: calc(100vh - 300px); }
+.fab-detail { min-width: 0; overflow: auto; max-height: calc(100vh - 300px); }
+
+.fab-node {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 10px 4px calc(10px + var(--depth, 0) * 14px);
+  border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.fab-node:hover { background: var(--surface-2); }
+.fab-node:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fab-node.selected { background: var(--accent-weak); color: var(--accent-hover); font-weight: 600; }
+.fab-node svg { flex: none; color: var(--text-3); }
+.fab-node.selected svg { color: inherit; }
+.fab-node .ellipsis { flex: 1; min-width: 0; }
+.fab-node small { flex: none; max-width: 45%; color: var(--text-3); font-size: var(--fs-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fab-twisty { flex: none; width: 12px; }
+.fab-loading { margin: 0; padding: 3px 10px 3px calc(36px + var(--depth, 0) * 14px); font-size: var(--fs-xs); }
+.fab-group {
+  display: flex; align-items: center; gap: 4px; margin: 8px 10px 2px; color: var(--text-3);
+  font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+}
+
+.fab-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 460px; margin: 48px auto; padding: 0 20px; text-align: center; color: var(--text-2); }
+.fab-empty h3 { margin: 0; color: var(--text); font-size: var(--fs-lg); }
+.fab-empty p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.fab-empty-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-weak); color: var(--accent); }
+
+.fab-pane { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
+.fab-pane h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-lg); }
+.fab-pane p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.fab-pane-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fab-crumbs { color: var(--text-3); font-family: var(--mono); font-size: var(--fs-xs) !important; }
+.fab-facts { color: var(--text-2); font-size: var(--fs-xs) !important; }
+.fab-preview { min-width: 0; overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: var(--radius); }
+.fab-preview > p { padding: 10px; }
+.fab-preview:empty { display: none; }
+.fab-sql { width: 100%; min-height: 150px; resize: vertical; font-size: var(--fs-sm); }
+.fab-table-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fab-table-list > small { width: 100%; }
+.fab-chip {
+  padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text);
+  font-size: var(--fs-xs); cursor: pointer;
+}
+.fab-chip:hover { border-color: var(--accent); color: var(--accent-hover); }
+.fab-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* ---------------------------------------------------------------- janela Microsoft Fabric… */
+
+.fab-window, .fab-form { display: flex; flex-direction: column; gap: 14px; }
+.fab-window .fab-account { flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.fab-choice {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+}
+.fab-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-weak); }
+.fab-choice input { margin-top: 3px; }
+.fab-choice > span { display: flex; flex-direction: column; gap: 2px; }
+.fab-choice small { color: var(--text-2); font-size: var(--fs-xs); }
+
+/* ---------------------------------------------------------------- vista Dados e painel da caixa */
+
+.fab-form { max-width: 720px; }
+.fab-form .field { display: flex; flex-direction: column; gap: 4px; }
+.fab-defs { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: var(--fs-sm); }
+.fab-def { display: contents; }
+.fab-def dt { color: var(--text-3); }
+.fab-def dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.fab-info:empty { display: none; }
+.fab-info p { display: flex; align-items: center; gap: 4px; margin: 0; font-size: var(--fs-sm); }
+.fab-path { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-xs); color: var(--text-2); }
+.fab-path > span { white-space: nowrap; }
+.fab-path .input { min-width: 0; }
+.fab-same { display: flex; align-items: center; gap: 4px; color: var(--ok); }
+
+@media (max-width: 760px) {
+  .fab-bar, .fab-panes { grid-template-columns: minmax(0, 1fr); }
+  .fab-tree { border-right: 0; border-bottom: 1px solid var(--border); max-height: 260px; }
+}
+
+/* ---------------------------------------------------------------- aviso na janela Agendamentos (RF-6403) */
+
+.sch-fabric-host:empty { display: none; }
+.sch-fabric { margin-bottom: 10px; }
+.sch-fabric .banner-action { gap: 6px; }

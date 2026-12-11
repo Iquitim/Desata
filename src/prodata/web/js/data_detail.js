@@ -2,6 +2,7 @@
 
 import { jiraQueryEditor } from './jira_query.js';
 import { addJiraNode, jiraConnectionEditor, removeJiraConnection, removeJiraQuery } from './jira_ui.js';
+import { addFabricNode, fabricEditor, readAgain, removeFabricSource } from './fabric_ui.js';
 import { tableSkeleton } from './skeleton.js';
 import { api } from './api.js';
 import { addApiNode, apiEditor, removeApi } from './apis.js';
@@ -39,11 +40,13 @@ const HOW = {
   query: [['Banco', 'conexão'], ['Consulta', 'SELECT …'], ['Tabela', 'linhas e colunas']],
   jira: [['Jira', 'projetos e filtros'], ['Consulta', 'sem escrever JQL'], ['Tabela', 'só o que mudou']],
   jiraconn: [['Token', 'só leitura, no cofre'], ['Consultas', 'uma ou mais'], ['Fluxos', 'Input Data']],
+  fabric: [['Conta', 'da Microsoft'], ['Tabela', 'OneLake ou SQL'], ['Leitura', 'só o que o fluxo usa']],
   api: [['Pedido', 'GET /estados'], ['Resposta', '[{"sigla":"SP"…'], ['Tabela', 'linhas e colunas']],
   conn: [['Conexão', 'servidor e senha'], ['Consultas', 'uma ou mais'], ['Fluxos', 'Input Data']],
   const: [['Constante', '[#mes_referencia]'], ['Caixas', 'Formula, Filter…'], ['Execução', 'usa o valor de agora']],
 };
 const HOW_TEXT = {
+  fabric: `A fonte guarda onde ler no Fabric (workspace, item e tabela, pelo ID e pelo nome), nunca a conta. Cada pessoa entra com a própria conta da Microsoft. Tabela de Lakehouse é lida direto do OneLake, só com as colunas que o fluxo usa e, quando dá, já filtrada; Warehouse e consultas vão pelo SQL endpoint, só com SELECT. Se a tabela não mudou desde a última leitura, o ${brand.nome} usa o que já leu.`,
   jira: 'A consulta lê demandas, histórico ou comentários do Jira, sem alterar nada, e vira uma tabela no Input Data. A primeira carga traz tudo; as seguintes, só o que mudou. Se cair no meio, continua de onde parou.',
   jiraconn: `A conexão guarda o endereço do Jira e, no cofre do Windows, o e-mail e o token. O ${brand.nome} só faz leituras, e o Jira só mostra o que a sua conta pode ver.`,
   folder: 'Cada arquivo da pasta que casa com o padrão entra inteiro, um embaixo do outro, com as colunas alinhadas pelo nome. A coluna do nome do arquivo diz de onde veio cada linha. Entrou um arquivo novo no mês? A próxima execução já o inclui. A pasta é lida onde está: nada é copiado nem alterado.',
@@ -123,6 +126,7 @@ function editorPane(source, ctx) {
     : source.kind === 'folder' ? folderEditor(source.raw, { onSaved: done }, host)
     : source.kind === 'pdf' ? pdfSourceForm(source.raw, { onSaved: done }, host)
     : source.kind === 'jiraconn' ? jiraConnectionEditor(source.raw, { onSaved: done }, host)
+    : source.kind === 'fabric' ? fabricEditor(source.raw, { onSaved: done }, host)
     : source.kind === 'query' ? queryEditor({ query: source.raw, onSaved: done }, host)
       : source.kind === 'const' ? constantEditor(source.raw, { uses: usesOf(source), onSaved: done }, host)
         : connectionEditor(source.raw, { onSaved: done }, host);
@@ -169,6 +173,11 @@ function actionsFor(source, ctx) {
     jira: [
       button({ icon: 'plus', label: 'Adicionar ao fluxo', onClick: add(() => addJiraNode(source.raw)) }),
       button({ icon: 'trash', label: 'Excluir', variant: 'ghost', onClick: () => ctx.remove(source, () => removeJiraQuery(source.raw)) }),
+    ],
+    fabric: [
+      button({ icon: 'plus', label: 'Adicionar ao fluxo', onClick: add(() => addFabricNode(source.raw)) }),
+      button({ icon: 'refresh', label: 'Ler de novo', variant: 'ghost', onClick: () => readAgain(source.id) }),
+      button({ icon: 'trash', label: 'Excluir', variant: 'ghost', onClick: () => ctx.remove(source, () => removeFabricSource(source.raw)) }),
     ],
     jiraconn: [
       button({ icon: 'plus', label: 'Nova consulta', onClick: () => ctx.newSource('jira', { connectionId: source.id }) }),

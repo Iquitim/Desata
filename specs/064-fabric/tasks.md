@@ -17,9 +17,9 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
 - [x] T07 Leitura no fluxo: Input Data do Fabric (memória e partes), caminho escolhido, colunas e filtro na leitura,
   estimativa, sem mudanças e Ler de novo; arquivos e pastas do OneLake (RF-6421..6425, RF-6431..6433)
 - [x] T08 Agendamentos e linha de comando: aplicativo da organização, acesso vencido, aviso dos 75 dias (RF-6403)
-- [ ] T09 Tela do navegador do Fabric: conta, colar endereço, busca, árvore, prévia, Adicionar como fonte, Escrever a
+- [x] T09 Tela do navegador do Fabric: conta, colar endereço, busca, árvore, prévia, Adicionar como fonte, Escrever a
   consulta; Database Input › Conectar ao Fabric; janela Microsoft Fabric… (RF-6401, RF-6411..6414, RF-6426)
-- [ ] T10 Tela da caixa: caminho e motivo, colunas lidas, filtro aplicado, sem mudanças, Ler de novo, seletor do
+- [x] T10 Tela da caixa: caminho e motivo, colunas lidas, filtro aplicado, sem mudanças, Ler de novo, seletor do
   caminho; aviso nos agendamentos (RF-6422..6425, RF-6403)
 - [ ] T11 Testes que faltarem (inclui o teste do token), prova por mutação, conferência de tela com
   `scripts/conferir_tela_064.py` nas duas marcas, `conferencia.md` (RF-6452) e suíte completa

@@ -6,12 +6,12 @@ import { button, fmt, h, persist, storage } from './dom.js';
 import { icon } from './icons.js';
 import { attachLasso, rangeFrom } from './lasso.js';
 import { outputText } from './pdf_labels.js';
-import { API_PREFIX, displayName, FOLDER_PREFIX, JIRA_PREFIX, PDF_PREFIX, QUERY_PREFIX, sourceKey, store } from './store.js';
+import { API_PREFIX, displayName, FOLDER_PREFIX, FABRIC_PREFIX, JIRA_PREFIX, PDF_PREFIX, QUERY_PREFIX, sourceKey, store } from './store.js';
 import { openDialog } from './ui.js';
 
 const RECENT_KEY = 'prodata.picker.recent';
 const VIEW_KEY = 'prodata.picker.view';
-const PICKABLE = ['file', 'folder', 'pdf', 'query', 'api', 'jira'];
+const PICKABLE = ['file', 'folder', 'pdf', 'query', 'api', 'jira', 'fabric'];
 const MAX_RECENT = 12;
 
 /** Cada fonte que pode ir no Input Data, já com o valor que a caixa grava (uma linha por saída do PDF). */
@@ -43,11 +43,12 @@ const remember = (value) => persist(RECENT_KEY, [value, ...recent().filter((v) =
 // ---------------------------------------------------------------- cartão no Input Data
 
 const KIND_OF_VALUE = (v) => (!v ? null : v.startsWith(FOLDER_PREFIX) ? 'folder' : v.startsWith(PDF_PREFIX) ? 'pdf'
-  : v.startsWith(QUERY_PREFIX) ? 'query' : v.startsWith(API_PREFIX) ? 'api' : v.startsWith(JIRA_PREFIX) ? 'jira' : 'file');
+  : v.startsWith(QUERY_PREFIX) ? 'query' : v.startsWith(API_PREFIX) ? 'api' : v.startsWith(JIRA_PREFIX) ? 'jira' : v.startsWith(FABRIC_PREFIX) ? 'fabric' : 'file');
 const KIND_INFO = {
   file: ['file', 'Arquivo', 'var(--cat-inout)'], folder: ['directory', 'Pasta de arquivos', 'var(--cat-inout)'],
   pdf: ['file-plus', 'Leitor de PDF', 'var(--cat-inout)'], query: ['server', 'Consulta de banco', 'var(--cat-transform)'],
   api: ['globe', 'API', 'var(--cat-ml)'], jira: ['list', 'Consulta do Jira', 'var(--cat-transform)'],
+  fabric: ['warehouse', 'Microsoft Fabric', 'var(--cat-transform)'],
 };
 
 /** Nome que a pessoa vê para um valor gravado, e se ele existe neste computador. */
@@ -62,8 +63,9 @@ function describe(value) {
     query: () => store.queries.find((q) => q.id === id),
     api: () => store.apis.find((a) => a.id === id),
     jira: () => store.jiraQueries.find((q) => q.id === id),
+    fabric: () => store.fabricSources.find((s) => s.id === id),
   }[kind]();
-  const base = displayName(sourceKey(kind === 'pdf' ? `${PDF_PREFIX}${id.split('/')[0]}` : value)) || found?.name || (kind === 'file' ? value : id);
+  const base = displayName(sourceKey(kind === 'pdf' ? `${PDF_PREFIX}${id.split('/')[0]}` : value)) || found?.name || found?.nome || (kind === 'file' ? value : id);
   const name = kind === 'pdf' ? `${base} · ${outputText(id.split('/')[1] || 'campos')[0]}` : base;
   return { kind, name, found: Boolean(found), raw: found };
 }

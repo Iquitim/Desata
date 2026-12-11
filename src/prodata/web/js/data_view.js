@@ -4,6 +4,7 @@
 import { apiEditor, refreshApis } from './apis.js';
 import { jiraQueryEditor } from './jira_query.js';
 import { jiraConnectionEditor, refreshJira } from './jira_ui.js';
+import { refreshFabric } from './fabric_ui.js';
 import { connectionEditor, queryEditor, refreshConnections, refreshQueries } from './connections.js';
 import { refreshConstants } from './constants.js';
 import { constantEditor } from './constants_ui.js';
@@ -44,7 +45,7 @@ const fileInput = h('input', { type: 'file', multiple: true, hidden: true,
 const sourceByKey = (key) => findSource(key); // inclusive uma aba do Excel (spec 056)
 
 async function afterChange() {
-  await Promise.all([refreshDatasets(), refreshQueries(), refreshApis(), refreshJira(), refreshConnections(), refreshConstants(), refreshFolderSources(), refreshPdfSources(), refreshUsage(), refreshTeamDefinitions()]).catch(() => {});
+  await Promise.all([refreshDatasets(), refreshQueries(), refreshApis(), refreshJira(), refreshFabric(), refreshConnections(), refreshConstants(), refreshFolderSources(), refreshPdfSources(), refreshUsage(), refreshTeamDefinitions()]).catch(() => {});
   renderDataView();
 }
 
@@ -77,6 +78,13 @@ function openCatalog() {
   });
 }
 
+/** O navegador do Microsoft Fabric (spec 064): a fonte adicionada abre aqui. */
+function openFabric() {
+  import('./fabric_browser.js').then(({ openFabricBrowser }) => openFabricBrowser({
+    onAdded: (saved) => { ui.key = `fabric:${saved.id}`; ui.creating = null; afterChange(); },
+  }));
+}
+
 function addMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   showMenu(r.left, r.bottom + 4, [
@@ -92,6 +100,7 @@ function addMenu(e) {
     { label: 'Nova API', icon: 'globe', onSelect: () => newSource('api') },
     { label: 'Conectar ao Jira', icon: 'link', onSelect: () => newSource('jiraconn') },
     { label: 'Nova consulta do Jira', icon: 'list', disabled: !store.jiraConnections.length, onSelect: () => newSource('jira') },
+    { label: 'Microsoft Fabric', icon: 'warehouse', title: 'Tabelas e arquivos de Lakehouses e Warehouses, só leitura', onSelect: openFabric },
     'separator',
     { label: 'Nova constante compartilhada', icon: 'hash', onSelect: () => newSource('const') },
   ]);
@@ -207,6 +216,9 @@ function welcome() {
     ['jira', 'Jira', 'Demandas, histórico e comentários, só leitura', [['Jira', 'conexão'], ['Filtro', 'project = …'], ['Tabela', 'demandas']],
       'Conecte uma vez, com o token no cofre do Windows, e monte as consultas sem escrever JQL se preferir.',
       button({ icon: 'link', label: 'Conectar ao Jira', variant: 'primary', onClick: () => newSource('jiraconn') }), null],
+    ['fabric', 'Microsoft Fabric', 'Lakehouses e Warehouses, com a conta da empresa', [['Conta', 'Microsoft'], ['Tabela', 'dbo.pedidos'], ['Fluxo', 'só o que mudou']],
+      'Entre com a conta da Microsoft, escolha a tabela ou cole o endereço. O Lakehouse é lido direto do OneLake.',
+      button({ icon: 'warehouse', label: 'Conectar ao Fabric', variant: 'primary', onClick: openFabric }), null],
   ];
   return h('div', { class: 'dv-welcome' },
     h('span', { class: 'dv-eyebrow' }, 'Comece por aqui'),

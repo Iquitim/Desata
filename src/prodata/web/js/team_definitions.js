@@ -9,9 +9,9 @@ import { store } from './store.js';
 import { canWrite, chooseSpace, teamConfigured, usableSpaces } from './team_spaces.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 
-const KIND_OF = { conexoes: 'conn', consultas: 'query', apis: 'api', constantes: 'const' };
-const TIPO_OF = { conn: 'conexoes', query: 'consultas', api: 'apis', const: 'constantes' };
-const ONE = { conexoes: 'conexão', consultas: 'consulta', apis: 'API', constantes: 'constante' };
+const KIND_OF = { conexoes: 'conn', consultas: 'query', apis: 'api', constantes: 'const', fabric: 'fabric' };
+const TIPO_OF = { conn: 'conexoes', query: 'consultas', api: 'apis', const: 'constantes', fabric: 'fabric' };
+const ONE = { conexoes: 'conexão', consultas: 'consulta', apis: 'API', constantes: 'constante', fabric: 'fonte do Fabric' };
 const DB = { postgres: 'PostgreSQL', mssql: 'SQL Server', odbc: 'ODBC' };
 const RANK = { leitor: 0, editor: 1, publicador: 2, administrador: 3 };
 const defs = new Map(); // espaço → resposta de /definicoes
@@ -27,7 +27,7 @@ export async function refreshTeamDefinitions() {
   }));
 }
 
-const rows = (data) => ['constantes', 'conexoes', 'consultas', 'apis'].flatMap((tipo) => (data?.[tipo] || []).map((d) => ({ ...d, tipo })));
+const rows = (data) => ['constantes', 'conexoes', 'consultas', 'apis', 'fabric'].flatMap((tipo) => (data?.[tipo] || []).map((d) => ({ ...d, tipo })));
 export const teamKey = (spaceId, tipo, id) => `team:${spaceId}:${tipo}:${id}`;
 
 /** A pasta "Da equipe · <espaço>" no fim da lista da vista Dados. */
@@ -66,6 +66,11 @@ function fields(d) {
     return [line('Endereço', `${c.method || 'GET'} ${c.url || ''}`, true),
       ...(c.params || []).filter((p) => !p.secret && p.name).map((p) => line(`Parâmetro ${p.name}`, p.value, true))];
   }
+  if (d.tipo === 'fabric') { // spec 064: onde lê; a conta é de cada pessoa
+    const where = `${c.workspace?.nome || c.workspace?.id || ''} › ${c.item?.nome || c.item?.id || ''}`;
+    return [line('Onde', where), c.tipo === 'consulta' ? h('pre', { class: 'team-def-sql mono' }, c.consulta || '')
+      : line(c.tipo === 'tabela' ? 'Tabela' : 'Caminho', c.tipo === 'tabela' ? `${c.esquema}.${c.tabela}` : `Files/${c.caminho}`, true)];
+  }
   return [line('Valor', c.value, true), line('Tipo', c.type), line('Descrição', c.description)];
 }
 
@@ -74,6 +79,7 @@ const localHas = (tipo, id) => ({
   consultas: () => (store.queries || []).some((x) => x.id === id),
   apis: () => (store.apis || []).some((x) => x.id === id),
   constantes: () => (store.constants || []).some((x) => x.name === id),
+  fabric: () => (store.fabricSources || []).some((x) => x.id === id),
 }[tipo]());
 
 /** O detalhe de uma definição da equipe, na área principal da vista Dados. */
@@ -134,7 +140,7 @@ export function shareButton(source, onDone) {
     try {
       await api.shareDefinition(space.id, tipo, id);
       toast(already ? 'Atualizada na equipe' : 'Compartilhada com a equipe', { kind: 'success',
-        detail: `Espaço "${space.nome}". A senha não foi junto: cada pessoa digita a sua.` });
+        detail: tipo === 'fabric' ? `Espaço "${space.nome}". Sem token: cada pessoa entra com a própria conta da Microsoft.` : `Espaço "${space.nome}". A senha não foi junto: cada pessoa digita a sua.` });
       await refreshTeamDefinitions();
       onDone?.();
     } catch (err) { toastError(err, 'Não foi possível compartilhar'); }

@@ -60,6 +60,7 @@ const fileItems = (a) => [
   { label: 'Execução do fluxo…', icon: 'gauge', disabled: !store.workflow, title: 'Tempo máximo e memória por caixa deste fluxo', onSelect: () => openRunSettings() },
   { label: 'Agendar este fluxo…', icon: 'clock', disabled: !store.workflow, onSelect: () => openScheduleDialog() },
   { label: 'Agendamentos…', icon: 'list', onSelect: openSchedulesList },
+  { label: 'Microsoft Fabric…', icon: 'warehouse', title: 'A conta da Microsoft e o aplicativo da organização para os agendamentos', onSelect: () => import('./fabric_window.js').then((m) => m.openFabricWindow()) },
   { label: 'Python…', icon: 'terminal', title: 'Bibliotecas extras da caixa Python e os códigos aprovados neste computador', onSelect: () => import('./python_window.js').then((m) => m.openPythonWindow()) },
   'separator',
   // Espaço da equipe (spec 047): o único item de equipe que aparece para quem usa só no computador (RF-4702).

@@ -55,14 +55,6 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def _shown(moment: str) -> str:
-    """08/12 14:30, como a caixa mostra."""
-    try:
-        return datetime.fromisoformat(moment).strftime("%d/%m %H:%M")
-    except ValueError:
-        return moment
-
-
 def _options(source: FabricSource) -> ReadOptions:
     return ReadOptions.model_validate(source.opcoes)
 
@@ -245,8 +237,6 @@ def read_table(ctx: NodeContext, dataset: str, limit: int) -> tuple[Path, dict[s
         "filtro_nota": push.note,
         **meta,
     }
-    if meta.get("sem_mudancas"):
-        notes.append(f"Sem mudanças desde {_shown(str(meta.get('lido_em', '')))}: usou o que já tinha lido.")
     if converted:
         notes.append("Colunas de tipo que o programa não lê vieram como texto: " + ", ".join(converted) + ".")
     return path, {"source": source.nome, "source_read_at": _now(), "fabric": info, "warnings": notes}
@@ -327,8 +317,6 @@ def read_files(ctx: NodeContext, dataset: str, limit: int) -> tuple[pl.DataFrame
     unchanged = len(files) - fresh
     info = {"caminho": "onelake", "motivo": "arquivos da área Files vêm do OneLake", "onde": source.where(),
             "arquivos": len(files), "baixados": fresh, "sem_mudancas": unchanged}  # fmt: skip
-    if fresh == 0:
-        notes = [*notes, "Sem mudanças no Fabric: usou a cópia que já estava neste computador."]
     return frame, {"source": source.nome, "source_read_at": _now(), "fabric": info, "warnings": notes}
 
 

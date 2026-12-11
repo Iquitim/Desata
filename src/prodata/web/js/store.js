@@ -19,6 +19,7 @@ export const store = {
   apis: [],
   jiraConnections: [],
   jiraQueries: [],
+  fabricSources: [], // spec 064
   constants: [], // constantes compartilhadas, da vista Dados (spec 028)
   folderSources: [], // pastas de arquivos da vista Dados (spec 035)
   pdfSources: [], // leitores de PDF da vista Dados (spec 037)
@@ -381,6 +382,7 @@ function mergeExecution(previous, report) {
 export const QUERY_PREFIX = 'sql:';
 export const API_PREFIX = 'api:';
 export const JIRA_PREFIX = 'jira:';
+export const FABRIC_PREFIX = 'fabric:';
 export const FOLDER_PREFIX = 'folder:';
 export const PDF_PREFIX = 'pdf:';
 const API_PLACEHOLDER = /\{([^{}"':\r\n]+)\}/g;
@@ -398,12 +400,15 @@ export const queryOf = (source) => (source?.startsWith(QUERY_PREFIX)
 export const jiraOf = (source) => (source?.startsWith(JIRA_PREFIX)
   ? store.jiraQueries.find((q) => q.id === source.slice(JIRA_PREFIX.length)) || null : null);
 
+export const fabricOf = (source) => (source?.startsWith(FABRIC_PREFIX)
+  ? store.fabricSources.find((s) => s.id === source.slice(FABRIC_PREFIX.length)) || null : null);
+
 /** Nome amigável de uma fonte: nome da consulta ou arquivo sem extensão. */
 /** Chave da vista Dados (`file:…`, `query:…`) para o valor de fonte que um fluxo guarda (spec 034). */
 export function sourceKey(value) {
   if (!value) return null;
   if (value.startsWith(QUERY_PREFIX)) return `query:${value.slice(QUERY_PREFIX.length)}`;
-  if (value.startsWith(API_PREFIX) || value.startsWith(JIRA_PREFIX) || value.startsWith(FOLDER_PREFIX)) return value;
+  if ([API_PREFIX, JIRA_PREFIX, FOLDER_PREFIX, FABRIC_PREFIX].some((p) => value.startsWith(p))) return value;
   if (value.startsWith(PDF_PREFIX)) return `${PDF_PREFIX}${value.slice(PDF_PREFIX.length).split('/')[0]}`; // a fonte, não a saída
   return `file:${value}`;
 }
@@ -417,6 +422,7 @@ export function sourceLabel(source) {
   if (source?.startsWith(QUERY_PREFIX)) return queryOf(source)?.name || 'Consulta de banco';
   if (source?.startsWith(API_PREFIX)) return apiOf(source)?.name || 'API';
   if (source?.startsWith(JIRA_PREFIX)) return jiraOf(source)?.name || 'Jira';
+  if (source?.startsWith(FABRIC_PREFIX)) return fabricOf(source)?.nome || 'Microsoft Fabric';
   if (source?.startsWith(FOLDER_PREFIX)) return store.folderSources.find((f) => `${FOLDER_PREFIX}${f.id}` === source)?.name || 'Pasta de arquivos';
   if (source?.startsWith(PDF_PREFIX)) {
     const [id, output = 'campos'] = source.slice(PDF_PREFIX.length).split('/');
