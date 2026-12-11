@@ -32,6 +32,8 @@ from novas_060 import part_060 as new_060  # noqa: E402
 from novas_061 import part_061 as new_061  # noqa: E402
 from novas_062 import part_062 as new_062  # noqa: E402
 from novas_063 import part_063 as new_063  # noqa: E402
+from novas_064 import part_064 as new_064  # noqa: E402
+from novas_064 import seed as seed_fabric  # noqa: E402
 from novas_066 import part_066 as new_066  # noqa: E402
 from novas_065 import part_065 as new_065  # noqa: E402
 from novas_075 import part_new_tools  # noqa: E402
@@ -49,6 +51,7 @@ from pasta_dados import part_folder_source as folder_source  # noqa: E402
 
 PORT = 8796
 FAKE_JIRA = 8797
+FAKE_FABRIC = 8798  # o Fabric falso dos prints (spec 064)
 URL = f"http://127.0.0.1:{PORT}/"
 Pg = Page
 
@@ -671,6 +674,10 @@ def part_063(pg: Pg) -> None:
     new_063(pg, shot)
 
 
+def part_064(pg: Pg) -> None:
+    new_064(pg, shot)
+
+
 def part_066(pg: Pg) -> None:
     new_066(pg, shot)
 
@@ -681,7 +688,7 @@ def part_065(pg: Pg, tmp: Path) -> None:
 
 def PARTS(tmp):  # noqa: N802
     every = ((part_screen, ()), (part_cache_dashboard, ()), (part_sql, ()), (part_tools, ()), (part_quality_lists, ()), (part_data_trust, (tmp,)), (part_manual, ()))
-    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_066, ()), (part_065, (tmp,)))
+    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)))
     only = os.environ.get("IMAGENS_SO")
     return [e for e in every if not only or e[0].__name__ in only.split(",")]
 
@@ -785,10 +792,13 @@ def generate(theme: str) -> None:
     with tempfile.TemporaryDirectory(prefix="prodata-imagens-") as folder:
         tmp = Path(folder)
         env = {**os.environ, "PRODATA_PORT": str(PORT), "PRODATA_STORAGE_DIR": str(tmp / "dados"), "PRODATA_SECRETS_BACKEND": "memory", "PRODATA_USUARIO": "ana", "PRODATA_JIRA_TEST_BASE": f"http://127.0.0.1:{FAKE_JIRA}",
+               "PRODATA_FABRIC_TESTE": f"http://127.0.0.1:{FAKE_FABRIC}",
                "PRODATA_CONFERIR_LOTE_MS": "800"}  # a barra do grande volume visível no print (spec 053; só age no grande volume)
         uv = shutil.which("uv") or "uv"
         server = subprocess.Popen([uv, "run", "prodata"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         fake = subprocess.Popen([sys.executable, str(ROOT / "tests/jira_fake.py"), str(FAKE_JIRA), "40"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        seed_fabric(tmp / "onelake")
+        fabric = subprocess.Popen([sys.executable, str(ROOT / "tests/fabric_fake.py"), str(tmp / "onelake"), str(FAKE_FABRIC)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         try:
             for _ in range(90):
                 try:
@@ -804,6 +814,7 @@ def generate(theme: str) -> None:
         finally:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(server.pid)], capture_output=True, check=False)  # noqa: S603, S607
             fake.terminate()
+            fabric.terminate()
     for leftover in OUT.glob("_*.png"):
         leftover.unlink()
 

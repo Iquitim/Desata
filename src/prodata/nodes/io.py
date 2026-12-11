@@ -138,7 +138,7 @@ def _source_on_request(ctx: NodeContext, cfg: InputDataConfig) -> str | None:
     name="Input Data",
     category="inout",
     icon="database",
-    description="Lê qualquer fonte cadastrada na vista Dados: arquivos (CSV, Excel, Parquet, JSON, Arrow), pastas de arquivos, leitores de PDF, consultas de banco ou APIs.",
+    description="Lê qualquer fonte cadastrada na vista Dados: arquivos (CSV, Excel, Parquet, JSON, Arrow), pastas de arquivos, leitores de PDF, consultas de banco, APIs, Jira ou o Microsoft Fabric.",
     config=InputDataConfig,
     inputs=[],
     outputs=[Port("out", "O", "Dados")],

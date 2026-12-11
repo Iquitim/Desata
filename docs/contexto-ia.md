@@ -350,7 +350,7 @@ Qualquer caixa aceita também os campos opcionais de execução no `config`: `li
 
 #### `io.input_data`: Input Data
 
-Lê qualquer fonte cadastrada na vista Dados: arquivos (CSV, Excel, Parquet, JSON, Arrow), pastas de arquivos, leitores de PDF, consultas de banco ou APIs.
+Lê qualquer fonte cadastrada na vista Dados: arquivos (CSV, Excel, Parquet, JSON, Arrow), pastas de arquivos, leitores de PDF, consultas de banco, APIs, Jira ou o Microsoft Fabric.
 
 Entradas: nenhuma. Saídas: `out` (Dados).
 
