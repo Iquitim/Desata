@@ -1,6 +1,6 @@
 # Spec 068: o nome da marca em todos os textos da tela
 
-Status: Rascunho · Versão 1.0.1 · Criada: 2026-12-11
+Status: Pronta · Versão 1.0.1 · Criada: 2026-12-11
 
 ## Contexto
 

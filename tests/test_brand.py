@@ -263,3 +263,21 @@ def test_desata_uses_its_identity_and_keeps_status_colors_readable() -> None:
         for color in status.values():
             for bg in ("fundo", "superficie", "superficie_2", "superficie_3"):
                 assert contrast(color, getattr(palette, bg)) >= 4.5, (color, bg)
+
+
+def test_only_brand_js_writes_a_product_name_on_screen() -> None:
+    """Spec 068 (RF-6802): fora de brand.js, nenhum módulo da tela escreve à mão o nome de uma marca do pacote."""
+    names = {brand.load(b).nome for b in brand.available()} | {
+        brand.load(b).nome_curto for b in brand.available()
+    }
+    found = []
+    for path in sorted((ROOT / "src/prodata/web/js").glob("*.js")):
+        if path.name == "brand.js":
+            continue
+        text = path.read_text(encoding="utf-8")
+        found += [
+            f"{path.name}: {name}"
+            for name in names
+            if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w.])", text)
+        ]
+    assert not found

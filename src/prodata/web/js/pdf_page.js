@@ -6,6 +6,7 @@
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { brand } from './brand.js';
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -114,7 +115,7 @@ export function createViewer(opts) {
     if (V.info.erro) {
       pagesEl.append(h('div', { class: 'pv-empty' }, icon('alert', 28), h('b', {}, 'Este PDF não pode ser lido'),
         h('p', {}, V.info.erro === 'sem_texto'
-          ? 'Ele é uma imagem (escaneado): não há texto para marcar. O Desata ainda não lê texto de imagens. Os outros documentos continuam normais.'
+          ? `Ele é uma imagem (escaneado): não há texto para marcar. O ${brand.nome} ainda não lê texto de imagens. Os outros documentos continuam normais.`
           : `${V.info.mensagem}. Os outros documentos continuam normais.`)));
       return;
     }

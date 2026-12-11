@@ -11,6 +11,7 @@ import { chip } from './pdf_format.js';
 import { exportRecipe, recipesDialog } from './pdf_recipes.js';
 import { addPdfNode, outputText, refreshPdfSources } from './pdf_sources.js';
 import { confirmDialog, toast, toastError } from './ui.js';
+import { brand } from './brand.js';
 
 /** replaceChildren escreveria `null` como texto: o conteúdo condicional some em vez disso. */
 const fill = (el, ...kids) => el.replaceChildren(...kids.filter((k) => k !== null && k !== undefined && k !== false));
@@ -45,7 +46,7 @@ export function pdfOverview(source, ctx) {
         h('span', { class: 'pdf-hero-table' }, h('b', {}, 'total'), h('b', {}, 'competência'), h('span'), h('span'))),
       h('div', { class: 'stack-sm' },
         h('h3', {}, 'Ensine a extração apontando no documento'),
-        h('p', {}, 'Clique no valor que você quer, como o total, e ele vira coluna na hora. Depois o Desata testa nos outros PDFs e mostra o que achou.'),
+        h('p', {}, `Clique no valor que você quer, como o total, e ele vira coluna na hora. Depois o ${brand.nome} testa nos outros PDFs e mostra o que achou.`),
         h('div', { class: 'row' }, button({ icon: 'target', label: 'Preparar extração', variant: 'primary', onClick: () => ctx.openEditor() })))));
   }
   const stats = h('div', { class: 'dv-stats' },

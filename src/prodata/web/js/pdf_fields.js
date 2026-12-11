@@ -6,6 +6,7 @@ import { button, h } from './dom.js';
 import { icon } from './icons.js';
 import { chip, howText, isWildcard, showValue, slug, wildcardFor } from './pdf_format.js';
 import { toast, toastError } from './ui.js';
+import { brand } from './brand.js';
 
 /** Clique em campo, lista, botão ou resumo do cartão não navega: só o resto do cartão leva ao documento. */
 const isControl = (el) => Boolean(el.closest('input, select, textarea, button, summary, label, a, details[open] > :not(summary)'));
@@ -52,7 +53,7 @@ export function fieldCard(ctx, spec, f) {
       onchange: (e) => change(`${e.target.checked ? 'exigir' : 'não exigir'} ${spec.nome}`, (r) => { r.campos.find((x) => x.nome === spec.nome).obrigatorio = e.target.checked; }) }), ' obrigatório')));
 if (spec.regra.tipo !== 'posicao') card.append(variations(ctx, spec));
 if (f && f.estado === 'ambiguo') {
-  card.append(h('p', { class: 'pe-why tone-warn' }, icon('alert', 12), ` ${f.motivo}: o Desata não escolhe sozinho.`),
+  card.append(h('p', { class: 'pe-why tone-warn' }, icon('alert', 12), ` ${f.motivo}: o ${brand.nome} não escolhe sozinho.`),
     h('div', { class: 'pe-cands' }, f.candidatos.map((cd, i) => h('button', { type: 'button', class: 'pe-cand', onclick: () => { viewer.reveal(cd.origem, c); document.body.dataset.pdfGesture = 'ambiguo'; } }, `${i + 1} · ${cd.texto}`))),
     h('p', { class: 'field-help' }, 'Marque o rótulo certo no documento e tecle R, ou corrija só neste documento.'));
 } else if (f && f.estado !== 'encontrado') {

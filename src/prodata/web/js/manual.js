@@ -8,7 +8,7 @@ import { finishedLessons, LESSONS, startLesson } from './lessons.js';
 import { CONTEXT, TARGETS } from './manual_targets.js';
 import { node, on, store, toolOf } from './store.js';
 import { toast, toastError } from './ui.js';
-import { brandText } from './brand.js';
+import { brand, brandText } from './brand.js';
 
 const fold = (text) => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const RESULTS = 30;
@@ -159,7 +159,7 @@ export async function tryExample(name) {
 // Leitor de PDF (spec 037, RF-3790): o Manual abre no tópico do gesto atual do editor.
 const PDF_CHAPTER = 'Dados de PDFs, apontando no documento';
 const PDF_GESTURES = {
-  campo: 'Marcar um dado e ver a coluna nascer', rotulo: 'Como o Desata acha o dado nos outros PDFs',
+  campo: 'Marcar um dado e ver a coluna nascer', rotulo: `Como o ${brand.nome} acha o dado nos outros PDFs`,
   tabela: 'Tabelas, mesmo em várias páginas', ambiguo: 'Quando há dúvida', origem: 'De onde veio cada valor',
 };
 

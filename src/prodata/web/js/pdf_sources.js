@@ -11,6 +11,7 @@ import { emit, PDF_PREFIX, store } from './store.js';
 import { confirmDialog, toast, toastError } from './ui.js';
 
 import { outputText } from './pdf_labels.js';
+import { brand } from './brand.js';
 
 export { OUTPUT_TEXT, outputText } from './pdf_labels.js';
 /** Dá para ler no fluxo: tem extração e o arquivo ou a pasta existe. Documento com falha não impede (a política decide). */
@@ -89,7 +90,7 @@ function field(label, control, help) {
 }
 
 const WAYS = {
-  upload: { icon: 'upload', title: 'Enviar um PDF', text: 'O Desata guarda uma cópia. Bom para um documento que não muda.' },
+  upload: { icon: 'upload', title: 'Enviar um PDF', text: `O ${brand.nome} guarda uma cópia. Bom para um documento que não muda.` },
   link: { icon: 'link', title: 'Vincular um PDF', text: 'Lido onde está, sempre na versão mais nova. Nada é copiado nem alterado.' },
   folder: { icon: 'directory', title: 'Pasta de PDFs', text: 'Todos os PDFs com o mesmo layout, como um por mês. Os novos entram sozinhos.' },
 };
@@ -192,7 +193,7 @@ export function pdfSourceForm(existing = null, { onSaved } = {}, host = {}) {
     }
     parts.push(h('ol', { class: 'pdf-steps' },
       h('li', {}, 'Você marca no documento o que quer, como o total ou uma tabela.'),
-      h('li', {}, 'O Desata aprende onde achar e testa nos outros PDFs.'),
+      h('li', {}, `O ${brand.nome} aprende onde achar e testa nos outros PDFs.`),
       h('li', {}, 'Os fluxos leem o resultado pelo Input Data.')));
     live.replaceChildren(...parts);
   };
