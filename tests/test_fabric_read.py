@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from delta_build import DeltaTable
-from fabric_fake import LH_VENDAS, WH_FIN, WS_VENDAS, FakeFabric
+from fabric_fake import LH_VENDAS, TOKEN, WH_FIN, WS_VENDAS, FakeFabric
 from prodata.connectors import fabric
 
 PEDIDOS = pl.DataFrame(
@@ -242,3 +244,24 @@ def test_team_source_wins_and_is_not_renamed_locally(tmp_path: Path) -> None:
     assert overlay.source("s").nome == "Da equipe"
     assert overlay.rename_seen(team_source, "Vendas", "novo") == team_source
     assert local.source("s").nome == "Local" and overlay.cache_dir == local.cache_dir
+
+
+def test_token_never_in_the_flow_files_logs_or_answers(
+    api: TestClient, table: DeltaTable, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Critério 5 da spec 064: o token não aparece no fluxo salvo, em arquivo nenhum, no log nem nas respostas."""
+    caplog.set_level(logging.DEBUG)
+    _source(api)
+    _source(api, "q", caminho_leitura="sql")
+    answers = [json.dumps(_run(api, _flow(filter_cfg=SP))), json.dumps(_run(api, _flow("q", filter_cfg=SP)))]
+    flow = _flow(filter_cfg=SP)
+    assert api.put("/api/workflows/fabric_token", json=flow).status_code == 200
+    for url in ("/api/fabric/conta", "/api/fabric/fontes", "/api/fabric/workspaces", "/api/workflows/fabric_token",
+                f"/api/fabric/workspaces/{WS_VENDAS}/itens"):  # fmt: skip
+        answers.append(api.get(url).text)
+    secret = TOKEN.encode()
+    assert not any(TOKEN in a for a in answers)
+    assert TOKEN not in caplog.text
+    leaked = [p for p in tmp_path.rglob("*") if p.is_file() and not p.is_relative_to(tmp_path / "onelake")
+              and (secret in (data := p.read_bytes()) or TOKEN.encode("utf-16-le") in data)]  # fmt: skip
+    assert leaked == []

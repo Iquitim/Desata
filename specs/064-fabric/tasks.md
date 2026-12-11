@@ -21,7 +21,7 @@ Cada tarefa fecha com ruff, mypy, a suíte rápida e o commit. As de tela fecham
   consulta; Database Input › Conectar ao Fabric; janela Microsoft Fabric… (RF-6401, RF-6411..6414, RF-6426)
 - [x] T10 Tela da caixa: caminho e motivo, colunas lidas, filtro aplicado, sem mudanças, Ler de novo, seletor do
   caminho; aviso nos agendamentos (RF-6422..6425, RF-6403)
-- [ ] T11 Testes que faltarem (inclui o teste do token), prova por mutação, conferência de tela com
+- [x] T11 Testes que faltarem (inclui o teste do token), prova por mutação, conferência de tela com
   `scripts/conferir_tela_064.py` nas duas marcas, `conferencia.md` (RF-6452) e suíte completa
 - [ ] T12 Guia ("Microsoft Fabric") com prints do Fabric falso; manual e `contexto-ia.md` (RF-6453). PDFs no fechamento
   da 1.0.0
