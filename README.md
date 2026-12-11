@@ -52,7 +52,7 @@ trocar o arquivo e clicar em **Executar**.
 
 <table>
   <tr>
-    <td align="center" width="25%"><h3>47</h3>ferramentas prontas, da leitura de dados ao Machine Learning</td>
+    <td align="center" width="25%"><h3>49</h3>ferramentas prontas, da leitura de dados ao Machine Learning</td>
     <td align="center" width="25%"><h3>0</h3>linhas de código no uso do dia a dia</td>
     <td align="center" width="25%"><h3>1</h3>clique para refazer o processo inteiro com dados novos</td>
     <td align="center" width="25%"><h3>100%</h3>do processamento no seu computador, sem nuvem</td>

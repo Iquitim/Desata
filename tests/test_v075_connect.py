@@ -285,4 +285,7 @@ def test_guide_and_readme_state_the_real_number_of_tools() -> None:
     # "6 ferramentas novas" é o histórico de uma spec no README, não a contagem do produto.
     stated = [int(n) for n in re.findall(r"(\d+) ferramentas(?! novas)", guide + readme)]
     stated += [int(n) for n in re.findall(r"<b>(\d+)</b><span>ferramentas", guide)]
+    stated += [
+        int(n) for n in re.findall(r"<h3>(\d+)</h3>ferramentas", readme)
+    ]  # o destaque do topo do README
     assert len(stated) >= 4 and set(stated) == {real}, (stated, real)
