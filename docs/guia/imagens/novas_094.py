@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
-PORT_BRUNO = 8798
+PORT_BRUNO = int(os.environ.get("IMAGENS_PORTA", "8796")) + 2  # o bloco de portas da rodada (gerar_imagens)
 EXAMPLE_PATH = "\\\\servidor\\equipes\\Controladoria"  # mostrado no print no lugar da pasta temporária
 URL_BRUNO = f"http://127.0.0.1:{PORT_BRUNO}/"
 

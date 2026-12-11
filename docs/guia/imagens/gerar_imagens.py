@@ -5,18 +5,27 @@
 Sobe o programa num servidor próprio, com a pasta de dados zerada, e usa o fluxo de demonstração. Precisa do Chrome e
 de internet (o exemplo do IBGE). As imagens vão para src/prodata/web/manual/img (claro) e img-escuro. Rodar depois de
 qualquer mudança de tela; a última etapa é `docs/guia/gerar_pdf.py`.
+
+Os dois temas rodam ao mesmo tempo, cada um com um bloco de portas (IMAGENS_PORTA, padrão 8796; outra marca ao mesmo
+tempo usa outro bloco, como 8846). Cada etapa que passa entra num registro fora do repositório: se uma falha, a
+volta seguinte (IMAGENS_VOLTAS, padrão 3) refaz só ela, num processo novo, e rodar de novo também só completa o que
+falta. IMAGENS_REFAZER=1 recomeça do zero; IMAGENS_REFAZER=part_a,part_b refaz só essas. O prints.json só marca a
+versão quando todas as etapas dos dois temas passaram nesta versão, sem erro na página.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -49,9 +58,10 @@ from novas_097 import part_097 as new_097  # noqa: E402
 from organizar_dados import part_organize as organize  # noqa: E402
 from pasta_dados import part_folder_source as folder_source  # noqa: E402
 
-PORT = 8796
-FAKE_JIRA = 8797
-FAKE_FABRIC = 8798  # o Fabric falso dos prints (spec 064)
+# Cada rodada (um tema de uma marca) usa um bloco de portas próprio a partir de IMAGENS_PORTA: as rodadas correm juntas.
+PORT = int(os.environ.get("IMAGENS_PORTA", "8796"))
+FAKE_JIRA = PORT + 1  # PORT + 2 é o servidor do Bruno (novas_094)
+FAKE_FABRIC = PORT + 6  # o Fabric falso dos prints (spec 064)
 URL = f"http://127.0.0.1:{PORT}/"
 Pg = Page
 
@@ -686,11 +696,11 @@ def part_065(pg: Pg, tmp: Path) -> None:
     new_065(pg, shot, tmp)
 
 
-def PARTS(tmp):  # noqa: N802
+def PARTS(tmp, full=False):  # noqa: N802
     every = ((part_screen, ()), (part_cache_dashboard, ()), (part_sql, ()), (part_tools, ()), (part_quality_lists, ()), (part_data_trust, (tmp,)), (part_manual, ()))
     every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)))
     only = os.environ.get("IMAGENS_SO")
-    return [e for e in every if not only or e[0].__name__ in only.split(",")]
+    return [e for e in every if full or not only or e[0].__name__ in only.split(",")]
 
 
 def part_manual(pg: Pg) -> None:
@@ -789,6 +799,10 @@ def generate(theme: str) -> None:
     base = Path(os.environ["IMAGENS_SAIDA"]) if os.environ.get("IMAGENS_SAIDA") else ROOT / "src/prodata/web/manual"
     OUT = base / ("img-escuro" if theme == "escuro" else "img")
     OUT.mkdir(parents=True, exist_ok=True)
+    busy = [port for port in (PORT, FAKE_JIRA, PORT + 2, FAKE_FABRIC) if port_busy(port)]
+    if busy:  # um servidor que sobrou de outra rodada responderia no lugar do novo (e talvez com outra marca)
+        raise SystemExit(f"Portas ocupadas por outro programa: {busy}. Feche-o e rode de novo.")
+    failed: list[str] = []
     with tempfile.TemporaryDirectory(prefix="prodata-imagens-") as folder:
         tmp = Path(folder)
         env = {**os.environ, "PRODATA_PORT": str(PORT), "PRODATA_STORAGE_DIR": str(tmp / "dados"), "PRODATA_SECRETS_BACKEND": "memory", "PRODATA_USUARIO": "ana", "PRODATA_JIRA_TEST_BASE": f"http://127.0.0.1:{FAKE_JIRA}",
@@ -808,8 +822,7 @@ def generate(theme: str) -> None:
                     time.sleep(1)
             with sync_playwright() as p:
                 browser = p.chromium.launch(channel="chrome", headless=True)
-                for part, args in PARTS(tmp):
-                    run_part(browser, theme, part, *args)
+                failed = run_pending(browser, theme, tmp)
                 browser.close()
         finally:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(server.pid)], capture_output=True, check=False)  # noqa: S603, S607
@@ -817,6 +830,93 @@ def generate(theme: str) -> None:
             fabric.terminate()
     for leftover in OUT.glob("_*.png"):
         leftover.unlink()
+    if failed:
+        raise SystemExit(f"{theme}: etapas que não passaram: {', '.join(failed)}")
+
+
+def version() -> str:
+    found = re.search(r'__version__ = "([^"]+)"', (ROOT / "src/prodata/__init__.py").read_text(encoding="utf-8"))
+    return found.group(1) if found else "?"
+
+
+def ledger_path(theme: str) -> Path:
+    """O registro das etapas prontas fica fora do repositório, um por marca, pasta de saída e tema."""
+    key = f"{os.environ.get('PRODATA_MARCA', 'desata')}|{output_base().resolve()}|{theme}"
+    return Path(tempfile.gettempdir()) / "prodata-prints" / f"{hashlib.sha1(key.encode()).hexdigest()[:12]}.json"  # noqa: S324
+
+
+def ledger(theme: str) -> set[str]:
+    """As etapas já capturadas nesta versão. IMAGENS_REFAZER=1 zera; IMAGENS_REFAZER=part_a,part_b refaz só essas."""
+    path = ledger_path(theme)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    redo = os.environ.get("IMAGENS_REFAZER", "")
+    if data.get("versao") != version() or redo == "1":
+        return set()
+    return set(data.get("feitas", [])) - set(redo.split(","))
+
+
+def save_ledger(theme: str, finished: set[str]) -> None:
+    path = ledger_path(theme)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"versao": version(), "feitas": sorted(finished)}), encoding="utf-8")
+
+
+def run_pending(browser: Any, theme: str, tmp: Path) -> list[str]:
+    """Cada etapa roda uma vez; a que passa (sem erro na página) entra no registro na hora. A que falha fica para a
+    próxima volta, num processo novo, com servidor e pasta de dados limpos: nada do que já passou é refeito."""
+    finished = ledger(theme)
+    save_ledger(theme, finished)
+    failed = []
+    for part, args in PARTS(tmp):
+        name = part.__name__
+        if name in finished:
+            continue
+        before = len(errors)
+        started = time.monotonic()
+        try:
+            run_part(browser, theme, part, *args)
+        except Exception as exc:
+            print(f"{theme}: {name} falhou ({type(exc).__name__}: {exc})"[:500], flush=True)
+            traceback.print_exc(limit=-3)
+            failed.append(name)
+            continue
+        if len(errors) > before:
+            print(f"{theme}: {name} com erro na página: {errors[before:]}"[:500], flush=True)
+            failed.append(name)
+            continue
+        finished.add(name)
+        save_ledger(theme, finished)
+        print(f"{theme}: {name} ok em {time.monotonic() - started:.0f}s", flush=True)
+    return failed
+
+
+def output_base() -> Path:
+    return Path(os.environ["IMAGENS_SAIDA"]) if os.environ.get("IMAGENS_SAIDA") else ROOT / "src/prodata/web/manual"
+
+
+def port_busy(port: int) -> bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def parallel(themes: list[str]) -> None:
+    """Os temas ao mesmo tempo, cada um num processo com o seu bloco de portas. Se alguma etapa falha, uma nova volta
+    (processos novos) refaz só o que falta; IMAGENS_VOLTAS limita as voltas."""
+    rounds = int(os.environ.get("IMAGENS_VOLTAS", "3"))
+    for round_ in range(rounds):
+        if round_:
+            print(f"--- volta {round_ + 1} de {rounds}: só as etapas que faltam", flush=True)
+            time.sleep(20)
+        procs = []
+        for n, theme in enumerate(themes):
+            env = {**os.environ, "IMAGENS_PORTA": str(PORT + 10 * n), "IMAGENS_FILHO": "1"}
+            procs.append((theme, subprocess.Popen([sys.executable, __file__, theme], env=env)))  # noqa: S603
+        if all(proc.wait() == 0 for _, proc in procs):
+            break
+    record_version(themes)
 
 
 def main() -> None:
@@ -829,23 +929,28 @@ def main() -> None:
             os.environ[env] = args[i + 1]
             del args[i : i + 2]
     themes = args or ["claro", "escuro"]
+    if len(themes) > 1 and not os.environ.get("IMAGENS_FILHO"):
+        parallel(themes)
+        return
     for theme in themes:
         done.clear()
         generate(theme)
-        print(f"{theme}: {len(set(done))} imagens")
-    print("erros de página:", errors or "nenhum")
-    record_version(themes)
+        print(f"{theme}: {len(set(done))} imagens nesta volta")
+    if not os.environ.get("IMAGENS_FILHO"):
+        record_version(themes)  # o processo filho não marca: quem marca é o pai, com os dois temas prontos
 
 
 def record_version(themes: list[str]) -> None:
     """Spec 046: só a geração completa (todas as partes, os dois temas, sem erro na página) marca a versão dos prints.
     O teste do Manual, o PDF e o build recusam prints de outra versão: o guia nunca mistura telas de versões diferentes."""
-    if os.environ.get("IMAGENS_SO") or errors or set(themes) != {"claro", "escuro"}:
-        print("prints.json não atualizado: só a geração completa, sem erros, marca a versão.")
+    every = {part.__name__ for part, _ in PARTS(Path(), full=True)}
+    missing = {theme: sorted(every - ledger(theme)) for theme in ("claro", "escuro")}
+    missing = {theme: names for theme, names in missing.items() if names}
+    if missing:  # o registro só tem etapas que passaram sem erro na página, nesta versão
+        print(f"prints.json não atualizado: faltam etapas {missing}")
         return
-    base = Path(os.environ["IMAGENS_SAIDA"]) if os.environ.get("IMAGENS_SAIDA") else ROOT / "src/prodata/web/manual"
-    found = re.search(r'__version__ = "([^"]+)"', (ROOT / "src/prodata/__init__.py").read_text(encoding="utf-8"))
-    info = {"versao": found.group(1) if found else "?", "marca": os.environ.get("PRODATA_MARCA", "desata")}
+    base = output_base()
+    info = {"versao": version(), "marca": os.environ.get("PRODATA_MARCA", "desata")}
     (base / "prints.json").write_text(json.dumps(info, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"prints.json: versão {info['versao']}, marca {info['marca']}")
 

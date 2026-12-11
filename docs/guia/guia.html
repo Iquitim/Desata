@@ -220,7 +220,7 @@
     <div class="rule"></div>
     <p class="lead">Troque o copiar e colar por um processo visual, que se refaz com um clique e mostra de onde veio cada número. Sem programar, com tudo rodando no seu computador.</p>
     <div class="shot"><img src="../../src/prodata/web/manual/img/flow-crop.png" alt="Fluxo de dados no {{produto}}"></div>
-    <div class="meta"><span>Versão 0.9.8 · Windows</span><span>Dezembro de 2026</span></div>
+    <div class="meta"><span>Versão 1.0.0 · Windows</span><span>Dezembro de 2026</span></div>
   </div>
 </section>
 
@@ -249,16 +249,16 @@
   <div class="toc toc-parts">
     <div class="toc-col">
       <div class="toc-part"><b>Parte I · Começar</b><div><span>1</span>O que dá para resolver</div><div><span>2</span>Instalação e requisitos</div><div><span>3</span>Conhecendo a tela</div><div><span>4</span>Seu primeiro fluxo</div></div>
-      <div class="toc-part"><b>Parte II · Trazer dados</b><div><span>5</span>A vista Dados</div><div><span>6</span>Arquivos e pastas</div><div><span>7</span>Bancos de dados</div><div><span>8</span>Dados públicos do Brasil</div><div><span>9</span>Dados de APIs</div><div><span>10</span>Dados do Jira</div><div><span>11</span>Dados de PDFs</div></div>
+      <div class="toc-part"><b>Parte II · Trazer dados</b><div><span>5</span>A vista Dados</div><div><span>6</span>Arquivos e pastas</div><div><span>7</span>Bancos de dados</div><div><span>8</span>Dados públicos do Brasil</div><div><span>9</span>Dados de APIs</div><div><span>10</span>Dados do Jira</div><div><span>11</span>Dados do Microsoft Fabric</div><div><span>12</span>Dados de PDFs</div></div>
     </div>
     <div class="toc-col">
-      <div class="toc-part"><b>Parte III · Transformar</b><div><span>12</span>Montando o fluxo</div><div><span>13</span>Fórmulas e cálculos</div><div><span>14</span>Datas, horas e durações</div><div><span>15</span>Cruzando e tratando textos</div><div><span>16</span>Dados que dá para confiar</div><div><span>17</span>Caixa Python</div></div>
-      <div class="toc-part"><b>Parte IV · Mostrar</b><div><span>18</span>Explorando os resultados</div><div><span>19</span>Indicadores e visuais</div><div><span>20</span>Montando o dashboard</div><div><span>21</span>Linha do tempo e história</div></div>
+      <div class="toc-part"><b>Parte III · Transformar</b><div><span>13</span>Montando o fluxo</div><div><span>14</span>Fórmulas e cálculos</div><div><span>15</span>Datas, horas e durações</div><div><span>16</span>Cruzando e tratando textos</div><div><span>17</span>Dados que dá para confiar</div><div><span>18</span>Caixa Python</div></div>
+      <div class="toc-part"><b>Parte IV · Mostrar</b><div><span>19</span>Explorando os resultados</div><div><span>20</span>Indicadores e visuais</div><div><span>21</span>Montando o dashboard</div><div><span>22</span>Linha do tempo e história</div></div>
     </div>
     <div class="toc-col">
-      <div class="toc-part"><b>Parte V · Automatizar</b><div><span>22</span>O fechamento que se refaz sozinho</div><div><span>23</span>Execução segura</div><div><span>24</span>Tabelas grandes e desempenho</div><div><span>25</span>Do fluxo ao SQL</div><div><span>26</span>Modelos de previsão</div></div>
-      <div class="toc-part"><b>Parte VI · Trabalhar junto</b><div><span>27</span>Organização</div><div><span>28</span>Compartilhar o fluxo</div><div><span>29</span>Trabalhar em equipe</div></div>
-      <div class="toc-part"><b>Parte VII · Referência</b><div><span>30</span>Segurança e privacidade</div><div><span>31</span>Escopo e limitações</div><div><span>32</span>Todas as ferramentas</div><div><span>33</span>Atalhos e perguntas</div></div>
+      <div class="toc-part"><b>Parte V · Automatizar</b><div><span>23</span>O fechamento que se refaz sozinho</div><div><span>24</span>Execução segura</div><div><span>25</span>Tabelas grandes e desempenho</div><div><span>26</span>Do fluxo ao SQL</div><div><span>27</span>Modelos de previsão</div></div>
+      <div class="toc-part"><b>Parte VI · Trabalhar junto</b><div><span>28</span>Organização</div><div><span>29</span>Compartilhar o fluxo</div><div><span>30</span>Trabalhar em equipe</div></div>
+      <div class="toc-part"><b>Parte VII · Referência</b><div><span>31</span>Segurança e privacidade</div><div><span>32</span>Escopo e limitações</div><div><span>33</span>Todas as ferramentas</div><div><span>34</span>Atalhos e perguntas</div></div>
     </div>
   </div>
 </section>
@@ -300,8 +300,8 @@
   <h2>Instalação e requisitos</h2>
   <h3>Duas formas de usar</h3>
   <div class="grid-2">
-    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-0.9.8-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
-    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-0.9.8-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
+    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-1.0.0-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
+    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-1.0.0-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
     <div class="card"><h4>Ao abrir</h4><p>Uma tela com o logo aparece no mesmo instante e mostra cada passo da abertura (motor de dados, servidor local, janela). Na primeira vez depois de instalar, o antivírus pode deixar a abertura mais lenta.</p></div>
   </div>
   <h3>Requisitos</h3>

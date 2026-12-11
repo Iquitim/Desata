@@ -173,6 +173,13 @@ e roda localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
+- **Microsoft Fabric, Python e horas** (1.0.0): **Microsoft Fabric** com a conta da empresa: navegar pelos workspaces,
+  colar um link do portal, prévia, e a leitura só das colunas que o fluxo usa, com o filtro já aplicado no Fabric (Delta
+  lido direto do OneLake, Warehouse e consultas pelo SQL endpoint, só leitura) e "sem mudanças" quando a tabela não
+  mudou. **Caixa Python** para o que nenhuma caixa resolve, rodando separada do programa e só depois de aprovada neste
+  computador, com modelos e bibliotecas extras. **Horas e durações** como tipos de verdade (Time e Duration), **Formula
+  e Multi-Row** com várias expressões em ordem, arquivos de **largura fixa** e **XML**, e a vista Dados pronta para
+  centenas de fontes (Lista, subpastas, séries de arquivos e filtros).
 - **Fontes em grupo e a memória sob controle** (0.9.8): na vista Dados, marcar várias fontes (Ctrl, Shift, Shift+setas,
   espaço, Ctrl+A, a caixa no ícone e o retângulo do mouse) e excluir de uma vez, com o que acontece com cada tipo, o
   cofre e os fluxos que param; **Excluir pasta** pergunta se leva as fontes junto; o agrupamento **Fluxos** mostra o
@@ -485,6 +492,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Dados públicos (0.9.6) | Catálogo e hosts fixos, cache e leitura guardada sem rede, download do CNPJ com retomada, extração segura (zip slip, bomba, CRC), filtro na leitura, orçamento de memória, receitas e Join pela data anterior conferidos com o SQL | `test_catalog_*.py`, `test_sql_equivalence.py` |
 | Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
 | Dados e memória (0.9.8) | A memória por fluxo soma o total do programa (fluxo fechado, laços, ponto de cache separado), o Limpar mantém os pontos de cache e nunca toca no cache das agendadas, recusado durante a execução; o uso das abas abertas com a mesma regra da biblioteca | `test_cache_breakdown.py`, `test_usage.py` |
+| 1.0.0 | Horas e durações sem perder valor; Formula e Multi-Row com várias expressões; caixa Python isolada e aprovada; Fabric com um simulador local (REST, OneLake e SQL endpoint): colunas e filtro na leitura, versão do Delta, erros em português e o token em lugar nenhum | `test_temporal_types.py`, `test_python_*.py`, `test_fabric_*.py`, `test_delta.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 

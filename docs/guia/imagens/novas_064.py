@@ -122,3 +122,9 @@ def part_064(pg: Any, shot: Shot) -> None:
     pg.locator(".inspector .banner", has_text="OneLake").first.wait_for(timeout=10000)
     pg.wait_for_timeout(500)
     shot(pg.locator("#leftPanel"), "fabric-caixa")
+    # a fonte sai e a conta também: as etapas seguintes (a lista da vista Dados, spec 066) contam as fontes
+    pg.evaluate(
+        """async () => { await fetch('/api/fabric/fontes/pedidos', { method: 'DELETE' });
+        await fetch('/api/fabric/sair', { method: 'POST' });
+        const F = await import('/static/js/fabric_ui.js'); await F.refreshFabric(); }"""
+    )

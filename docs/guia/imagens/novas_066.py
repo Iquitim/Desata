@@ -200,16 +200,28 @@ def _archived(pg: Any, shot: Shot) -> None:
             if (P.isClosed('archived', true)) P.toggleGroup('archived', true);
           }).then(() => import('/static/js/data_view.js')).then((m) => m.renderDataView())"""
     )
+    # A Lista só desenha as linhas da área visível: com as fontes das etapas anteriores, Arquivadas fica lá embaixo.
+    pg.evaluate(
+        """() => { let sc = document.querySelector('.dl-body');
+          while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+          if (sc) { sc.scrollTop = sc.scrollHeight; sc.dispatchEvent(new Event('scroll')); } }"""
+    )
     pg.locator('.dl-body .dl-group[data-group="archived"]').wait_for(timeout=5000)
     pg.wait_for_timeout(400)
     key = pg.evaluate(
         """() => { const rows = [...document.querySelectorAll('.dl-body > .dl-row')].sort((a, b) => a.offsetTop - b.offsetTop);
           const at = rows.findIndex((r) => r.dataset.group === 'archived');
-          return rows.slice(0, at).filter((r) => r.dataset.key).at(-2)?.dataset.key; }"""
+          return rows.slice(0, at).filter((r) => (r.dataset.key || '').startsWith('file:')).at(-2)?.dataset.key; }"""
     )
     item = pg.locator(f'.dl-body .dl-item[data-key="{key}"]')
+    item.scroll_into_view_if_needed()
     item.click(button="right", position={"x": 330, "y": 14})
-    pg.locator(".menu .menu-item", has_text="Arquivar").wait_for(timeout=5000)
+    try:
+        pg.locator(".menu .menu-item", has_text="Arquivar").wait_for(timeout=5000)
+    except Exception:  # a linha mais estreita que 330 px (lista com outras colunas): o clique no meio dela
+        _close_menu(pg)
+        item.click(button="right")
+        pg.locator(".menu .menu-item", has_text="Arquivar").wait_for(timeout=5000)
     pg.wait_for_timeout(300)
     clip = pg.evaluate(
         """() => { const l = document.querySelector('.dv-list').getBoundingClientRect();
