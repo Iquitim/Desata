@@ -21,7 +21,7 @@ from prodata import __version__
 from prodata.api.deps import Services
 from prodata.brand import marca
 from prodata.config import Settings
-from prodata.domain.execution import ExecutionReport
+from prodata.domain.execution import ExecutionReport, NodeResult
 from prodata.domain.execution_settings import SCHEDULED_DEFAULT_SECONDS
 from prodata.domain.workflow import ID_PATTERN, Workflow
 from prodata.engine import isolated, limits
@@ -42,6 +42,14 @@ _STATUS = {
     "skipped": "não executou",
     "disabled": "desativada",
 }
+# Caixa que "não executou" por um motivo esperado não é falha (spec 067, RF-6702): o ponto de cache adiante já tem o
+# resultado, a execução foi parada, ou a caixa espera um clique na tela (API, arquivo de saída que já existe).
+_EXPECTED_SKIPS = ("held", "stopped", "api_waiting", "export_waiting")
+
+
+def blocked(result: NodeResult) -> bool:
+    """A caixa não executou porque não conseguiu (porta inexistente, entrada faltando, caixa de cima parada): falha."""
+    return result.status == "skipped" and not any(result.extra.get(mark) for mark in _EXPECTED_SKIPS)
 
 
 def _services(*, scheduled: bool = False) -> Services:
@@ -98,12 +106,16 @@ def _metrics_line(result: Any) -> str:
     )
 
 
-def _print_report(workflow: Workflow, report: ExecutionReport, quiet: bool, metrics: bool = False) -> int:
-    failed = 0
+def _print_report(
+    workflow: Workflow, report: ExecutionReport, quiet: bool, metrics: bool = False
+) -> tuple[int, int]:
+    """Imprime as caixas e devolve (erros, caixas que não executaram por falha)."""
+    failed = stuck = 0
     for node_id, result in report.node_results.items():
         node = workflow.node(node_id)
         failed += result.status == "error"
-        if quiet and result.status != "error":
+        stuck += blocked(result)
+        if quiet and result.status != "error" and not blocked(result):
             continue
         label = node.label or node.type
         line = f"  [{_STATUS.get(result.status, result.status)}] {label}"
@@ -116,7 +128,19 @@ def _print_report(workflow: Workflow, report: ExecutionReport, quiet: bool, metr
             print(extra)
         for warning in result.extra.get("warnings") or []:
             print(f"      aviso: {warning}")
-    return failed
+    return failed, stuck
+
+
+def _failure_message(workflow: Workflow, report: ExecutionReport) -> str:
+    """O primeiro erro ou, sem erro, a primeira caixa que não executou, com o nome dela (RF-6704)."""
+    results = report.node_results
+    if first := next((r.error for r in results.values() if r.status == "error" and r.error), ""):
+        return first
+    for node_id, result in results.items():
+        if blocked(result):
+            node = workflow.node(node_id)
+            return f"'{node.label or node.type}' não executou: {result.error or 'sem motivo informado'}"
+    return ""
 
 
 def _record(
@@ -394,7 +418,7 @@ def run(args: argparse.Namespace) -> int:
         report, workflow, origin, wait_ms=int(wait_seconds * 1000)
     )  # histórico das execuções (spec 051)
     services.sources.record_run(workflow, report)  # o que cada Input Data leu (spec 066)
-    failed = _print_report(workflow, report, args.silencioso, args.metricas)
+    failed, stuck = _print_report(workflow, report, args.silencioso, args.metricas)
     saved = _save_report(services.settings.storage_dir / "logs" / "execucoes", workflow, report)
     if args.relatorio:
         target = Path(args.relatorio).resolve()
@@ -405,18 +429,21 @@ def run(args: argparse.Namespace) -> int:
         else:
             target.write_text(report.model_dump_json(indent=1), encoding="utf-8")
     seconds = f"{report.total_elapsed_ms / 1000:.1f}".replace(".", ",")
-    print(f"{'FALHOU' if failed else 'Concluído'} em {seconds} s · {failed} erro(s) · relatório: {saved}")
-    first_error = next((r.error for r in report.node_results.values() if r.status == "error" and r.error), "")
+    bad = bool(failed or stuck)  # caixa que não conseguiu executar também é falha (spec 067, RF-6701)
+    not_run = f" · {stuck} caixa(s) não executaram" if stuck else ""
+    print(
+        f"{'FALHOU' if bad else 'Concluído'} em {seconds} s · {failed} erro(s){not_run} · relatório: {saved}"
+    )
     _record(
         args,
         started,
-        "failed" if failed else "ok",
+        "failed" if bad else "ok",
         name,
-        first_error or "",
+        _failure_message(workflow, report),
         report,
         wait_seconds=wait_seconds,
     )
-    return FAILED if failed else OK
+    return FAILED if bad else OK
 
 
 def list_workflows(_args: argparse.Namespace) -> int:

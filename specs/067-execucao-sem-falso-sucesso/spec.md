@@ -1,6 +1,6 @@
 # Spec 067: execução pela linha de comando sem falso sucesso
 
-Status: Rascunho · Versão 1.0.1 · Criada: 2026-12-11
+Status: Pronta · Versão 1.0.1 · Criada: 2026-12-11
 
 ## Contexto
 
