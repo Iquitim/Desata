@@ -31,3 +31,19 @@ Cada mutação muda um ponto do código e roda `test_date_style.py`, `test_time_
 23 de 23 mortas. A 16 (o servidor guardar um modelo desconhecido) ficou viva na primeira rodada: o texto já saía no modelo do Brasil para qualquer valor que não fosse `us`. O teste `test_modelo_desconhecido_vira_brasil` passou a conferir o modelo guardado, e ela morreu.
 
 A conferência de tela (`scripts/conferir_tela_072.py`, 16 de 16 nas duas marcas) cobre o que o teste não vê: o submenu, a escolha guardada ao recarregar, a grade redesenhada sem executar de novo e o cabeçalho em cada pedido.
+
+## Adendo ISO (RF-7208)
+
+| # | Arquivo | Mutação | Resultado | Teste que pegou |
+|---|---|---|---|---|
+| 24 | `date_style.js` | tela: ISO sai como Brasil | morta | `test_iso` |
+| 25 | `date_style.js` | tela: ISO sem ano troca dia e mês | morta | `test_iso` |
+| 26 | `date_style.js` | tela: ISO não é aceito | morta | `test_iso` |
+| 27 | `date_style.js` | feriado: dica errada em ISO | morta | `test_iso` |
+| 28 | `date_style.js` | feriado: ISO lido como Brasil | morta | `test_iso` |
+| 29 | `date_style.js` | feriado: não aceita hífen | morta | `test_brasil` |
+| 30 | `date_style.py` | servidor: ISO não é aceito | morta | `test_modelo_desconhecido_vira_brasil` |
+| 31 | `date_style.py` | servidor: ISO sem ano troca dia e mês | morta | `test_textos_do_servidor` |
+| 32 | `date_style.py` | servidor: ISO sai como Brasil | morta | `test_textos_do_servidor` |
+
+9 de 9 mortas. A conferência de tela passou a ter 19 conferências (menu com três opções, a grade em ISO e o pedido com `iso`), 19 de 19 nas duas marcas.

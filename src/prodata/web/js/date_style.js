@@ -1,16 +1,18 @@
-// As datas no modelo escolhido (spec 072): Brasil (31/12/2026 14:30, o padrão) ou Estados Unidos (12/31/2026 2:30 PM).
+// As datas no modelo escolhido (spec 072): Brasil (31/12/2026 14:30, o padrão), Estados Unidos (12/31/2026 2:30 PM)
+// ou ISO (2026-12-31 14:30, RF-7208).
 // Toda data que a tela mostra passa por aqui: as colunas (texto ISO, sem fuso) e as datas do próprio programa (um
 // instante, no horário do computador). Só a exibição muda: os dados, as fórmulas e os arquivos ficam como estão.
 // Não importa nada do programa: vai também no HTML exportado.
 
 const KEY = 'prodata.datas';
-export const DATE_STYLES = { br: '31/12/2026 14:30', us: '12/31/2026 2:30 PM' };
-export const DATE_NAMES = { br: 'Brasil', us: 'Estados Unidos' };
+export const DATE_STYLES = { br: '31/12/2026 14:30', us: '12/31/2026 2:30 PM', iso: '2026-12-31 14:30' };
+export const DATE_NAMES = { br: 'Brasil', us: 'Estados Unidos', iso: 'ISO' };
+const known = (value) => (Object.hasOwn(DATE_STYLES, value) ? value : 'br');
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 function stored() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) === 'us' ? 'us' : 'br';
+    return known(JSON.parse(localStorage.getItem(KEY)));
   } catch {
     return 'br';
   }
@@ -22,7 +24,7 @@ export const getDateStyle = () => style;
 
 /** Troca a escolha. ``remember``: falso no HTML exportado, que só usa a escolha de quem exportou. */
 export function setDateStyle(next, remember = true) {
-  style = next === 'us' ? 'us' : 'br';
+  style = known(next);
   if (!remember) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(style));
@@ -36,8 +38,20 @@ const pad = (n) => String(n).padStart(2, '0');
 /** O dia, de ano, mês e dia (números ou textos já com dois dígitos). ``year``: falso para só dia e mês. */
 export function dayLabel(y, m, d, { year = true } = {}) {
   const [dd, mm] = [pad(d), pad(m)];
+  if (style === 'iso') return year ? `${y}-${mm}-${dd}` : `${mm}-${dd}`;
   const head = style === 'us' ? `${mm}/${dd}` : `${dd}/${mm}`;
   return year ? `${head}/${y}` : head;
+}
+
+/** Como digitar dia e mês no modelo: DD/MM, MM/DD ou MM-DD. */
+export const dayMonthHint = () => ({ us: 'MM/DD', iso: 'MM-DD' })[style] || 'DD/MM';
+
+/** Dia e mês digitados no modelo (com / ou -) → "MM-DD", ou ``null``. Mês antes do dia, menos no Brasil. */
+export function readDayMonth(text) {
+  const m = /^(\d{1,2})[/-](\d{1,2})$/.exec(String(text ?? '').trim());
+  if (!m) return null;
+  const [day, month] = style === 'br' ? [m[1], m[2]] : [m[2], m[1]];
+  return `${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
 /** A hora, de horas, minutos e segundos. ``seconds``: mostra os segundos. Estados Unidos: 12 horas, com AM e PM. */

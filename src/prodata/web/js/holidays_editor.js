@@ -2,7 +2,7 @@
 // pessoa por cima: incluir, corrigir, "não vale mais" e restaurar. A edição vence a revisão do programa; quando os
 // dois mudaram o mesmo feriado, a linha mostra as duas versões e a pessoa escolhe.
 
-import { getDateStyle, whenDay } from './date_style.js';
+import { dayMonthHint, readDayMonth, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -54,7 +54,7 @@ export function openHolidayEditor({ place = 'BR', onChange } = {}) {
       h('input', { type: 'radio', name: 'hol-rule', checked: kind === value, onchange: () => { f.kind = value; draw(); } }), ` ${label}`);
     return h('div', { class: 'hol-rule' },
       h('div', { class: 'row' }, radio('fixo', 'Todo ano em'), radio('unico', 'Só uma vez em'), radio('pascoa', 'Dias depois da Páscoa')),
-      kind === 'fixo' ? h('input', { class: 'input', placeholder: getDateStyle() === 'us' ? 'MM/DD' : 'DD/MM', value: f.fixo || '', 'aria-label': 'Dia e mês',
+      kind === 'fixo' ? h('input', { class: 'input', placeholder: dayMonthHint(), value: f.fixo || '', 'aria-label': 'Dia e mês',
         oninput: (e) => { f.fixo = e.target.value; } }) : null,
       kind === 'unico' ? h('input', { class: 'input', type: 'date', value: f.unico || '', 'aria-label': 'Data',
         oninput: (e) => { f.unico = e.target.value; } }) : null,
@@ -66,10 +66,8 @@ export function openHolidayEditor({ place = 'BR', onChange } = {}) {
   function rulePayload(f) {
     if (f.kind === 'unico') return f.unico ? { unico: f.unico } : null;
     if (f.kind === 'pascoa') return { pascoa: Number(f.pascoa ?? 60) };
-    const m = /^(\d{1,2})\/(\d{1,2})$/.exec((f.fixo || '').trim());
-    if (!m) return null;
-    const [day, month] = getDateStyle() === 'us' ? [m[2], m[1]] : [m[1], m[2]]; // digitado no modelo (spec 072)
-    return { fixo: `${month.padStart(2, '0')}-${day.padStart(2, '0')}` };
+    const fixo = readDayMonth(f.fixo); // digitado no modelo de Exibir › Datas (spec 072)
+    return fixo ? { fixo } : null;
   }
 
   function formCard() {

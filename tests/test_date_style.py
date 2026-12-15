@@ -57,6 +57,11 @@ CALLS: list[tuple[str, str, list[Any]]] = [
     # RF-7206: o texto por extenso ao lado do calendário
     ("h", "sayDate", [{"y": 2026, "m": 12, "d": 31, "time": [14, 30, 0]}]),
     ("h", "sayDate", [{"y": 2026, "m": 12, "d": 31, "time": [9, 5, 7]}]),
+    # o feriado fixo digitado no modelo
+    ("d", "dayMonthHint", []),
+    ("d", "readDayMonth", ["9/7"]),
+    ("d", "readDayMonth", ["07-09"]),
+    ("d", "readDayMonth", ["julho"]),
 ]
 
 
@@ -79,6 +84,10 @@ def test_brasil(tmp_path: Path) -> None:
         None,
         "31 de dezembro de 2026, às 14:30",
         "31 de dezembro de 2026, às 09:05:07",
+        "DD/MM",
+        "07-09",
+        "09-07",
+        None,
     ]
 
 
@@ -101,6 +110,37 @@ def test_estados_unidos(tmp_path: Path) -> None:
         None,
         "31 de dezembro de 2026, às 2:30 PM",
         "31 de dezembro de 2026, às 9:05:07 AM",
+        "MM/DD",
+        "09-07",
+        "07-09",
+        None,
+    ]
+
+
+@needs_node
+def test_iso(tmp_path: Path) -> None:
+    """RF-7208: ano-mês-dia e 24 horas."""
+    assert _node(tmp_path, "iso", CALLS) == [
+        "2026-12-31",
+        "2026-12-31 14:30",
+        "2026-12-31 14:30:15",
+        "14:30:15",
+        "00:05",
+        "12:00",
+        "26:30:00",
+        "2026-12-31 09:07",
+        "2026-12-31",
+        "12-31",
+        "21:07",
+        "31 de dezembro de 2026, 21:07",
+        "dez/2026",
+        None,
+        "31 de dezembro de 2026, às 14:30",
+        "31 de dezembro de 2026, às 09:05:07",
+        "MM-DD",
+        "09-07",
+        "07-09",
+        None,
     ]
 
 
@@ -122,12 +162,25 @@ def test_textos_do_servidor() -> None:
         assert date_style.day(date(2027, 7, 9)) == "07/09/2027"
     finally:
         date_style.STYLE.reset(token)
+    token = date_style.STYLE.set("iso")
+    try:
+        assert when_text(later, now) == "12-28, 19:00"
+        assert date_style.day(date(2027, 7, 9)) == "2027-07-09"
+    finally:
+        date_style.STYLE.reset(token)
     assert when_text(later, now) == "28/12, 19:00"
     assert date_style.day(date(2027, 7, 9), year=False) == "09/07"
 
 
 def test_modelo_desconhecido_vira_brasil() -> None:
-    for raw, expected in (("us", "us"), ("lixo", "br"), (None, "br"), ("US", "br")):
+    for raw, expected in (
+        ("us", "us"),
+        ("iso", "iso"),
+        ("lixo", "br"),
+        (None, "br"),
+        ("US", "br"),
+        ("ISO", "br"),
+    ):
         token = date_style.STYLE.set("br")
         try:
             date_style.use(raw)
@@ -146,6 +199,7 @@ def test_cabecalho_do_pedido(client: TestClient) -> None:
     assert rule({}) == "todo ano em 09/07 (desde 1997)"
     assert rule({"X-Prodata-Datas": "us"}) == "todo ano em 07/09 (desde 1997)"
     assert rule({"X-Prodata-Datas": "br"}) == "todo ano em 09/07 (desde 1997)"
+    assert rule({"X-Prodata-Datas": "iso"}) == "todo ano em 07-09 (desde 1997)"
     assert rule({"X-Prodata-Datas": "lixo"}) == "todo ano em 09/07 (desde 1997)"
 
 

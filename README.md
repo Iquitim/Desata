@@ -182,7 +182,7 @@ e roda localmente.
   máximo **2 consultas ao mesmo tempo** por banco, e **Parar cancela a consulta no servidor** (PostgreSQL, SQL Server e
   Fabric). O **Microsoft Fabric** segue as mesmas regras, com o selo no editor. A caixa **Python** mostra as
   **bibliotecas** que o código usa, com **Instalar** na que falta, e **Exibir › Datas** mostra datas no modelo do
-  **Brasil** ou dos **Estados Unidos**. A caixa **DateTime** faz várias operações em ordem e **soma ou tira duração**
+  **Brasil**, dos **Estados Unidos** ou **ISO** (2026-12-31). A caixa **DateTime** faz várias operações em ordem e **soma ou tira duração**
   (escrita ou de uma coluna); o seletor **Outra linha** da Multi-Row cabe inteiro na tela também no editor expandido.
 - **Microsoft Fabric, Python e horas** (1.0.0): **Microsoft Fabric** com a conta da empresa: navegar pelos workspaces,
   colar um link do portal, prévia, e a leitura só das colunas que o fluxo usa, com o filtro já aplicado no Fabric (Delta

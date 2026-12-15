@@ -6,4 +6,4 @@
 - [x] T04 Painéis e HTML exportado (RF-7205)
 - [x] T05 Testes, conferência de tela nas duas marcas e prova de mutação
 - [x] T06 Guia (RF-7207)
-- [ ] T07 Adendo ISO (RF-7208): módulo, servidor, feriados, testes, conferência, mutação e guia
+- [x] T07 Adendo ISO (RF-7208): módulo, servidor, feriados, testes, conferência, mutação e guia
