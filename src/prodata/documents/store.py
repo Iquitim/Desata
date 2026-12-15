@@ -329,6 +329,22 @@ class PdfStore:
             self._attach(source_id, fresh.id)
         return fresh
 
+    def restore_recipe(self, source_id: str, factory: Recipe) -> tuple[Recipe, Recipe | None]:
+        """A extração da fonte volta a ``factory`` (spec 074). Se estava diferente, a de antes fica guardada como
+        uma extração à parte ("<nome> (revisão N, antes de restaurar)"), que volta por "Trocar por outra extração"."""
+        with self._lock:
+            source = self.get(source_id)
+            current = self.recipe_of(source)
+            backup = None
+            if current is not None and current.digest() != factory.digest():
+                backup = self._new_recipe(
+                    current, f"{current.nome} (revisão {current.revisao}, antes de restaurar)"
+                )
+            saved = self.save_recipe(
+                source_id, factory.model_copy(update={"nome": current.nome if current else factory.nome})
+            )
+        return saved, backup
+
     def import_recipe(self, payload: Any, source_id: str | None = None) -> Recipe:
         """Extração vinda de um arquivo exportado. Ganha id novo; nada do arquivo vira caminho ou segredo."""
         data = (

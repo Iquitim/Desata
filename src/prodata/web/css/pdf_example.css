@@ -1,0 +1,5 @@
+/* Restaurar o exemplo de PDF (spec 074) */
+.pe-example { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin: 0 0 8px;
+  font-size: var(--fs-xs); color: var(--text); background: var(--accent-weak); border: 1px solid var(--border); border-radius: 8px; }
+.pe-example > span { flex: 1 1 160px; min-width: 0; }
+.pe-example > .btn { margin-left: auto; }

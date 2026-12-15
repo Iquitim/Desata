@@ -300,6 +300,7 @@ export const api = {
   importPdfRecipe: (formData) => request('POST', '/api/pdfs/recipes/import', formData),
   deletePdfRecipe: (rid, force = false) => request('DELETE', `/api/pdfs/recipes/${enc(rid)}${force ? '?force=true' : ''}`),
   usePdfRecipe: (id, recipe) => request('POST', `/api/pdfs/${enc(id)}/recipe/use`, { recipe }),
+  restorePdfExample: (id) => request('POST', `/api/pdfs/${enc(id)}/recipe/example`),
   forkPdfRecipe: (id, name = '') => request('POST', `/api/pdfs/${enc(id)}/recipe/fork`, { name }),
   uploadPdf: (file, name = '', recipe = '') => { const fd = new FormData(); fd.append('file', file); fd.append('name', name); fd.append('recipe', recipe); return request('POST', '/api/pdfs/upload', fd); },
   updatePdf: (id, source) => request('PUT', `/api/pdfs/${enc(id)}`, source),

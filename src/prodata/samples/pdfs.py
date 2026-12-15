@@ -67,6 +67,27 @@ RECIPE: dict[str, Any] = {
 }
 
 
+def factory_recipe() -> Recipe:
+    """A extração de fábrica do exemplo, como vem com o programa (spec 074)."""
+    return Recipe.model_validate(RECIPE)
+
+
+def example_state(store: PdfStore, source_id: str) -> dict[str, Any] | None:
+    """Para a fonte do exemplo: se a extração está igual à de fábrica e o que sairia ao restaurar. Outra fonte: None."""
+    if source_id != SOURCE_ID:
+        return None
+    current = store.recipe_of(store.get(source_id))
+    factory = factory_recipe()
+    keep = {f.nome for f in factory.campos} | {t.nome for t in factory.tabelas}
+    names = [f.nome for f in current.campos] + [t.nome for t in current.tabelas] if current else []
+    return {
+        "igual": current is not None and current.digest() == factory.digest(),
+        "saem": [n for n in names if n not in keep],
+        "revisao": current.revisao if current else 1,
+        "fabrica": factory.model_dump(mode="json", include={"campos", "tabelas"}),
+    }
+
+
 def seed_example_pdfs(store: PdfStore) -> None:
     """Cria a fonte do exemplo com a extração pronta, se ainda não existe; se existe, só confere a pasta."""
     if not FOLDER.is_dir():

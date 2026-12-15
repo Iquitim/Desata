@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { fieldCard, tableCard } from './pdf_fields.js';
 import { chip, clone, generalizeLabel, howText, reduced, showValue, STATE } from './pdf_format.js';
 import { createViewer, toReading } from './pdf_page.js';
+import { exampleNotice, restoreMenuItem } from './pdf_example.js';
 import { exportRecipe, importRecipe, recipesDialog } from './pdf_recipes.js';
 import { outputText, refreshPdfSources } from './pdf_sources.js';
 import { confirmDialog, showMenu, toast, toastError } from './ui.js';
@@ -125,6 +126,7 @@ export function pdfEditor(source, opts = {}) {
       { label: 'Trocar por outra extração…', icon: 'refresh', onSelect: () => recipesDialog(source, reload) },
       { label: 'Exportar extração', icon: 'download', disabled: !has, onSelect: () => exportRecipe(E.recipe.id) },
       { label: 'Importar extração…', icon: 'upload', onSelect: async () => { if (await importRecipe(source.id)) reload(); } },
+      ...(E.exemplo ? ['separator', restoreMenuItem(E, source, reload)] : []),
       'separator',
       { label: 'Extrações salvas…', icon: 'list', onSelect: () => recipesDialog(source, reload) },
     ]);
@@ -141,6 +143,7 @@ export function pdfEditor(source, opts = {}) {
       E.tipos = rec.tipos;
       E.revision = rec.saved ? rec.recipe.revisao : 0;
       E.shared = rec.shared;
+      E.exemplo = rec.exemplo; // spec 074: só na fonte do exemplo, com a extração de fábrica
       for (const f of E.recipe.campos) assign(f.nome);
       for (const t of E.recipe.tabelas) assign(t.nome);
       if (docs.error) {
@@ -534,7 +537,7 @@ export function pdfEditor(source, opts = {}) {
   function drawFields() {
     const r = E.results[E.doc];
     const parts = [h('div', { class: 'pe-pane-head' }, h('h3', {}, 'Campos'),
-      h('span', { class: 'pe-count' }, String(E.recipe.campos.length + E.recipe.tabelas.length)))];
+      h('span', { class: 'pe-count' }, String(E.recipe.campos.length + E.recipe.tabelas.length))), exampleNotice(E, source, reload)];
     if (!E.recipe.campos.length && !E.recipe.tabelas.length) {
       parts.push(h('div', { class: 'pe-empty' },
         h('div', { class: 'pe-empty-art', 'aria-hidden': 'true' }, h('span', { class: 'pe-empty-word' }, 'Total líquido:'), h('span', { class: 'pe-empty-pick' }, 'R$ 834.086,00'),
@@ -550,7 +553,7 @@ export function pdfEditor(source, opts = {}) {
     E.recipe.campos.forEach((spec, k) => parts.push(fieldCard(ctx, spec, r?.campos?.[k])));
     E.recipe.tabelas.forEach((spec, k) => parts.push(tableCard(ctx, spec, r?.tabelas?.[k])));
     if (E.shared > 1) parts.push(h('p', { class: 'field-help pe-pad' }, icon('info', 12), ` Esta extração é usada por ${E.shared} fontes: mudar aqui muda nas outras também.`));
-    fieldsPane.replaceChildren(...parts);
+    fieldsPane.replaceChildren(...parts.filter(Boolean));
   }
 
   function setFocus(name) {

@@ -393,6 +393,10 @@
   </figure>
   <div class="callout ok"><strong>No mês seguinte</strong>Se o arquivo mudar, é só clicar em Executar. Nada precisa ser refeito: é essa a diferença para a planilha.</div>
   <p><strong>Agora veja um fluxo completo.</strong> O exemplo <em>Pipeline 360° de clientes</em> vem pronto, separado em etapas, e os próximos capítulos o usam nos quadros <strong>Experimente</strong>. Para treinar com a tela guiando cada passo, abra as <strong>lições guiadas</strong>, no começo do Manual (<kbd>F1</kbd>).</p>
+  <div class="avoid">
+    <p>Ao abrir o exemplo, ou um exemplo do Manual pelo <strong>Experimentar</strong>, uma janela avisa que é um <strong>fluxo de exemplo</strong>, feito para mostrar as funcionalidades do {{produto}}. O esquema mostra de onde vêm os dados, o que é feito com eles e o que sai. Mexa à vontade: o exemplo não é gravado sozinho e não altera os seus fluxos. <strong>Novo fluxo</strong> começa o seu, e <strong>Não mostrar de novo</strong> desliga a janela neste computador.</p>
+    <figure class="m60"><div class="frame"><img src="../../src/prodata/web/manual/img/exemplo-janela.png" alt="Janela Fluxo de exemplo com o esquema do que o exemplo faz"></div><figcaption>A janela do fluxo de exemplo: o que ele mostra e os primeiros passos.</figcaption></figure>
+  </div>
 </section>
 <!-- ================================================================ PARTE II -->
 <section class="part" data-part="Parte II · Trazer dados">
@@ -1154,6 +1158,8 @@
   <div class="avoid"> <!-- o fim do capítulo desce junto, em vez de deixar o Experimente sozinho na página -->
     <div class="avoid"><h4>Seguro por padrão</h4><p>O PDF é lido no seu computador, num processo separado, com tempo e memória limitados: um arquivo quebrado nunca derruba o programa. Conteúdo ativo do PDF (scripts, formulários) nunca é executado, e trechos do documento não vão para os registros. PDFs escaneados (só imagem) ainda não são lidos.</p></div>
     <p>No fluxo de exemplo, a etapa <em>6 · PDFs da Receita Federal</em> lê três relatórios reais da <strong>Análise da Arrecadação das Receitas Federais</strong> (julho a setembro de 2026), publicados pela Receita Federal no gov.br, com reprodução autorizada mediante citação da fonte. A extração já vem pronta, e os dados do PDF entram no resto do fluxo: a arrecadação de cada mês é cruzada com o faturamento das <em>Transações</em> (quanto a empresa fatura para cada R$ 1 bilhão arrecadado pela União), e a tabela por tributo vira o gráfico dos principais tributos. Os três gráficos estão no dashboard do exemplo. Em setembro o cabeçalho da tabela mudou de formato, e a mesma extração continua funcionando.</p>
+    <div class="side"><div><p><strong>Restaurar o exemplo.</strong> Se a extração do exemplo foi mudada, o topo dos cartões avisa e oferece <strong>Restaurar exemplo</strong>, que também está no menu <strong>Extração</strong>. A confirmação diz o que sai, e nada se perde: a extração de antes fica em <strong>Extrações salvas</strong> e volta por <strong>Trocar por outra extração</strong>.</p></div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/pdf-restaurar.png" alt="Aviso de mudanças na extração do exemplo com o botão Restaurar exemplo"></div><figcaption>O aviso no exemplo mudado, com o Restaurar exemplo.</figcaption></figure></div>
     <div class="try"><strong>Experimente</strong><ol><li>Em <strong>Dados &gt; Adicionar &gt; PDF</strong>, clique em <strong>Usar os PDFs de exemplo</strong>.</li><li>Clique no valor ao lado de “Total líquido” e tecle <kbd>Enter</kbd>. Depois arraste sobre a tabela e tecle <kbd>T</kbd>.</li><li>Abra <strong>Testar em outros arquivos</strong>: o relatório de dezembro tem dois totais e fica Ambíguo.</li><li>Na lista da vista Dados, abra <strong>Arrecadação federal (Receita Federal)</strong> e clique num valor da tabela para ver de onde ele veio no relatório.</li></ol></div>
   </div>
 </section>

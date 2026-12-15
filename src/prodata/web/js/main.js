@@ -187,7 +187,7 @@ function askSave(name, { many = 0 } = {}) {
 }
 
 /** Abre o fluxo numa aba (ou ativa a aba onde ele já está). */
-async function open(workflow, { saved = true, autorun = true, filePath = null, space = null } = {}) {
+async function open(workflow, { saved = true, autorun = true, filePath = null, space = null, intro = true } = {}) {
   const existing = saved ? findTab(workflow.id, filePath, space?.id) : -1;
   if (existing >= 0) {
     switchTab(existing);
@@ -197,7 +197,7 @@ async function open(workflow, { saved = true, autorun = true, filePath = null, s
   for (const n of workflow.nodes) {
     n.config = { ...structuredClone(store.tools[n.type]?.default_config || {}), ...n.config };
   }
-  openTab(workflow, { saved, filePath, space });
+  openTab(workflow, { saved, filePath, space, intro });
   if (saved && filePath) rememberRecent(filePath, workflow.name);
   if (autorun && workflow.nodes.length) await run(null, { auto: true });
 }
@@ -217,6 +217,7 @@ const emptyWorkflow = () => ({
   id: `fluxo_${Date.now().toString(36)}`, name: 'Novo fluxo', description: '', containers: [], nodes: [], edges: [],
 });
 
+document.addEventListener('prodata:novo-fluxo', () => newWorkflow()); // o Novo fluxo da janela do exemplo (spec 074)
 function newWorkflow() {
   open(emptyWorkflow(), { saved: false, autorun: false });
 }
@@ -780,11 +781,11 @@ async function restoreTabs() {
     try {
       if (item.kind === 'file') {
         const res = await api.openWorkflowFile(item.path);
-        await open(res.workflow, { filePath: res.path, autorun: false });
+        await open(res.workflow, { filePath: res.path, autorun: false, intro: 'retorno' });
       } else if (item.kind === 'space') {
         await openSpaceFlow({ id: item.space, nome: item.name }, item.id, open, { quiet: true, autorun: false });
       } else {
-        await open(await api.workflow(item.id), { autorun: false });
+        await open(await api.workflow(item.id), { autorun: false, intro: saved ? 'retorno' : true });
       }
       if (i === saved?.active) activeTab = tabCount() - 1;
     } catch {

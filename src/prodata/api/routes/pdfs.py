@@ -32,6 +32,7 @@ from prodata.documents.types import TYPE_LABELS
 from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
 from prodata.errors import InvalidInputError, NotFoundError
+from prodata.samples.pdfs import example_state, factory_recipe
 
 router = APIRouter(prefix="/api/pdfs", tags=["dados"])
 # Relatórios de demonstração que vão no pacote (RF-3790): para experimentar sem um PDF próprio.
@@ -307,6 +308,21 @@ def get_recipe(source_id: str, services: ServicesDep) -> dict[str, Any]:
         "tipos": TYPE_LABELS,
         "outputs": outputs_of(recipe),
         "shared": sum(1 for s in store.all_sources() if source.recipe and s.recipe == source.recipe),
+        "exemplo": example_state(store, source_id),  # spec 074: só na fonte do exemplo
+    }
+
+
+@router.post("/{source_id}/recipe/example")
+def restore_example(source_id: str, services: ServicesDep) -> dict[str, Any]:
+    """Restaurar o exemplo (spec 074): a extração de fábrica, com a de antes guardada à parte."""
+    store = _store(services)
+    if example_state(store, source_id) is None:
+        raise InvalidInputError("Só a fonte do exemplo pode ser restaurada.")
+    saved, backup = store.restore_recipe(source_id, factory_recipe())
+    return {
+        "recipe": saved.model_dump(mode="json"),
+        "outputs": outputs_of(saved),
+        "copia": backup.nome if backup else None,
     }
 
 

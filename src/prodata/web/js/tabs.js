@@ -3,6 +3,7 @@
 
 import { getView } from './canvas.js';
 import { persist, storage, uid } from './dom.js';
+import { introduceExample } from './example_intro.js';
 import { emit, isDirty, loadWorkflow, restoreState, snapshotState, store } from './store.js';
 
 const TABS_KEY = 'prodata.tabs';
@@ -49,7 +50,8 @@ function activeIsPristine() {
   return Boolean(wf) && !wf.nodes.length && !(wf.containers || []).length && !store.filePath && !store.space && !isDirty();
 }
 
-export function openTab(workflow, { saved = true, filePath = null, space = null } = {}) {
+/** `intro`: true ao abrir de fato, 'retorno' ao reabrir as abas da sessão (spec 074, a janela do exemplo). */
+export function openTab(workflow, { saved = true, filePath = null, space = null, intro = false } = {}) {
   if (active < 0 || !activeIsPristine()) {
     freeze();
     tabs.push({ key: uid('t'), frozen: null, view: null });
@@ -59,6 +61,7 @@ export function openTab(workflow, { saved = true, filePath = null, space = null 
   store.space = space;
   loadWorkflow(workflow, { saved });
   changed();
+  if (intro) introduceExample(workflow, intro);
 }
 
 export function switchTab(i) {

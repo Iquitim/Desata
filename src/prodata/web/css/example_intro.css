@@ -1,0 +1,13 @@
+/* Janela do fluxo de exemplo (spec 074) */
+.ex-intro { display: flex; flex-direction: column; gap: 14px; }
+.ex-lead { margin: 0; font-size: var(--fs-md); color: var(--text); }
+.ex-scheme { display: flex; align-items: stretch; gap: 6px; }
+.ex-col { flex: 1 1 0; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.ex-col-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: var(--fs-sm); color: var(--text); }
+.ex-col-head svg { color: var(--accent); flex: none; }
+.ex-col ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.ex-col li { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-col li.ex-more { color: var(--text-3); }
+.ex-arrow { display: flex; align-items: center; color: var(--text-3); }
+.ex-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text); }
+.ex-mute { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); cursor: pointer; }
