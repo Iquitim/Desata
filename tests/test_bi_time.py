@@ -223,6 +223,19 @@ def test_duracao_entra_no_html_e_na_lista_de_filtros() -> None:
     assert options["hora"]["values"] == ["08:05", "08:59", "09:00", "14:30:15", "(vazio)"]
 
 
+def test_o_eixo_e_a_serie_de_tempo_avisam_a_tela() -> None:
+    """Spec 072 (RF-7205): a tela mostra o eixo e a série de tempo no modelo de Exibir › Datas; o rótulo não muda."""
+    by_day = _widget(x_column="abre", x_period="day", agg="count", series_column="hora", chart_type="stacked")
+    assert by_day["x_time"] == "datetime" and by_day["series_time"] == "time"
+    assert by_day["series"][0]["label"] == "04/03/2026"
+    assert _widget(x_column="dia", agg="count")["x_time"] == "date"
+    assert _widget(x_column="hora", agg="count")["x_time"] == "time"
+    plain = _widget(x_column="fila", agg="count", series_column="dur", chart_type="stacked")
+    assert "x_time" not in plain and "series_time" not in plain  # texto e duração ficam como estão
+    options = {o["column"]: o for o in filter_options([FRAME])}
+    assert options["hora"]["time"] is True and options["fila"]["time"] is False
+
+
 def test_clicar_na_barra_de_hora_filtra_pelo_mesmo_texto() -> None:
     f = DashFilter(id="f1", column="hora", kind="list", selected=["08:05", "14:30:15"])
     assert FRAME.filter(_condition(FRAME, f))["fila"].to_list() == ["A", "A"]
@@ -275,15 +288,23 @@ MIRROR = [
 def test_html_exportado_calcula_igual_ao_motor(tmp_path: Path) -> None:
     jobs = [["bi.chart", ChartConfig(**cfg).model_dump(mode="json")] for cfg in MIRROR]
     kpis = [{"column": "dur", "metric": "sum"}, {"column": "hora", "metric": "mean"}]
+    # o período do indicador: o mesmo texto do motor, que a tela mostra no modelo de Exibir › Datas (spec 072)
+    kpis += [
+        {"metric": "count", "date_column": "dia", "period": period, "compare": "previous", "sparkline": True}
+        for period in ("day", "week")
+    ]
     jobs += [["bi.kpi_card", KpiConfig(**cfg).model_dump(mode="json")] for cfg in kpis]
     got = _js(tmp_path, jobs)
-    keys = ("series", "series_names", "value_kind", "x_period", "point_count")
+    keys = ("series", "series_names", "value_kind", "x_period", "point_count", "x_time", "series_time")
     for cfg, js in zip(MIRROR, got, strict=False):
         engine = _widget(**cfg)
         assert {k: engine.get(k) for k in keys} == {k: js.get(k) for k in keys}, cfg
     for cfg, js in zip(kpis, got[len(MIRROR) :], strict=True):
         engine = kpi_card(_Ctx(FRAME), KpiConfig(**cfg)).extra["bi_widget"]  # type: ignore[arg-type]
-        assert (engine["value"], engine["value_kind"]) == (js["value"], js["value_kind"]), cfg
+        assert (engine["value"], engine.get("value_kind")) == (js["value"], js.get("value_kind")), cfg
+        for key in ("period_label", "trend"):
+            assert engine.get(key) == js.get(key), (cfg, key)
+        assert (engine.get("compare") or {}).get("label") == (js.get("compare") or {}).get("label"), cfg
 
 
 @pytest.mark.skipif(NODE is None, reason="Node não instalado")

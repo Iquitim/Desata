@@ -3,6 +3,7 @@
 // programa. A herança segue a mesma regra do motor (domain/display_formats.py), com os casos de
 // tests/fixtures/formatos_heranca.json.
 
+import { timeLabel } from './date_style.js';
 import { fmt, localNumber } from './dom.js';
 import { durationText, durationWords } from './time_format.js';
 
@@ -274,5 +275,12 @@ export function autoLabels(w, formats) {
   for (const p of w.points || []) put(lf, p.label);
   const sf = isLabelKind(formats?.[w.series_column]) ? formats[w.series_column] : null;
   for (const n of w.series_names || []) put(sf, n);
+  // Spec 072 (RF-7205): o eixo e a série de tempo no modelo de Exibir › Datas, quando a coluna não tem formato próprio
+  const dated = (kind, label) => {
+    const text = label === null || label === undefined ? label : timeLabel(label, { time: kind === 'time' });
+    if (text !== label && text !== String(label)) out[label] = text;
+  };
+  if (w.x_time && !lf) for (const s of w.series || []) dated(w.x_time, s.label);
+  if (w.series_time && !sf) for (const n of w.series_names || []) dated(w.series_time, n);
   return out;
 }

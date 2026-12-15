@@ -4,7 +4,7 @@
     uv run --with playwright python scripts/conferir_tela_072.py grade      # só uma
 
 menu: Exibir › Datas com os dois modelos e o valor atual, guardado ao recarregar; grade: a mesma coluna nos dois
-modelos, sem executar de novo; pedido: a tela manda o modelo ao servidor. Rode nas duas marcas (``PRODATA_MARCA``).
+modelos, sem executar de novo; painel: o eixo de data do dashboard; pedido: a tela manda o modelo ao servidor. Rode nas duas marcas (``PRODATA_MARCA``).
 """
 
 from __future__ import annotations
@@ -109,6 +109,42 @@ def grade(pg: Page) -> None:
     check("o dia certo: 31/12/2026 14:30 e 12/31/2026 2:30 PM", br[0] == "31/12/2026 14:30" and us[0] == "12/31/2026 2:30 PM", [br[0], us[0]])  # fmt: skip
 
 
+TICKS = "() => [...document.querySelectorAll('#dashboard .chart-card .x-tick')].map((t) => t.textContent)"
+
+
+def painel(pg: Page) -> None:
+    """RF-7205: o eixo de data do dashboard no modelo escolhido, sem executar de novo."""
+    pg.evaluate(base.UPLOAD, ["datas_072.csv", CSV])
+    pg.evaluate("() => import('/static/js/datasets.js').then((D) => D.refreshDatasets())")
+    base.new_flow(pg)
+    pg.evaluate(
+        """(defaults) => { const A = window.__A;
+          const i = A.addNode('io.input_data', 120, 200, { dataset: 'datas_072.csv' }).id;
+          const c = A.addNode('bi.chart', 420, 200, { ...defaults, chart_type: 'bar', x_column: 'aberto_em', x_period: 'day',
+            agg: 'count', sort: 'label', title: 'Por dia' }).id;
+          A.connect(i, 'out', c, 'in'); }""",
+        base.CHART_DEFAULTS,
+    )
+    base.run(pg)
+    pg.locator("#viewSwitch .segment[data-view=dashboard]").click()
+    pg.locator("#dashboard .chart-card .x-tick").first.wait_for(timeout=20000)
+    br = pg.evaluate(TICKS)
+    check("Brasil: o eixo por dia em dia/mês/ano", br == ["02/01/2026", "08/07/2026", "31/12/2026"], br)
+    pg.evaluate("() => { window.__run = window.__S.store.execution; }")
+    for name, expected in (
+        ("Estados Unidos", ["01/02/2026", "07/08/2026", "12/31/2026"]),
+        ("ISO", ["2026-01-02", "2026-07-08", "2026-12-31"]),
+    ):
+        _choose(pg, name)
+        ticks = pg.evaluate(TICKS)
+        check(f"{name}: o mesmo eixo no modelo", ticks == expected, ticks)
+    check("sem executar de novo", pg.evaluate("() => window.__S.store.execution === window.__run"))
+    _shot(pg, "painel-iso", "#dashboard .chart-card")
+    _choose(pg, "Brasil")
+    check("e volta ao Brasil", pg.evaluate(TICKS) == br)
+    pg.locator("#viewSwitch .segment[data-view=designer]").click()
+
+
 def pedido(pg: Page) -> None:
     """RF-7204: cada pedido leva o modelo, para os textos que o servidor monta."""
     seen: list[str] = []
@@ -131,7 +167,7 @@ def pedido(pg: Page) -> None:
     check("e br depois de voltar", "br" in seen and "us" not in seen, seen[-3:])
 
 
-CHECKS_072 = {"menu": menu, "grade": grade, "pedido": pedido}
+CHECKS_072 = {"menu": menu, "grade": grade, "painel": painel, "pedido": pedido}
 
 
 def main() -> int:

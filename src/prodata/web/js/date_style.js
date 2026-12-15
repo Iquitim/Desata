@@ -121,6 +121,38 @@ export function whenLong(value) {
   return valid(d) ? `${d.getDate()} de ${MONTHS[d.getMonth()]} de ${d.getFullYear()}, ${whenClock(d)}` : '';
 }
 
+// ------------------------------------------------------------------ rótulos de tempo dos painéis
+
+/** A hora cheia de um eixo: 08h (Brasil e ISO) ou 8 AM. */
+const hourLabel = (hh) => (style === 'us' ? `${Number(hh) % 12 || 12} ${Number(hh) < 12 ? 'AM' : 'PM'}` : `${pad(hh)}h`);
+
+/**
+ * O rótulo de tempo de um gráfico, de um filtro ou de um indicador no modelo escolhido (RF-7205). O motor monta os
+ * rótulos num modelo só (31/12/2026, 31/12/2026 14:30, 31/12/2026 08h, sem. 28/12/26, 08h, 2026-12-31), que também
+ * são os valores dos filtros; aqui muda só o texto mostrado. ``time``: a coluna é só de hora (14:30 vira 2:30 PM).
+ * O que não é desses formatos (mês, trimestre, duração, "(vazio)") fica como está.
+ */
+export function timeLabel(label, { time = false } = {}) {
+  const s = String(label ?? '');
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return dayLabel(m[1], m[2], m[3]);
+  m = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2})(?:h|:(\d{2})(?::(\d{2}))?))?$/.exec(s);
+  if (m) {
+    const day = dayLabel(m[3], m[2], m[1]);
+    if (m[4] === undefined) return day;
+    return `${day} ${m[5] === undefined ? hourLabel(m[4]) : clockLabel(m[4], m[5], m[6] || 0, { seconds: m[6] !== undefined })}`;
+  }
+  m = /^sem\. (\d{2})\/(\d{2})(?:\/(\d{2}))?$/.exec(s);
+  if (m) {
+    if (m[3] === undefined) return `sem. ${dayLabel(0, m[2], m[1], { year: false })}`;
+    return `sem. ${dayLabel(style === 'iso' ? `20${m[3]}` : m[3], m[2], m[1])}`;
+  }
+  m = /^(\d{2})h$/.exec(s);
+  if (m) return hourLabel(m[1]);
+  m = time ? /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s) : null;
+  return m ? clockLabel(m[1], m[2], m[3] || 0, { seconds: m[3] !== undefined }) : s;
+}
+
 /** O mês e o ano, abreviados: "dez/2026". Igual nos dois modelos. */
 export function monthYear(y, m) {
   return `${MONTHS[Number(m) - 1].slice(0, 3)}/${y}`;

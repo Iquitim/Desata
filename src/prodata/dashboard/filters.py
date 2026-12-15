@@ -132,6 +132,8 @@ def _describe(entry: dict[str, Any]) -> dict[str, Any]:
             "values": values[:MAX_OPTIONS],
             "truncated": len(values) > MAX_OPTIONS,
             "date_like": _looks_like_dates(values),
+            "time": len(dtypes) == 1
+            and pl.Time in dtypes,  # a tela mostra no modelo de Exibir › Datas (spec 072)
         }
     if entry["kind"] == "number":
         numbers = [p.cast(pl.Float64, strict=False) for p in parts]

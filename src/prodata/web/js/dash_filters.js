@@ -2,11 +2,13 @@
 
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
-import { isoDay } from './date_style.js';
+import { isoDay, timeLabel } from './date_style.js';
 
 const SHOWN_VALUES = 200;
 const MAX_PILLS = 12; // acima disso, os valores ficam na caixa com busca
 const EMPTY_VALUE = '(vazio)'; // o mesmo de filters.py
+// a hora da lista no modelo de Exibir › Datas (spec 072); o valor do filtro continua o mesmo
+const shownValue = (option, v) => (option?.time ? timeLabel(v, { time: true }) : v);
 const CROSS_CHARTS = ['bar', 'hbar', 'donut', 'pareto'];
 const CLICK_ONLY_CHARTS = ['stacked', 'grouped', 'stacked100'];
 
@@ -86,7 +88,7 @@ function listEditor(f, option, onChange) {
     const shown = all.filter((v) => !q || v.toLowerCase().includes(q));
     box.replaceChildren(...shown.slice(0, SHOWN_VALUES).map((v) => h('label', { class: 'dash-filter-value' },
       h('input', { type: 'checkbox', checked: chosen.has(v), onchange: (e) => { if (e.target.checked) chosen.add(v); else chosen.delete(v); emit(); } }),
-      h('span', { class: 'ellipsis', title: v }, v))),
+      h('span', { class: 'ellipsis', title: v }, shownValue(option, v)))),
     ...(shown.length > SHOWN_VALUES ? [h('p', { class: 'field-help' }, `Mostrando ${SHOWN_VALUES} de ${shown.length}: use a busca.`)] : []),
     ...(!shown.length ? [h('p', { class: 'field-help' }, 'Nenhum valor.')] : []));
   };
@@ -152,7 +154,7 @@ function pills(f, option, onChange) {
   return h('div', { class: 'dash-pills', role: 'group', 'aria-label': `Valores de ${filterName(f)}` }, shown.map((v) => h('button', {
     type: 'button', class: ['dash-pill', chosen.has(v) && 'on'], 'aria-pressed': chosen.has(v) ? 'true' : 'false', title: v,
     onclick: () => onChange(f.id, { selected: chosen.has(v) ? [...chosen].filter((x) => x !== v) : [...chosen, v] }),
-  }, v)));
+  }, shownValue(option, v))));
 }
 
 const dayOf = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86400000);

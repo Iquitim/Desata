@@ -24,6 +24,7 @@ PERIOD_LABELS = {
 }
 MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 EMPTY = "(vazio)"
+TIMES = ("Date", "Datetime", "Time")
 
 
 def kind(dtype: pl.DataType) -> str | None:
@@ -154,6 +155,11 @@ def prepare_chart(df: pl.DataFrame, cfg: Any) -> tuple[pl.DataFrame, dict[str, A
         exprs += [key.alias(AXIS_KEY), label.alias(cfg.x_column)]
         if cfg.x_period != "auto":
             info["x_period"] = cfg.x_period
+    # o eixo e a série de tempo: a tela mostra no modelo de Exibir › Datas (spec 072); o mesmo de dash_time.js
+    if plotted and (x_kind := kind(schema[cfg.x_column])) in TIMES:
+        info["x_time"] = x_kind.lower()
+    if plotted and cfg.series_column in schema and (s_kind := kind(schema[cfg.series_column])) in TIMES:
+        info["series_time"] = s_kind.lower()
     if plotted and cfg.series_column in schema and kind(schema[cfg.series_column]) not in (None, "Date"):
         exprs.append(plain_label(cfg.series_column, schema[cfg.series_column]).alias(cfg.series_column))
     if cfg.agg != "count" and cfg.y_column in schema:

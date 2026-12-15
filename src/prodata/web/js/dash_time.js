@@ -126,7 +126,11 @@ export function prepareChart(table, cfg) {
     types[AXIS_KEY] = 'key';
     if ((cfg.x_period || 'auto') !== 'auto') info.x_period = cfg.x_period;
   }
+  // o eixo e a série de tempo, para o cartão mostrar no modelo de Exibir › Datas (spec 072); o mesmo de bi_time.py
+  const xType = table.types[cfg.x_column];
+  if (plotted && ['date', 'datetime', 'time'].includes(xType)) info.x_time = xType;
   const sType = table.types[cfg.series_column];
+  if (plotted && ['date', 'datetime', 'time'].includes(sType)) info.series_time = sType;
   if (plotted && cfg.series_column && cfg.series_column in table.columns && isTimeType(sType) && sType !== 'date') {
     columns[cfg.series_column] = table.columns[cfg.series_column].map((v) => plainLabel(v, sType));
     types[cfg.series_column] = 'string';

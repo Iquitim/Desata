@@ -6,6 +6,7 @@ import { enableCellFocus } from './cell_focus.js';
 import { autoLabels, formatValue, valueFormatFor } from './col_format.js';
 import { gaugeChart, renderChart, sparkline } from './charts.js';
 import { isClickChart, isCrossChart } from './dash_filters.js';
+import { timeLabel } from './date_style.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { currentPagePalette } from './dash_look.js';
@@ -105,7 +106,7 @@ function deltaBadge(w) {
   return h('div', { class: ['kpi-delta', `status-${state}`], title: `Referência: ${kpiNumber(w, c.reference).exact}` },
     c.delta === 0 ? h('span', {}, '=') : icon(up ? 'arrow-up' : 'arrow-down', 13),
     h('b', {}, c.delta === 0 ? 'igual' : text),
-    h('span', {}, c.label));
+    h('span', {}, c.label.replace(/^vs (.+)$/, (_, p) => `vs ${timeLabel(p)}`))); // o período no modelo (spec 072)
 }
 
 const WIDE_KPI = 420;
@@ -114,7 +115,7 @@ export function kpiTile(w, { compact = false, className = '', fmt: f = {}, width
   const { exact, shown } = kpiNumber(w);
   const status = ruleFor(f.value_rules, w.value);
   const label = f.show_title === false ? null : h('div', { class: 'kpi-label', style: titleStyle(f) },
-    status ? icon(STATUS_ICON[status], 13) : null, f.title || w.title, w.period_label ? h('span', { class: 'muted' }, ` · ${w.period_label}`) : null);
+    status ? icon(STATUS_ICON[status], 13) : null, f.title || w.title, w.period_label ? h('span', { class: 'muted' }, ` · ${timeLabel(w.period_label)}`) : null);
   const foot = f.show_footer === false ? null : h('div', { class: 'kpi-foot' },
     f.subtitle || `${AGG_LABELS[w.metric] || w.metric}${w.column && w.metric !== 'count' ? ` de ${w.column}` : ''} · ${fmt.int(w.row_count)} linhas`);
   const card = h('article', {
@@ -130,7 +131,7 @@ export function kpiTile(w, { compact = false, className = '', fmt: f = {}, width
   // Cartão largo: o valor à esquerda, e a tendência ou a descrição à direita, sem metade vazia (RF-2952).
   const wide = !compact && width >= WIDE_KPI && f.align !== 'center';
   const sparkWidth = wide ? Math.max(120, width - 300) : Math.max(80, width - 40);
-  const spark = !compact && w.trend?.length ? h('div', { class: 'kpi-spark' }, sparkline(w.trend, sparkWidth, 32)) : null;
+  const spark = !compact && w.trend?.length ? h('div', { class: 'kpi-spark' }, sparkline(w.trend.map((t) => ({ ...t, label: timeLabel(t.label) })), sparkWidth, 32)) : null;
   if (wide) card.classList.add('wide', spark ? 'with-spark' : 'no-spark');
   card.append(...[label,
     h('div', { class: 'kpi-row' },

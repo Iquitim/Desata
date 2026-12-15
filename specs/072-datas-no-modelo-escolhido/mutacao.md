@@ -47,3 +47,25 @@ A conferência de tela (`scripts/conferir_tela_072.py`, 16 de 16 nas duas marcas
 | 32 | `date_style.py` | servidor: ISO sai como Brasil | morta | `test_textos_do_servidor` |
 
 9 de 9 mortas. A conferência de tela passou a ter 19 conferências (menu com três opções, a grade em ISO e o pedido com `iso`), 19 de 19 nas duas marcas.
+
+## Eixos, indicadores e filtros dos painéis (RF-7205)
+
+Os rótulos de tempo eram montados no motor num modelo só e não seguiam a escolha. Agora o motor e o HTML exportado avisam qual eixo e qual série são de tempo, e o cartão troca só o texto mostrado; o rótulo continua sendo o valor dos filtros. Testes: `test_date_style.py` e `test_bi_time.py`.
+
+| # | Arquivo | Mutação | Resultado | Teste que pegou |
+|---|---|---|---|---|
+| 33 | `date_style.js` | eixo de Date fica como veio | morta | `test_brasil` |
+| 34 | `date_style.js` | eixo: dia e mês trocados | morta | `test_brasil` |
+| 35 | `date_style.js` | eixo por hora sem o modelo | morta | `test_estados_unidos` |
+| 36 | `date_style.js` | semana sem o modelo | morta | `test_estados_unidos` |
+| 37 | `date_style.js` | hora do dia sem o modelo | morta | `test_estados_unidos` |
+| 38 | `date_style.js` | duração lida como hora | morta | `test_estados_unidos` |
+| 39 | `col_format.js` | cartão ignora o eixo de tempo | morta | `test_estados_unidos` |
+| 40 | `col_format.js` | cartão ignora a série de tempo | morta | `test_estados_unidos` |
+| 41 | `dash_time.js` | HTML exportado sem o aviso do eixo | morta | `test_html_exportado_calcula_igual_ao_motor` |
+| 42 | `dash_compute.js` | indicador do HTML diferente do motor | morta | `test_html_exportado_calcula_igual_ao_motor` |
+| 43 | `bi_time.py` | motor sem o aviso do eixo | morta | `test_o_eixo_e_a_serie_de_tempo_avisam_a_tela` |
+| 44 | `bi_time.py` | motor sem o aviso da série | morta | `test_o_eixo_e_a_serie_de_tempo_avisam_a_tela` |
+| 45 | `filters.py` | filtro de hora sem o aviso | morta | `test_o_eixo_e_a_serie_de_tempo_avisam_a_tela` |
+
+13 de 13 mortas. As 39 a 42 ficaram vivas na primeira rodada, porque só a conferência de tela via o cartão. Entraram um teste do cartão no Node (`autoLabels` nos três modelos) e a comparação do indicador por período entre o motor e o HTML exportado; as quatro morreram.

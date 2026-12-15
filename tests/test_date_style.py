@@ -28,9 +28,10 @@ def _node(tmp_path: Path, style: str, calls: list[tuple[str, str, list[Any]]]) -
         f"import * as d from {json.dumps((JS / 'date_style.js').as_uri())};\n"
         f"import * as t from {json.dumps((JS / 'time_format.js').as_uri())};\n"
         f"import * as h from {json.dumps((JS / 'date_hints.js').as_uri())};\n"
+        f"import * as c from {json.dumps((JS / 'col_format.js').as_uri())};\n"
         f"d.setDateStyle({json.dumps(style)}, false);\n"
         f"const calls = {json.dumps(calls)};\n"
-        "const mods = { d, t, h };\n"
+        "const mods = { d, t, h, c };\n"
         "console.log(JSON.stringify(calls.map(([m, name, args]) => mods[m][name](...args))));\n",
         encoding="utf-8",
     )
@@ -62,6 +63,31 @@ CALLS: list[tuple[str, str, list[Any]]] = [
     ("d", "readDayMonth", ["9/7"]),
     ("d", "readDayMonth", ["07-09"]),
     ("d", "readDayMonth", ["julho"]),
+    # RF-7205: os rótulos de tempo dos painéis, como o motor monta
+    ("d", "timeLabel", ["2026-12-31"]),
+    ("d", "timeLabel", ["31/12/2026 14:30"]),
+    ("d", "timeLabel", ["31/12/2026 08h"]),
+    ("d", "timeLabel", ["sem. 28/12/26"]),
+    ("d", "timeLabel", ["sem. 28/12"]),
+    ("d", "timeLabel", ["08h"]),
+    ("d", "timeLabel", ["14:30:15", {"time": True}]),
+    ("d", "timeLabel", ["14:30:15"]),
+    ("d", "timeLabel", ["dez/2026"]),
+    # o cartão do gráfico troca só o texto mostrado do eixo e da série de tempo
+    (
+        "c",
+        "autoLabels",
+        [
+            {
+                "x_time": "datetime",
+                "series_time": "time",
+                "series": [{"label": "31/12/2026 08h"}, {"label": "(vazio)"}],
+                "series_names": ["14:30"],
+            },
+            {},
+        ],
+    ),
+    ("c", "autoLabels", [{"series": [{"label": "31/12/2026"}], "series_names": ["14:30"]}, {}]),
 ]
 
 
@@ -88,6 +114,17 @@ def test_brasil(tmp_path: Path) -> None:
         "07-09",
         "09-07",
         None,
+        "31/12/2026",
+        "31/12/2026 14:30",
+        "31/12/2026 08h",
+        "sem. 28/12/26",
+        "sem. 28/12",
+        "08h",
+        "14:30:15",
+        "14:30:15",
+        "dez/2026",
+        {},
+        {},
     ]
 
 
@@ -114,6 +151,17 @@ def test_estados_unidos(tmp_path: Path) -> None:
         "09-07",
         "07-09",
         None,
+        "12/31/2026",
+        "12/31/2026 2:30 PM",
+        "12/31/2026 8 AM",
+        "sem. 12/28/26",
+        "sem. 12/28",
+        "8 AM",
+        "2:30:15 PM",
+        "14:30:15",  # sem ``time`` (uma duração, por exemplo), fica como está
+        "dez/2026",
+        {"31/12/2026 08h": "12/31/2026 8 AM", "14:30": "2:30 PM"},
+        {},  # sem o aviso de tempo, o texto fica como está
     ]
 
 
@@ -141,6 +189,17 @@ def test_iso(tmp_path: Path) -> None:
         "09-07",
         "07-09",
         None,
+        "2026-12-31",
+        "2026-12-31 14:30",
+        "2026-12-31 08h",
+        "sem. 2026-12-28",
+        "sem. 12-28",
+        "08h",
+        "14:30:15",
+        "14:30:15",
+        "dez/2026",
+        {"31/12/2026 08h": "2026-12-31 08h"},
+        {},
     ]
 
 

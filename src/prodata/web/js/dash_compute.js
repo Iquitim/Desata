@@ -2,7 +2,6 @@
 // prodata/dashboard/filters.py. O motor continua sendo a referência: a conferência de tela grafico_serie compara os dois ponto a ponto.
 
 import { AXIS_KEY, isTimeType, plainLabel, prepareChart, prepareKpi } from './dash_time.js';
-import { dayLabel } from './date_style.js';
 
 const MAX_SERIES = 8;
 const MAX_POINTS = 2000;
@@ -419,8 +418,10 @@ function truncate(d, period) {
 function periodLabel(d, period) {
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
-  if (period === 'day') return dayLabel(y, m + 1, d.getUTCDate()); // no modelo de Exibir › Datas (spec 072)
-  if (period === 'week') return `sem. ${dayLabel(y, m + 1, d.getUTCDate(), { year: false })}`;
+  // o mesmo texto do motor (bi.py); o cartão mostra no modelo de Exibir › Datas (spec 072, timeLabel)
+  const two = (n) => String(n).padStart(2, '0');
+  if (period === 'day') return `${two(d.getUTCDate())}/${two(m + 1)}/${y}`;
+  if (period === 'week') return `sem. ${two(d.getUTCDate())}/${two(m + 1)}`;
   if (period === 'month') return `${MONTHS[m]}/${y}`;
   if (period === 'quarter') return `${Math.floor(m / 3) + 1}º tri/${y}`;
   return String(y);
