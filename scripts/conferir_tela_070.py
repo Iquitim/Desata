@@ -65,7 +65,7 @@ def janela(pg: Page) -> None:
     dialog.locator(".qg-row").first.wait_for()
     check("a busca abre a janela", "Segurança das consultas" in dialog.locator("h2").inner_text())
     intro = dialog.locator(".qg-intro").inner_text()
-    check("diz que não acessa o banco e recomenda usuário só de leitura", "sem acessar o banco" in intro and "só com permissão de leitura" in intro, intro)  # fmt: skip
+    check("diz que não acessa o banco e recomenda usuário só de leitura", "sem acessar o banco" in intro and "permissões de leitura" in intro, intro)  # fmt: skip
     rows = dialog.locator(".qg-row")
     names = [rows.nth(i).locator(".qg-row-head b").inner_text() for i in range(rows.count())]
     check("a com aviso vem primeiro", names.index("Vendas pesada") < names.index("Vendas boa"), names)

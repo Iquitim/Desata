@@ -61,7 +61,7 @@ trocar o arquivo e clicar em **Executar**.
 
 ### 1 · Traga os dados
 
-CSV, Excel, Parquet, JSON, pastas inteiras de arquivos, bancos de dados (só leitura), APIs, Jira, dados públicos do
+CSV, Excel, Parquet, JSON, pastas inteiras de arquivos, bancos de dados (para leitura), APIs, Jira, dados públicos do
 Brasil e até PDFs. A vista **Dados** mostra cada fonte com a prévia, a qualidade das colunas e onde ela é usada.
 CSV brasileiro (`;` e vírgula decimal) funciona sem configurar nada.
 
@@ -123,7 +123,7 @@ e roda localmente.
   "Mostrar onde fica" e exemplos para experimentar. **Ctrl+K** acha ferramenta, ação, caixa, fonte ou capítulo.
 - **Modo foco** (`F11`), painéis recolhidos em faixa e editor de fórmula em janela larga (**Expandir**).
 - **Vista Dados**: a primeira tela reúne arquivos, pastas de arquivos, dados públicos do Brasil, leitores de PDF,
-  consultas, APIs, Jira, conexões e constantes (sem nada aberto, **Comece por aqui** mostra as seis origens), com situação, prévia, qualidade das colunas e o **mapa de onde cada fonte é usada** nos
+  consultas, APIs, Jira, conexões e constantes (sem nada aberto, **Comece por aqui** mostra as sete origens), com situação, prévia, qualidade das colunas e o **mapa de onde cada fonte é usada** nos
   fluxos da biblioteca. Antes de excluir uma fonte em uso, a tela lista o que deixa de funcionar.
 - **Organização das fontes**: pastas por assunto (arrastar; marcar várias com Ctrl, Shift ou o retângulo do
   mouse), nome de exibição sem quebrar os fluxos, descrição e responsável, fixadas no topo, filtros "Com problema" e
@@ -173,9 +173,10 @@ e roda localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
-- **Consultas de banco seguras e DateTime em fila** (1.0.1): cada consulta é lida como o banco dela leria (textos,
-  nomes e comentários), e o que mexeria no banco é barrado antes de chegar a ele, mesmo escondido num comentário:
-  mais de uma instrução, escrita, funções com efeito, travas de escrita, `OPENQUERY` com escrita dentro. Consulta
+- **Análise preventiva das consultas e DateTime em fila** (1.0.1): análise preventiva de SQL e limites de execução,
+  complementados por permissões de leitura e controles do banco de dados. Cada consulta é lida como o banco dela leria
+  (textos, nomes e comentários), e o que a análise reconhece como capaz de mexer no banco não é enviado, inclusive
+  num comentário: mais de uma instrução, escrita, funções com efeito, travas de escrita, `OPENQUERY` com escrita. Consulta
   pesada ganha aviso com o jeito de resolver, o selo muda enquanto se escreve, a janela **Segurança das consultas**
   confere as salvas sem acessar o banco, e cada conexão tem **tempo e linhas máximos** e **Exigir filtro ou limite**.
   Trava nativa contra sobrecarga: **10 minutos** de tempo máximo em toda conexão (as antigas também, com aviso), no
@@ -306,7 +307,8 @@ e roda localmente.
 - **Abertura protegida**: um fluxo que veio de fora não executa nada até a pessoa conferir o
   que ele lê, calcula e grava e confiar.
 - **Bancos de dados**: conexões com PostgreSQL, SQL Server e, por ODBC, Oracle, MySQL e ERPs
-  (somente leitura).
+  (feitas para ler: só consultas de leitura, com análise preventiva e limites; a garantia de que nada muda vem de um
+  usuário do banco só com permissão de leitura).
   Na vista Dados, **consultas de banco** (uma tabela ou SQL livre, com prévia)
   ficam ao lado dos arquivos, e o mesmo **Input Data** lê qualquer uma dessas
   fontes. A senha fica no Gerenciador de Credenciais do Windows, nunca em
@@ -496,7 +498,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Motor e ferramentas | Cada ferramenta, o executor, o cache, os laços, as fórmulas e a ingestão dão o resultado esperado | `test_nodes.py`, `test_runner.py`, `test_formula.py`, `test_loop.py`… |
 | Equivalência SQL | O SQL gerado na aba SQL, rodado no DuckDB, dá o mesmo resultado que o fluxo | `test_sql_equivalence.py`, `test_sql_plan.py` |
 | API | Rotas, validação e erros em português | `test_api*.py`, `test_errors_pt.py` |
-| Segurança | Abertura protegida, conectores só leitura, senhas fora do disco e a API recusando outros sites e endereços | `test_trust.py`, `test_api_protection.py`, `test_connectors.py` |
+| Segurança | Abertura protegida, conectores que só enviam leitura, senhas fora do disco e a API recusando outros sites e endereços | `test_trust.py`, `test_api_protection.py`, `test_connectors.py` |
 | Confiança (0.9.3) | Formato das fontes, troca de coluna, parada sem ninguém olhando, versões anteriores | `test_schema_drift.py`, `test_versions.py` |
 | Equipe (0.9.4) | Assinaturas e papéis (inclusive as tentativas de burlar), marcas de edição, versões com autor, conflito, cópias de conflito, envio adiado, versão oficial e agendamentos do time, com um simulador de sincronização | `test_team_*.py`, `test_sync_sim.py` |
 | Equipe e limpeza (0.9.5) | Definições da equipe sem segredo e assinadas, comentários como eventos assinados, juntar caixa por caixa, recomendações de limpeza (cada Corrigir insere uma caixa que existe e tira o problema) e o benchmark | `test_team_definitions.py`, `test_team_comments.py`, `test_team_merge.py`, `test_cleaning.py`, `test_benchmark.py` |
@@ -504,7 +506,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
 | Dados e memória (0.9.8) | A memória por fluxo soma o total do programa (fluxo fechado, laços, ponto de cache separado), o Limpar mantém os pontos de cache e nunca toca no cache das agendadas, recusado durante a execução; o uso das abas abertas com a mesma regra da biblioteca | `test_cache_breakdown.py`, `test_usage.py` |
 | 1.0.0 | Horas e durações sem perder valor; Formula e Multi-Row com várias expressões; caixa Python isolada e aprovada; Fabric com um simulador local (REST, OneLake e SQL endpoint): colunas e filtro na leitura, versão do Delta, erros em português e o token em lugar nenhum | `test_temporal_types.py`, `test_python_*.py`, `test_fabric_*.py`, `test_delta.py` |
-| 1.0.1 | Consultas que escondiam comandos em comentários e textos barradas em cada leitura de banco (ODBC em todas), avisos de peso, tempo e linhas máximos por conexão sem cortar em silêncio; fila por banco, Parar que cancela no servidor e o Fabric com as mesmas regras; DateTime em fila igual a caixas empilhadas, no Polars, no SQL e no grande volume, e a soma e a subtração de duração; as datas da tela no modelo escolhido | `test_sql_guard.py`, `test_db_session.py`, `test_datetime_steps.py`, `test_datetime_js.py`, `test_date_style.py` |
+| 1.0.1 | A análise preventiva acha comandos escondidos em comentários e textos em cada leitura de banco (ODBC em todas), avisos de peso, tempo e linhas máximos por conexão sem cortar em silêncio; fila por banco, Parar que cancela no servidor e o Fabric com as mesmas regras; DateTime em fila igual a caixas empilhadas, no Polars, no SQL e no grande volume, e a soma e a subtração de duração; as datas da tela no modelo escolhido | `test_sql_guard.py`, `test_db_session.py`, `test_datetime_steps.py`, `test_datetime_js.py`, `test_date_style.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 
@@ -736,13 +738,14 @@ recém-gerado (já no cache do Windows):
 | Summarize | 0,13 s | 0,26 s | 275 MB |
 | Sort | 0,14 s | 0,30 s | 575 MB |
 | Fechamento inteiro (Filter, Formula, Join, Summarize e Output em CSV) | 0,19 s | 0,39 s | 715 MB |
-| Abrir o servidor do programa até responder | 1,6 s | | |
+| Abrir o servidor do programa até responder (a janela não entra) | 1,6 s | | |
 
 Outras decisões foram medidas pontualmente, na época de cada uma (detalhes nos comentários do código):
 
 - Bibliotecas pesadas carregam sob demanda: scikit-learn só ao treinar e
   connectorx só ao consultar um banco; o scikit-learn é pré-carregado em segundo
-  plano logo após o servidor subir. Inicialização: 1,6 s → 0,8 s.
+  plano logo após o servidor subir. Na 0.2.0, quando a mudança entrou, a inicialização caiu de 1,6 s para 0,8 s; o
+  programa cresceu desde então, e a medida de hoje é a da tabela acima (1,6 s, em 22/11/2026).
 - O motor de fórmulas reaproveita uma base DuckDB com as macros já criadas e usa
   um cursor isolado por execução: 30–60 ms → 6 ms por nó Formula/Filter.
 - Random Forest só usa vários núcleos acima de 20 mil linhas; abaixo disso o

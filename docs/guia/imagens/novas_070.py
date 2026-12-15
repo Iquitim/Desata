@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from novas_062 import UPLOAD, _configure, _flow, _new_flow, _quiet, _run
+from novas_062 import CHAMADOS, UPLOAD, _configure, _flow, _new_flow, _quiet, _run
 
 Shot = Callable[..., None]
 
@@ -62,6 +62,7 @@ PUT = """async ([url, body]) => { const r = await fetch(url, { method: 'PUT', he
 
 def part_070(pg: Any, shot: Shot) -> None:
     pg.evaluate(UPLOAD, ["viagens.csv", VIAGENS])
+    pg.evaluate(UPLOAD, ["chamados_suporte.csv", CHAMADOS])  # as datas (spec 072); também quando esta etapa roda sozinha
     pg.set_viewport_size(
         {"width": 1600, "height": 1300}
     )  # as três operações e o Como funciona, sem a barra por cima

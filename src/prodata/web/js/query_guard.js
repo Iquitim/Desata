@@ -14,7 +14,7 @@ export const SEALS = {
 };
 const LEVEL_WORDS = { block: 'Barra', warn: 'Atenção', tip: 'Dica' };
 export const DIALECTS = { postgres: 'PostgreSQL', mssql: 'SQL Server', fabric: 'Microsoft Fabric', odbc: 'Qualquer banco (ODBC)' };
-const HONEST = 'A conferência ajuda, mas a proteção definitiva é um usuário do banco só com permissão de leitura.';
+const HONEST = 'A análise e os limites ajudam; a proteção definitiva são as permissões de leitura e os controles do banco.';
 
 export function sealBadge(level, extra = '') {
   const seal = SEALS[level] || SEALS.ok;
@@ -147,7 +147,7 @@ export function limitsSection(conn) {
       h('span', {}, 'Exigir filtro ou limite', h('small', { class: 'qg-switch-help' }, 'Barra ler a tabela inteira (sem WHERE nem limite) e cruzar tabelas sem condição.'))),
     note,
     h('p', { class: 'qg-honest' }, icon('lock', 12),
-      ' Somente leitura: só consultas SELECT/WITH, conferidas antes de ir ao banco. ', HONEST));
+      ' Só consultas de leitura (SELECT/WITH), com análise preventiva antes de ir ao banco. ', HONEST));
   return { el, setKind, conn };
 }
 
@@ -257,7 +257,7 @@ export async function openQueryGuard() {
   }, l)));
   body.append(
     h('p', { class: 'qg-intro' }, icon('shield', 14),
-      ' Conferido aqui, sem acessar o banco: o que mexeria nele é barrado, e o que pesa ganha um aviso com o jeito de resolver. ', HONEST),
+      ' Análise preventiva, sem acessar o banco: o que ela reconhece como escrita é barrado, e o que pesa ganha um aviso com o jeito de resolver. ', HONEST),
     tabs, content);
   openDialog({ title: 'Segurança das consultas', size: 'xl', body });
   await show(store.queries.length || store.fabricSources.some((s) => s.tipo === 'consulta') ? 'saved' : 'paste');
