@@ -3,6 +3,7 @@
 
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
+import { placeBeside, popoverHost } from './popover.js';
 
 export const MAX_DISTANCE = 100;
 const RULER = 3; // a régua mostra da linha −3 à +3
@@ -63,6 +64,7 @@ export function openRowPicker(anchor, columns, insert) {
     ruler.setAttribute('aria-label', `O valor vem de ${lines(clamp(state.distance))} ${state.direction === 'below' ? 'abaixo' : 'acima'}`);
     phrase.replaceChildren(h('code', {}, rowRef(state.direction, state.distance, state.column || 'coluna')), `, ${rowPhrase(state.direction, state.distance, state.column)}`);
     add.disabled = !state.column;
+    if (el.isConnected) placeBeside(el, anchor); // a régua cresce além de 3 linhas
   };
   distance.addEventListener('input', () => { state.distance = clamp(distance.value); draw(); });
   distance.addEventListener('change', () => { distance.value = String(state.distance); });
@@ -79,11 +81,7 @@ export function openRowPicker(anchor, columns, insert) {
   const keys = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   function close() { el.remove(); document.removeEventListener('pointerdown', outside, true); open = null; }
   el.addEventListener('keydown', keys);
-  (anchor.closest('dialog') || document.body).append(el);
-  const r = anchor.getBoundingClientRect();
-  const w = Math.min(300, innerWidth - 16);
-  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  el.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - 330))}px`;
+  popoverHost(anchor).append(el);
   document.addEventListener('pointerdown', outside, true);
   open = { close };
   draw();

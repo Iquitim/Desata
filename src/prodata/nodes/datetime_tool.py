@@ -1,4 +1,4 @@
-"""Caixa Data e hora (spec 062, RF-6241..6250): cartões com as perguntas comuns sobre tempo.
+"""Caixa Data e hora (specs 062 e 069): cartões com as perguntas comuns sobre tempo, um por operação, em ordem.
 
 A configuração fica aqui; as contas estão em ``engine/datetime_recipes.py`` (as mesmas na memória e em partes), o tempo
 útil em ``engine/business_time.py`` e o SQL em ``nodes/datetime_sql.py``.
@@ -7,10 +7,11 @@ A configuração fica aqui; as contas estão em ``engine/datetime_recipes.py`` (
 from __future__ import annotations
 
 from itertools import pairwise
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from prodata.domain.config_upgrades import datetime_steps
 from prodata.engine import business_time, datetime_recipes
 from prodata.forms import ui
 from prodata.nodes.base import LazyOutput, NodeContext, NodeOutput, ToolConfig, lazy_of, tool
@@ -117,10 +118,12 @@ def default_week() -> list[WorkDay]:
 
 Unit = Literal["minutes", "hours", "days", "duration"]
 UNIT_LABELS = {"minutes": "Minutos", "hours": "Horas", "days": "Dias", "duration": "Duração (1:30:00)"}
-ShiftUnit = Literal["seconds", "minutes", "hours", "days", "business_days", "weeks", "months", "years"]
+ShiftUnit = Literal[
+    "seconds", "minutes", "hours", "days", "business_days", "weeks", "months", "years", "duration"
+]
 SHIFT_LABELS = {
     "seconds": "Segundos", "minutes": "Minutos", "hours": "Horas", "days": "Dias", "business_days": "Dias úteis",
-    "weeks": "Semanas", "months": "Meses", "years": "Anos",
+    "weeks": "Semanas", "months": "Meses", "years": "Anos", "duration": "Duração (1:30:00)",
 }  # fmt: skip
 Period = Literal["minute", "5min", "15min", "30min", "hour", "day", "week", "month"]
 PERIOD_LABELS = {
@@ -129,9 +132,12 @@ PERIOD_LABELS = {
 }  # fmt: skip
 ONE_COLUMN = ["convert", "parts", "shift", "round", "bands"]
 _HOLIDAY_RECIPES = ["diff", "shift", "business"]
+_NAMED = [r for r in RECIPES if r != "parts"]  # em partes, o nome fica em cada parte
 
 
-class DateTimeConfig(ToolConfig):
+class DateTimeStep(BaseModel):
+    """Uma operação da caixa: o cartão escolhido e os campos dele."""
+
     recipe: Recipe = Field(
         "convert",
         title="O que você quer fazer?",
@@ -187,14 +193,34 @@ class DateTimeConfig(ToolConfig):
         json_schema_extra=ui(show_if={"recipe": ["diff"], "unit": ["days"]}),
     )
     # Somar ou tirar tempo (RF-6245)
-    amount: float = Field(1, title="Quanto", json_schema_extra=ui(show_if={"recipe": ["shift"]}))
-    amount_column: str = Field(
-        "",
-        title="Ou a quantidade de uma coluna",
-        json_schema_extra=ui(widget="column", show_if={"recipe": ["shift"]}),
+    direction: Literal["add", "subtract"] = Field(
+        "add",
+        title="Somar ou tirar",
+        json_schema_extra=ui(labels={"add": "Somar", "subtract": "Tirar"}, show_if={"recipe": ["shift"]}),
+    )
+    amount: float = Field(
+        1,
+        title="Quanto",
+        json_schema_extra=ui(
+            show_if={"recipe": ["shift"], "shift_unit": list(datetime_recipes.NUMBER_UNITS)}
+        ),
+    )
+    amount_text: str = Field(
+        "1:00:00",
+        title="Quanto",
+        description="Horas, minutos e segundos (1:30:00), ou 90 min, ou 2h30.",
+        json_schema_extra=ui(
+            placeholder="1:30:00", show_if={"recipe": ["shift"], "shift_unit": ["duration"]}
+        ),
     )
     shift_unit: ShiftUnit = Field(
         "days", title="Unidade", json_schema_extra=ui(labels=SHIFT_LABELS, show_if={"recipe": ["shift"]})
+    )
+    amount_column: str = Field(
+        "",
+        title="Ou a quantidade de uma coluna",
+        description="Coluna de número usa a unidade acima. Coluna de duração já diz quanto tempo é: a unidade não conta.",
+        json_schema_extra=ui(widget="column", show_if={"recipe": ["shift"]}),
     )
     # Arredondar (RF-6246)
     period: Period = Field(
@@ -245,7 +271,7 @@ class DateTimeConfig(ToolConfig):
         "",
         title="Nome da coluna nova",
         description="Vazio = um nome sugerido. Na conversão, vazio troca a própria coluna.",
-        json_schema_extra=ui(placeholder="sugerido"),
+        json_schema_extra=ui(widget="new_column", placeholder="sugerido", show_if={"recipe": _NAMED}),
     )
 
     @field_validator("bands")
@@ -274,8 +300,23 @@ class DateTimeConfig(ToolConfig):
         return [days[i].shift() for i in range(7)]
 
 
+class DateTimeConfig(ToolConfig):
+    steps: list[DateTimeStep] = Field(
+        default_factory=lambda: [DateTimeStep()],
+        title="Operações",
+        description="Feitas em ordem: cada uma enxerga as colunas criadas ou convertidas pelas de cima.",
+        json_schema_extra=ui(widget="datetime_steps", chain=True),
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_step(cls, data: Any) -> Any:
+        """Fluxo da 1.0.0 ou anterior: o cartão solto na caixa vira uma lista de um (RF-6904)."""
+        return datetime_steps(data) if isinstance(data, dict) else data
+
+
 def _annotate(cfg: DateTimeConfig) -> str:
-    return RECIPES[cfg.recipe]
+    return ", ".join(RECIPES[s.recipe] for s in cfg.steps)
 
 
 @tool(
@@ -284,24 +325,24 @@ def _annotate(cfg: DateTimeConfig) -> str:
     category="prep",
     icon="clock",
     description=(
-        "Data e hora sem fórmula: converter texto, separar em partes, tempo entre duas, somar tempo, arredondar, "
-        "juntar data e hora, faixas de horário e horário comercial."
+        "Data e hora sem fórmula, uma ou várias operações em ordem: converter texto, separar em partes, tempo entre "
+        "duas, somar ou tirar tempo e duração, arredondar, juntar data e hora, faixas e horário comercial."
     ),
     config=DateTimeConfig,
     explainer="datetime",
     annotate=_annotate,
 )
 def datetime_tool(ctx: NodeContext, cfg: DateTimeConfig) -> NodeOutput:
-    planned = datetime_recipes.apply(ctx.input().lazy(), cfg, _holidays(ctx, cfg))
-    return NodeOutput(tables={"out": planned.frame.collect()}, extra=planned.extra())
+    chain = datetime_recipes.apply_many(ctx.input().lazy(), cfg.steps, _holidays(ctx))
+    return NodeOutput(tables={"out": chain.frame.collect()}, extra=chain.extra())
 
 
 @lazy_of("prep.datetime")
 def datetime_lazy(ctx: NodeContext, cfg: DateTimeConfig) -> LazyOutput:
-    planned = datetime_recipes.apply(ctx.lazy_input(), cfg, _holidays(ctx, cfg))
-    return LazyOutput(tables={"out": planned.frame}, extra=planned.extra(counted=False))
+    chain = datetime_recipes.apply_many(ctx.lazy_input(), cfg.steps, _holidays(ctx))
+    return LazyOutput(tables={"out": chain.frame}, extra=chain.extra(counted=False))
 
 
-def _holidays(ctx: NodeContext, cfg: DateTimeConfig) -> datetime_recipes.HolidaysFor:
+def _holidays(ctx: NodeContext) -> datetime_recipes.HolidaysOf:
     edits = business_time.edits_for(ctx.team_holidays, ctx.catalog_root)
-    return lambda first, last: business_time.holiday_dates(first, last, cfg.place, edits)
+    return lambda place: lambda first, last: business_time.holiday_dates(first, last, place, edits)

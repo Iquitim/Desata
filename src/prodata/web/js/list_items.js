@@ -79,7 +79,7 @@ function renameInline(label, current, onName) {
  * Um item da lista. `ui` é o `_ui` do item e `setUi(patch)` grava nele. `title` e `extra` vão no cabeçalho
  * (ex.: o nome da regra do Data Quality); `actions` são os botões (subir, descer, excluir).
  */
-export function listItem({ index, item, fields, body, setUi, actions = [], title = null, className = '' }) {
+export function listItem({ index, item, fields, body, setUi, actions = [], title = null, summary: brief = null, className = '' }) {
   const ui = item?._ui || {};
   const collapsed = Boolean(ui.collapsed);
   // Sem nome: recolhido mostra só o resumo; aberto mostra "sem nome" (ou o tipo, como a regra do Data Quality).
@@ -92,7 +92,7 @@ export function listItem({ index, item, fields, body, setUi, actions = [], title
   });
   toggle.classList.add('li-toggle');
   toggle.setAttribute('aria-expanded', String(!collapsed));
-  const summary = collapsed ? h('span', { class: 'li-summary mono' }, summarize(item, fields) || 'vazio') : null;
+  const summary = collapsed ? h('span', { class: 'li-summary mono' }, brief || summarize(item, fields) || 'vazio') : null;
   const head = h('div', { class: 'list-item-head', title: collapsed ? 'Clique para expandir' : null },
     toggle,
     h('span', { class: 'list-item-index' }, `${index + 1}`),

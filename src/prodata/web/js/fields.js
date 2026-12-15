@@ -10,6 +10,7 @@ import { labelPicker } from './label_picker.js';
 import { RECIPES } from './multirow_recipes.js';
 import { DATETIME_RECIPES } from './datetime_recipes.js';
 import { datetimeFormat, datetimeParts, timeBands, workWeek } from './datetime_ui.js';
+import { datetimeSteps } from './datetime_steps.js';
 import { rankMethod } from './rank_ui.js';
 import { qualityRulesField } from './quality_ui.js';
 import { regexBuilder } from './regex_builder.js';
@@ -181,7 +182,7 @@ export function columnOptions(cols, value, emptyLabel) {
   const names = cols.map((c) => c.name);
   const options = [h('option', { value: '' }, emptyLabel)];
   for (const c of cols) {
-    options.push(h('option', { value: c.name, selected: c.name === value }, `${c.name}  ·  ${typeLabel(c.type)}`));
+    options.push(h('option', { value: c.name, selected: c.name === value }, `${c.name}  ·  ${typeLabel(c.type)}${c.origin ? `, ${c.origin}` : ''}`));
   }
   if (value && !names.includes(value)) {
     options.push(h('option', { value, selected: true }, `${value}  (não encontrada)`));
@@ -196,8 +197,18 @@ function column(field, value, set, ctx, id) {
       h('input', { id, class: 'input mono', value: value ?? '', placeholder: 'nome_da_coluna', oninput: (e) => set(e.target.value) }),
       h('p', { class: 'field-help' }, 'Execute o fluxo para escolher a coluna em uma lista.'));
   }
-  return h('select', { id, class: ['input', value && !cols.some((c) => c.name === value) && 'invalid'], onchange: (e) => set(e.target.value) },
-    columnOptions(cols, value, 'Escolha uma coluna…'));
+  const options = (list, current) => columnOptions(list, current, 'Escolha uma coluna…');
+  // O nome de uma coluna criada num item de cima muda sem redesenhar este: a lista se refaz ao ser aberta.
+  let drawn = JSON.stringify(cols);
+  const fresh = (e) => {
+    const now = ctx.columns?.(field.port) || [];
+    if (JSON.stringify(now) === drawn) return;
+    drawn = JSON.stringify(now);
+    const current = e.currentTarget.value;
+    e.currentTarget.replaceChildren(...options(now, current));
+  };
+  return h('select', { id, class: ['input', value && !cols.some((c) => c.name === value) && 'invalid'],
+    onpointerdown: fresh, onfocus: fresh, onchange: (e) => set(e.target.value) }, options(cols, value));
 }
 
 function columns(field, value, set, ctx, id) {
@@ -700,6 +711,7 @@ const WIDGETS = {
   text, textarea, number, toggle, select, column, columns, tags, expression, sql, template, dataset, sheet, sheets: sheetsList, folder,
   recipe_cards: recipeCards, datetime_format: datetimeFormat, datetime_parts: datetimeParts, time_bands: timeBands, work_week: workWeek, confidentiality, filter_value: filterValue, date: dateField,
   quality_rules: (f, v, s, c) => qualityRulesField(f, v, s, c, { renderFields }),
+  datetime_steps: (f, v, s, c) => datetimeSteps(f, v, s, c, renderFields),
   regex_builder: regexBuilder, rank_method: rankMethod,
   allowed_values: allowedValuesField,
   list: (f, v, s, c) => listField(f, v, s, c, renderFields), new_column: newColumn,

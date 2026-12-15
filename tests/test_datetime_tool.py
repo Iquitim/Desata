@@ -67,7 +67,7 @@ def test_converte_achando_o_formato_e_conta_o_que_nao_converteu(store: DatasetSt
         datetime(2026, 12, 31, 23, 59),
         None,
     ]
-    info = out.extra["datetime"]
+    info = out.extra["datetime"][0]
     assert (info["formato"], info["convertidas"], info["falhas"], info["exemplos_falha"]) == (
         "%d/%m/%Y %H:%M",
         3,
@@ -142,7 +142,7 @@ def test_separa_em_partes_com_nomes_sugeridos(store: DatasetStore, tmp_path: Pat
 def test_tempo_entre_duas_em_horas_e_negativo_contado(store: DatasetStore, tmp_path: Path) -> None:
     out = _run({"recipe": "diff", "start": "abre", "end": "fecha", "unit": "hours"}, store, tmp_path)
     assert out.tables["out"]["horas_entre"].to_list() == [64.5, 4.5, pytest.approx(81 + 1 / 60), -24.0, None]
-    assert out.extra["datetime"]["negativas"] == 1
+    assert out.extra["datetime"][0]["negativas"] == 1
     assert "1 linha(s) com o fim antes do início ficaram negativas" in out.extra["warnings"][0]
 
 
@@ -218,7 +218,7 @@ def test_junta_data_e_hora(store: DatasetStore, tmp_path: Path) -> None:
     assert out.tables["out"]["data_hora"].to_list() == [
         datetime(2026, 3, 6, 8, 15), datetime(2026, 3, 7), None, datetime(2026, 2, 28, 7, 30), None,
     ]  # fmt: skip
-    assert out.extra["datetime"]["falhas"] == 1  # "25:00" não é hora do dia; o vazio vale 00:00
+    assert out.extra["datetime"][0]["falhas"] == 1  # "25:00" não é hora do dia; o vazio vale 00:00
     empty = _col({**config, "empty_time": "null"}, store, tmp_path, "data_hora")
     assert empty[1] is None
 
@@ -260,7 +260,7 @@ def test_tempo_util_com_almoco_feriado_e_virada_de_ano(store: DatasetStore, tmp_
 def test_dentro_ou_fora_do_expediente(store: DatasetStore, tmp_path: Path) -> None:
     out = _run({"recipe": "business", "start": "abre", "schedule": WEEK_LUNCH}, store, tmp_path)
     assert out.tables["out"]["no_expediente"].to_list() == [True, True, False, False, None]
-    assert out.extra["datetime"]["fora"] == 2
+    assert out.extra["datetime"][0]["fora"] == 2
 
 
 @pytest.mark.parametrize(

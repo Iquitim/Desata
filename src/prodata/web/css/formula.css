@@ -101,7 +101,7 @@ code, kbd, pre, textarea, .mono, .code, .input.code, .input.mono { font-variant-
 .fx-item-doc code { font: var(--fs-xs) var(--mono); color: var(--text); }
 
 .fx-catalog {
-  position: fixed; z-index: 1000; width: min(420px, calc(100vw - 16px)); max-height: 410px; display: flex; flex-direction: column; gap: 6px;
+  position: fixed; z-index: 1000; width: min(420px, calc(100vw - 16px)); height: 410px; display: flex; flex-direction: column; gap: 6px;
   padding: 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-lg);
 }
 .fx-cat-list { overflow-y: auto; min-height: 0; }
@@ -175,7 +175,7 @@ code, kbd, pre, textarea, .mono, .code, .input.code, .input.mono { font-variant-
 .list-item-fields .mr-card small { display: none; }
 
 /* Spec 063: Outra linha, o seletor com a régua (RF-6321, RF-6322) */
-.row-picker { position: fixed; z-index: 60; width: 300px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.row-picker { position: fixed; z-index: 1000; overflow-y: auto; width: 300px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .rp-head { display: flex; flex-direction: column; gap: 2px; }
 .rp-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
 .rp-distance { width: 72px; }

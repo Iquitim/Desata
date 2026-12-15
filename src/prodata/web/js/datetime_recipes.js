@@ -5,7 +5,7 @@ export const DATETIME_RECIPES = [
   { id: 'convert', icon: 'type', name: 'Converter texto', hint: 'Texto vira data, hora ou duração' },
   { id: 'parts', icon: 'scissors', name: 'Separar em partes', hint: 'Ano, mês, dia da semana, hora…' },
   { id: 'diff', icon: 'hourglass', name: 'Tempo entre duas', hint: 'Em minutos, horas, dias ou dias úteis' },
-  { id: 'shift', icon: 'plus', name: 'Somar ou tirar tempo', hint: 'Horas, dias, meses, dias úteis' },
+  { id: 'shift', icon: 'plus', name: 'Somar ou tirar tempo', hint: 'Horas, dias, meses, dias úteis e duração' },
   { id: 'round', icon: 'target', name: 'Arredondar', hint: 'Para a hora, o quarto de hora, o mês…' },
   { id: 'combine', icon: 'link', name: 'Juntar data e hora', hint: 'Uma coluna de data e outra de hora' },
   { id: 'bands', icon: 'stack', name: 'Faixa de horário', hint: 'Madrugada, manhã, tarde e noite' },
@@ -49,12 +49,21 @@ export function suggestedName(cfg) {
     case 'convert': return cfg.column || 'a própria coluna';
     case 'parts': return 'um nome por parte';
     case 'diff': return cfg.business_days ? 'dias_uteis_entre' : `${UNIT_NAME[cfg.unit || 'hours']}_entre`;
-    case 'shift': return `${cfg.column || 'coluna'}_somado`;
+    case 'shift': return `${cfg.column || 'coluna'}_${cfg.direction === 'subtract' ? 'subtraido' : 'somado'}`;
     case 'round': return `${cfg.column || 'coluna'}_${PERIOD_SUFFIX[cfg.period || 'hour']}`;
     case 'combine': return 'data_hora';
     case 'bands': return `${cfg.column || 'coluna'}_faixa`;
     default: return cfg.end ? 'tempo_util' : 'no_expediente';
   }
+}
+
+/** Os nomes das colunas que a operação grava (o mesmo que `targets` no motor). */
+export function stepTargets(step) {
+  if (step.recipe === 'parts') {
+    const suffix = Object.fromEntries(PARTS.map(([part, , name]) => [part, name]));
+    return (step.parts || []).map((p) => (p.name || '').trim() || `${step.column}_${suffix[p.part]}`);
+  }
+  return [(step.target || '').trim() || suggestedName(step)];
 }
 
 /** "08:30" → 510 minutos; vazio ou fora do padrão: null. */
@@ -64,8 +73,12 @@ export function clockMinutes(text) {
 }
 
 /** O que a caixa fez, em números, para o verso e o esquema (o motor manda em `extra.datetime`). */
-export function datetimeFacts(info) {
-  if (!info) return [];
+export function datetimeFacts(infos) {
+  // Uma lista, um item por operação (spec 069); um resultado guardado da 1.0.0 traz um só.
+  return [].concat(infos || []).flatMap(factsOf);
+}
+
+function factsOf(info) {
   const n = (v) => Number(v || 0).toLocaleString('pt-BR');
   const one = (v, single, plural) => `${n(v)} ${Number(v) === 1 ? single : plural}`;
   const facts = [];

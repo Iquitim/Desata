@@ -9,6 +9,7 @@ import { store } from './store.js';
 import { typeLabel } from './types.js';
 import { showMenu } from './ui.js';
 import { openRowPicker } from './row_picker.js';
+import { placeBeside, popoverHost } from './popover.js';
 
 const OPERATORS = [
   ['=', 'igual a'], ['!=', 'diferente de'], ['>', 'maior que'], ['>=', 'maior ou igual'], ['<', 'menor que'], ['<=', 'menor ou igual'],
@@ -127,12 +128,9 @@ function openCatalog(anchor, onPick) {
   search.addEventListener('input', draw);
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   catalogEl = h('div', { class: 'fx-catalog' }, search, list);
-  document.body.append(catalogEl);
-  const r = anchor.getBoundingClientRect();
-  const w = Math.min(420, innerWidth - 16);
-  catalogEl.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  catalogEl.style.top = `${Math.min(r.bottom + 4, innerHeight - 420)}px`;
+  popoverHost(anchor).append(catalogEl);
   document.addEventListener('pointerdown', outside, true);
   draw();
+  placeBeside(catalogEl, anchor);
   search.focus();
 }

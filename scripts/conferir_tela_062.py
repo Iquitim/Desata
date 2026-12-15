@@ -70,7 +70,7 @@ def _flow(pg: Page) -> None:
 def _set(pg: Page, recipe: str, extra: dict[str, object]) -> None:
     pg.evaluate(
         """([recipe, extra]) => window.__S.mutate((wf) => { const n = wf.nodes.find((k) => k.id === window.__dt);
-        n.config = { recipe, ...extra }; })""",
+        n.config = { steps: [{ recipe, ...extra }] }; })""",
         [recipe, extra],
     )
     base.run(pg)

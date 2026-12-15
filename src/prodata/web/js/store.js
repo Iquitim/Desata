@@ -3,9 +3,11 @@
 // Regra: toda alteração do workflow passa por `mutate()`, que registra o histórico,
 // marca nós afetados como pendentes e emite 'workflow:changed'.
 
+import { columnsAfter } from './datetime_columns.js';
 import { predictedColumns, typeFor } from './formula_chain.js';
 
-const FORMULA_TOOLS = new Set(['prep.formula', 'prep.multirow']); // esquema previsto antes de executar (spec 063)
+// Esquema previsto antes de executar (specs 063 e 069)
+const FORMULA_TOOLS = new Set(['prep.formula', 'prep.multirow', 'prep.datetime']);
 const listeners = new Map();
 const HISTORY_LIMIT = 100;
 const COALESCE_MS = 800;
@@ -335,7 +337,7 @@ export function upstreamColumns(nodeId, portId = null, depth = 0) {
 }
 
 /**
- * Spec 063, RF-6306: a Formula e a Multi-Row mudadas e ainda não executadas já mostram às caixas de baixo as
+ * Specs 063 e 069: a Formula, a Multi-Row e a DateTime mudadas e ainda não executadas já mostram às caixas de baixo as
  * colunas que vão criar, com o tipo de cada uma. Fora isso (ou fundo demais), vale o que a última execução deu.
  */
 function predicted(sourceId, anchor, depth) {
@@ -343,6 +345,7 @@ function predicted(sourceId, anchor, depth) {
   if (!FORMULA_TOOLS.has(source?.type) || depth > 20 || (anchor && !store.pending.has(sourceId))) return null;
   const base = upstreamColumns(sourceId, 'in', depth + 1);
   if (!base.length && !anchor) return null;
+  if (source.type === 'prep.datetime') return columnsAfter(source.config?.steps || [], base.length ? base : anchor.columns).map(({ name, type }) => ({ name, type }));
   return predictedColumns(base.length ? base : anchor.columns, source.config?.formulas || [], typeFor(sourceId));
 }
 

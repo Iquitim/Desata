@@ -1,4 +1,4 @@
-"""O SQL da caixa Data e hora (spec 062, RF-6250): o mesmo resultado do motor, cartão a cartão.
+"""O SQL da caixa Data e hora (specs 062 e 069): o mesmo resultado do motor, operação a operação.
 
 Dias úteis e tempo útil levam os feriados como tabela no próprio SQL (``VALUES``), com os anos escritos na nota: nada é
 cortado em silêncio. O formato achado na conversão vem da última execução da entrada; sem ela, a leitura automática.
@@ -7,16 +7,25 @@ cortado em silêncio. O formato achado na conversão vem da última execução d
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
+from functools import cache
+
+import polars as pl
 
 from prodata.engine import business_time
 from prodata.engine import datetime_recipes as dr
 from prodata.engine.sql.fragment import Fragment, SqlContext, SqlInput, q, sql_for
-from prodata.nodes.datetime_tool import RECIPES, DateTimeConfig
+from prodata.nodes.datetime_tool import RECIPES, DateTimeConfig, DateTimeStep
 from prodata.nodes.prep_sql import cast_sql
 
 DAY = 86_400
-_DUCK = {"Date": "DATE", "Datetime": "TIMESTAMP", "Time": "TIME"}
+_DTYPES: dict[str, pl.DataType] = {
+    "Boolean": pl.Boolean(), "Date": pl.Date(), "Datetime": pl.Datetime("us"), "Time": pl.Time(),
+    "Duration": pl.Duration("us"), "Float": pl.Float64(), "Int": pl.Int64(),
+}  # fmt: skip
+Items = list[tuple[str, str]]  # (coluna, expressão)
 
 
 def _lit(text: str) -> str:
@@ -27,7 +36,7 @@ def _need(name: str, source: SqlInput, label: str) -> str:
     if not name:
         raise ValueError(f"Escolha a {label}.")
     if name not in source.columns:
-        raise ValueError(f"Coluna [{name}] não existe na entrada.")
+        raise dr.MissingColumnError(name)
     return name
 
 
@@ -43,7 +52,7 @@ def _seconds_between(a: str, b: str) -> str:
 class _Holidays:
     """Os feriados que o SQL leva: os anos vêm da última execução (ou de cinco anos para cada lado de hoje)."""
 
-    def __init__(self, ctx: SqlContext, cfg: DateTimeConfig, columns: list[str], margin: int = 0) -> None:
+    def __init__(self, ctx: SqlContext, cfg: DateTimeStep, columns: list[str], margin: int = 0) -> None:
         sample = ctx.sample("in")
         span = None
         if sample is not None and all(c in sample.columns for c in columns):
@@ -66,7 +75,7 @@ class _Holidays:
         return f"CROSS JOIN (\n  SELECT list(dia) AS dias FROM (VALUES\n    {values}\n  ) AS pd_feriados(dia)\n) AS fer"
 
 
-def _select(source: SqlInput, items: list[tuple[str, str]], holidays: _Holidays | None = None) -> str:
+def _select(source: SqlInput, origin: str, items: Items, holidays: _Holidays | None = None) -> str:
     """As colunas que chegam, com as novas no fim e as que já existem trocadas no lugar."""
     replaced = [(n, e) for n, e in items if n in source.columns]
     added = [(n, e) for n, e in items if n not in source.columns]
@@ -76,10 +85,10 @@ def _select(source: SqlInput, items: list[tuple[str, str]], holidays: _Holidays 
     columns = [star, *(f"{e} AS {q(n)}" for n, e in added)]
     body = ",\n  ".join(columns)
     tail = f"\n{holidays.join()}" if holidays else ""
-    return f"SELECT\n  {body}\nFROM {q(source.block)} AS src{tail}"
+    return f"SELECT\n  {body}\nFROM {origin} AS src{tail}"
 
 
-def _week_list(cfg: DateTimeConfig, pick: str) -> str:
+def _week_list(cfg: DateTimeStep, pick: str) -> str:
     """O campo do expediente por dia da semana, para indexar por ``isodow`` (1 = segunda)."""
     values = [float(getattr(s, pick)) if s.on else 0.0 for s in cfg.week()]
     return "[" + ", ".join(repr(v) for v in values) + "]"
@@ -88,9 +97,7 @@ def _week_list(cfg: DateTimeConfig, pick: str) -> str:
 # ------------------------------------------------------------------ os cartões
 
 
-def _convert(
-    ctx: SqlContext, cfg: DateTimeConfig, source: SqlInput
-) -> tuple[list[tuple[str, str]], list[str]]:
+def _convert(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[Items, list[str]]:
     name = _need(cfg.column, source, "coluna")
     kind, result = source.kinds[name], cfg.result_type
     fmt = (cfg.text_format or "auto").strip() or "auto"
@@ -99,7 +106,7 @@ def _convert(
     if kind != "String" or result == "Duration":
         if fmt != "auto":
             raise ValueError("O formato só vale para texto e não vale para duração: deixe Automático.")
-        return [(cfg.target.strip() or name, cast_sql(col, kind, result))], notes
+        return [(dr.targets(cfg)[0], cast_sql(col, kind, result))], notes
     if fmt == "auto":
         sample = ctx.sample("in")
         head = (
@@ -112,7 +119,7 @@ def _convert(
             notes.append(
                 "Sem um formato comum nas linhas da última execução: o SQL usa a leitura automática."
             )
-            return [(cfg.target.strip() or name, cast_sql(col, "String", result))], notes
+            return [(dr.targets(cfg)[0], cast_sql(col, "String", result))], notes
         notes.append(f"Formato achado nas primeiras linhas: {' · '.join(found)}.")
     elif "%" not in fmt:
         raise ValueError(f"Formato '{fmt}' sem códigos: use %d/%m/%Y, %H:%M e parecidos.")
@@ -121,7 +128,7 @@ def _convert(
     text = f"trim(CAST({col} AS VARCHAR))"
     parsed = [_parsed(text, f, result) for f in found]
     expr = parsed[0] if len(parsed) == 1 else f"COALESCE({', '.join(parsed)})"
-    return [(cfg.target.strip() or name, expr)], notes
+    return [(dr.targets(cfg)[0], expr)], notes
 
 
 def _parsed(text: str, fmt: str, result: str) -> str:
@@ -155,7 +162,7 @@ def _part(expr: str, part: str, kind: str) -> str:
     }[part]
 
 
-def _parts(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
+def _parts(cfg: DateTimeStep, source: SqlInput) -> Items:
     name = _need(cfg.column, source, "coluna")
     kind = source.kinds[name]
     if kind not in ("Date", "Datetime", "Time"):
@@ -168,9 +175,7 @@ def _parts(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
     return items
 
 
-def _diff(
-    ctx: SqlContext, cfg: DateTimeConfig, source: SqlInput
-) -> tuple[list[tuple[str, str]], _Holidays | None]:
+def _diff(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[Items, _Holidays | None]:
     start = _need(cfg.start, source, "coluna do início")
     a, a_kind = f"src.{q(start)}", source.kinds[start]
     if cfg.end_now:
@@ -178,9 +183,7 @@ def _diff(
     else:
         end = _need(cfg.end, source, "coluna do fim")
         b, b_kind = f"src.{q(end)}", source.kinds[end]
-    target = cfg.target.strip() or (
-        "dias_uteis_entre" if cfg.business_days else f"{dr.UNIT_NAME[cfg.unit]}_entre"
-    )
+    [target] = dr.targets(cfg)
     if a_kind == "Time" and b_kind == "Time":
         seconds = f"({_of_day(b, 'Time')} - {_of_day(a, 'Time')})"
     elif "Time" in (a_kind, b_kind):
@@ -217,48 +220,57 @@ def _business_add(value: str, kind: str, n: str) -> str:
     return f"CASE WHEN {n} = 0 THEN {value} ELSE {day} END"
 
 
-def _shift(
-    ctx: SqlContext, cfg: DateTimeConfig, source: SqlInput
-) -> tuple[list[tuple[str, str]], _Holidays | None]:
+def _amount_of(cfg: DateTimeStep, source: SqlInput) -> tuple[str, bool]:
+    """Quanto somar, com o sinal: em segundos quando é um tempo (``True``), ou o número na unidade escolhida."""
+    column = _need(cfg.amount_column, source, "coluna da quantidade") if cfg.amount_column else ""
+    kind = source.kinds[column] if column else None
+    timed = dr.shift_by(cfg, kind) == "duration"
+    if timed and column:
+        amount = f"epoch(src.{q(column)})"
+    elif timed:
+        amount = repr(dr.typed_duration(cfg.amount_text))
+    elif column:
+        amount = f"CAST(src.{q(column)} AS DOUBLE)"
+    else:
+        amount = repr(float(cfg.amount) * (-1 if cfg.direction == "subtract" else 1))
+        return amount, False
+    return (f"-({amount})" if cfg.direction == "subtract" else amount), timed
+
+
+def _shift(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[Items, _Holidays | None]:
     name = _need(cfg.column, source, "coluna")
     kind, value = source.kinds[name], f"src.{q(name)}"
-    if kind not in ("Date", "Datetime", "Time"):
-        raise ValueError(f"[{name}] precisa ser data, data e hora ou hora para somar tempo.")
-    amount = (
-        f"CAST(src.{q(_need(cfg.amount_column, source, 'coluna'))} AS DOUBLE)"
-        if cfg.amount_column
-        else repr(float(cfg.amount))
-    )
-    unit, target = cfg.shift_unit, cfg.target.strip() or f"{name}_somado"
-    holidays = None
-    if kind == "Time":
-        if unit not in ("seconds", "minutes", "hours"):
-            raise ValueError(f"[{name}] é hora: some segundos, minutos ou horas.")
-        expr = f"CAST({value} AS TIME) + pd_micros({amount} * {dr.SHIFT_SECONDS[unit]})"
-    elif unit in dr.SHIFT_SECONDS:
-        if kind == "Date" and unit in ("days", "weeks"):
-            expr = f"{value} + CAST(trunc({amount} * {dr.SHIFT_SECONDS[unit] // DAY}) AS INTEGER)"
-        else:
-            expr = f"CAST({value} AS TIMESTAMP) + pd_micros({amount} * {dr.SHIFT_SECONDS[unit]})"
-    elif unit in ("months", "years"):
+    if kind not in ("Date", "Datetime", "Time", "Duration"):
+        raise ValueError(f"[{name}] precisa ser data, data e hora, hora ou duração para somar tempo.")
+    amount, timed = _amount_of(cfg, source)
+    unit, [target] = cfg.shift_unit, dr.targets(cfg)
+    base = {"Time": f"CAST({value} AS TIME)", "Duration": value}.get(kind, f"CAST({value} AS TIMESTAMP)")
+    if timed:
+        return [(target, f"{base} + pd_micros({amount})")], None
+    dr.check_shift(name, kind, unit)
+    if kind == "Date" and unit in ("days", "weeks"):
+        return [
+            (target, f"{value} + CAST(trunc({amount} * {dr.SHIFT_SECONDS[unit] // DAY}) AS INTEGER)")
+        ], None
+    if unit in dr.SHIFT_SECONDS:
+        return [(target, f"{base} + pd_micros({amount} * {dr.SHIFT_SECONDS[unit]})")], None
+    if unit in ("months", "years"):
         months = f"CAST(trunc({amount} * {12 if unit == 'years' else 1}) AS INTEGER)"
         expr = f"{value} + to_months({months})"
-        expr = f"CAST({expr} AS DATE)" if kind == "Date" else expr
-    else:
-        reach = abs(cfg.amount)
-        sample = ctx.sample("in")
-        if cfg.amount_column and sample is not None and cfg.amount_column in sample.columns:
-            reach = float(sample[cfg.amount_column].abs().max() or 0)  # type: ignore[arg-type]
-        holidays = _Holidays(ctx, cfg, [name], math.ceil(reach / 200) + 1)
-        expr = _business_add(value, kind, f"CAST(trunc({amount}) AS BIGINT)")
-    return [(target, expr)], holidays
+        return [(target, f"CAST({expr} AS DATE)" if kind == "Date" else expr)], None
+    reach = abs(cfg.amount)
+    sample = ctx.sample("in")
+    if cfg.amount_column and sample is not None and cfg.amount_column in sample.columns:
+        reach = float(sample[cfg.amount_column].abs().max() or 0)  # type: ignore[arg-type]
+    holidays = _Holidays(ctx, cfg, [name], math.ceil(reach / 200) + 1)
+    return [(target, _business_add(value, kind, f"CAST(trunc({amount}) AS BIGINT)"))], holidays
 
 
-def _round(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
+def _round(cfg: DateTimeStep, source: SqlInput) -> Items:
     name = _need(cfg.column, source, "coluna")
     kind, value, period = source.kinds[name], f"src.{q(name)}", cfg.period
     nearest = cfg.round_mode == "nearest"
-    target = cfg.target.strip() or f"{name}_{dr.PERIOD_SUFFIX[period]}"
+    [target] = dr.targets(cfg)
     if kind == "Time":
         if period not in dr.SUB_DAY:
             raise ValueError(f"[{name}] é hora: arredonde por minuto, 5, 15 ou 30 minutos, ou por hora.")
@@ -290,7 +302,7 @@ def _round(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
     return [(target, f"CAST({expr} AS DATE)" if kind == "Date" else expr)]
 
 
-def _combine(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
+def _combine(cfg: DateTimeStep, source: SqlInput) -> Items:
     day = _need(cfg.date_column, source, "coluna da data")
     clock = _need(cfg.time_column, source, "coluna da hora")
     d, t, t_kind = f"src.{q(day)}", f"src.{q(clock)}", source.kinds[clock]
@@ -305,12 +317,10 @@ def _combine(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
         raise ValueError(f"[{clock}] precisa ser hora ou texto de hora.")
     if cfg.empty_time == "midnight":
         seconds = f"CASE WHEN {empty} THEN 0 ELSE {seconds} END"
-    return [
-        (cfg.target.strip() or "data_hora", f"CAST(CAST({d} AS DATE) AS TIMESTAMP) + pd_micros({seconds})")
-    ]
+    return [(dr.targets(cfg)[0], f"CAST(CAST({d} AS DATE) AS TIMESTAMP) + pd_micros({seconds})")]
 
 
-def _bands(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
+def _bands(cfg: DateTimeStep, source: SqlInput) -> Items:
     name = _need(cfg.column, source, "coluna")
     kind = source.kinds[name]
     if kind not in ("Time", "Datetime"):
@@ -321,12 +331,10 @@ def _bands(cfg: DateTimeConfig, source: SqlInput) -> list[tuple[str, str]]:
     bands = [(business_time.clock_seconds(b.start), b.name.strip()) for b in cfg.bands]
     whens = " ".join(f"WHEN {seconds} >= {s} THEN {_lit(label)}" for s, label in reversed(bands[1:]))
     expr = f"CASE WHEN {seconds} IS NULL THEN NULL {whens} ELSE {_lit(bands[0][1])} END"
-    return [(cfg.target.strip() or f"{name}_faixa", expr)]
+    return [(dr.targets(cfg)[0], expr)]
 
 
-def _business(
-    ctx: SqlContext, cfg: DateTimeConfig, source: SqlInput
-) -> tuple[list[tuple[str, str]], _Holidays]:
+def _business(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[Items, _Holidays]:
     start = _need(cfg.start, source, "coluna do início")
     columns = [start] + ([_need(cfg.end, source, "coluna do fim")] if cfg.end else [])
     if any(source.kinds[c] not in ("Date", "Datetime") for c in columns):
@@ -342,7 +350,7 @@ def _business(
             f"({s} >= {ws}[{dow}] AND {s} < {we}[{dow}] AND NOT ({s} >= {ls}[{dow}] AND {s} < {le}[{dow}]) "
             f"AND NOT list_contains(fer.dias, CAST({t} AS DATE)))"
         )
-        return [(cfg.target.strip() or "no_expediente", expr)], holidays
+        return [(dr.targets(cfg)[0], expr)], holidays
     if cfg.unit == "days":
         raise ValueError(
             "No tempo útil, escolha minutos, horas ou duração: um dia de expediente não tem 24 horas."
@@ -359,33 +367,73 @@ def _business(
     total = f"list_sum(list_transform({days}, lambda d: {per_day}))"
     seconds = f"CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL WHEN {b} < {a} THEN -{total} ELSE {total} END"
     result = f"pd_micros({seconds})" if cfg.unit == "duration" else f"{seconds} / {dr.UNIT_SECONDS[cfg.unit]}"
-    return [(cfg.target.strip() or "tempo_util", result)], holidays
+    return [(dr.targets(cfg)[0], result)], holidays
+
+
+def _step(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[Items, _Holidays | None, list[str]]:
+    """As colunas de uma operação, os feriados que ela leva e as notas."""
+    match cfg.recipe:
+        case "convert":
+            items, notes = _convert(ctx, cfg, source)
+            return items, None, notes
+        case "parts":
+            return _parts(cfg, source), None, []
+        case "diff":
+            return *_diff(ctx, cfg, source), []
+        case "shift":
+            return *_shift(ctx, cfg, source), []
+        case "round":
+            return _round(cfg, source), None, []
+        case "combine":
+            return _combine(cfg, source), None, []
+        case "bands":
+            return _bands(cfg, source), None, []
+        case _:
+            return *_business(ctx, cfg, source), []
+
+
+def _after(ctx: SqlContext, cfg: DateTimeStep, source: SqlInput) -> tuple[SqlContext, SqlInput]:
+    """O que a operação de baixo encontra: as colunas com os tipos novos e a amostra já transformada (pelo motor, só
+    quando alguém pede)."""
+    empty = pl.LazyFrame(
+        schema={c: _DTYPES.get(source.kinds.get(c, ""), pl.String()) for c in source.columns}
+    )
+    schema = dr.apply(empty, cfg, lambda _first, _last: []).frame.collect_schema()
+    kinds = dict(source.kinds)
+    for name in dr.targets(cfg):
+        kinds[name] = dr.family(schema[name])
+    before: Callable[[str], pl.DataFrame | None] = ctx.sample
+
+    @cache
+    def sample(port: str) -> pl.DataFrame | None:
+        frame = before(port)
+        if frame is None or any(c not in frame.columns for c in source.columns):
+            return None
+        edits = ctx.holiday_edits
+        days = lambda first, last: business_time.holiday_dates(first, last, cfg.place, edits)  # noqa: E731
+        return dr.apply(frame.lazy(), cfg, days).frame.collect()
+
+    following = SqlInput(source.block, list(schema.names()), kinds)
+    return replace(ctx, inputs={**ctx.inputs, "in": following}, sample=sample), following
 
 
 @sql_for("prep.datetime")
 def datetime_sql(ctx: SqlContext, cfg: DateTimeConfig) -> dict[str, Fragment]:
     source = ctx.input()
-    holidays: _Holidays | None = None
+    if not cfg.steps:
+        raise ValueError("Adicione ao menos uma operação.")
+    origin, query = q(source.block), ""
     notes: list[str] = []
-    items: list[tuple[str, str]]
-    match cfg.recipe:
-        case "convert":
-            items, notes = _convert(ctx, cfg, source)
-        case "parts":
-            items = _parts(cfg, source)
-        case "diff":
-            items, holidays = _diff(ctx, cfg, source)
-        case "shift":
-            items, holidays = _shift(ctx, cfg, source)
-        case "round":
-            items = _round(cfg, source)
-        case "combine":
-            items = _combine(cfg, source)
-        case "bands":
-            items = _bands(cfg, source)
-        case _:
-            items, holidays = _business(ctx, cfg, source)
-    if holidays is not None:
-        notes.append(holidays.note)
-    names = ", ".join(n for n, _e in items)
-    return {"out": Fragment(_select(source, items, holidays), f"{RECIPES[cfg.recipe]}: {names}", notes)}
+    explains: list[str] = []
+    for i, step in enumerate(cfg.steps):
+        try:
+            items, holidays, found = _step(ctx, step, source)
+            query = _select(source, origin, items, holidays)
+            notes += found + ([holidays.note] if holidays else [])
+            explains.append(f"{RECIPES[step.recipe]}: {', '.join(n for n, _e in items)}")
+            if i + 1 < len(cfg.steps):
+                ctx, source = _after(ctx, step, source)
+                origin = f"(\n{query}\n)"
+        except ValueError as exc:
+            raise dr.step_error(list(cfg.steps), i, exc) from exc
+    return {"out": Fragment(query, "; ".join(explains), list(dict.fromkeys(notes)))}

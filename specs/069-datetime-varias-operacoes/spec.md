@@ -27,7 +27,7 @@ Situação conferida no código e na tela:
 |---|---|
 | RF-6901 | O seletor **Outra linha** aparece inteiro, com o botão **Inserir** à vista, no painel e na janela expandida, em qualquer tamanho de tela. Sem espaço embaixo do botão, abre para cima; sem espaço dos dois lados, encosta na borda e rola por dentro. O catálogo de funções segue a mesma regra. |
 | RF-6902 | A DateTime aceita **várias operações** na mesma caixa, em ordem. Cada uma tem seu cartão e seus campos. Dá para adicionar, remover, recolher, dar nome e reordenar (setas e arrastar), como na Multi-Row. |
-| RF-6903 | Uma operação enxerga as colunas criadas ou convertidas pelas de cima, com o tipo novo: converter um texto na 1 permite somar dias a ele na 2. As listas de colunas dizem "criada na operação 1". |
+| RF-6903 | Uma operação enxerga as colunas criadas ou convertidas pelas de cima, com o tipo novo: converter um texto na 1 permite somar dias a ele na 2. As listas de colunas dizem de qual operação ela vem. |
 | RF-6904 | Um fluxo salvo até a 1.0.0 abre igual, como uma caixa com uma operação, e dá o mesmo resultado. Vale também para caixa colada. |
 | RF-6905 | Com mais de uma operação, o erro diz em qual ela está ("Operação 2: …"), e o verso e os avisos somam as de todas. O "Como funciona" explica a operação que está aberta, com o número. |
 | RF-6906 | O SQL gerado aplica as operações em ordem, com o mesmo resultado do motor no DuckDB. O modo de grande volume também. Com uma operação só, o SQL é o mesmo de antes. |

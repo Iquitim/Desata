@@ -13,15 +13,30 @@ export function multirowFormulas(config) {
   return { ...rest, formulas: [item] };
 }
 
-const UPGRADES = { 'prep.multirow': multirowFormulas };
+// Spec 069, RF-6904: a DateTime de uma operação só (até a 1.0.0) guardava o cartão solto na caixa.
+export const DATETIME_STEP_KEYS = ['recipe', 'column', 'text_format', 'result_type', 'parts', 'start', 'end_now', 'end', 'unit', 'business_days',
+  'direction', 'amount', 'amount_text', 'amount_column', 'shift_unit', 'period', 'round_mode', 'date_column', 'time_column', 'empty_time', 'bands',
+  'schedule', 'place', 'target'];
 
-/** A configuração no formato de hoje. Com `defaults`, cada fórmula convertida ganha os campos que faltam do item padrão. */
+/** `{recipe, column, …}` → `{steps: [{recipe, column, …}]}`; o resto fica igual. */
+export function datetimeSteps(config) {
+  if (!config || 'steps' in config || !DATETIME_STEP_KEYS.some((k) => k in config)) return config;
+  const item = Object.fromEntries(DATETIME_STEP_KEYS.filter((k) => k in config).map((k) => [k, config[k]]));
+  const rest = Object.fromEntries(Object.entries(config).filter(([k]) => !DATETIME_STEP_KEYS.includes(k)));
+  return { ...rest, steps: [item] };
+}
+
+const UPGRADES = { 'prep.multirow': multirowFormulas, 'prep.datetime': datetimeSteps };
+const LISTS = { 'prep.multirow': 'formulas', 'prep.datetime': 'steps' }; // onde fica a lista de itens no formato de hoje
+
+/** A configuração no formato de hoje. Com `defaults`, cada item convertido ganha os campos que faltam do item padrão. */
 export function upgradeConfig(type, config, defaults = null) {
   const upgrade = UPGRADES[type];
   const out = upgrade ? upgrade(config) : config;
-  if (out === config || !defaults?.formulas?.length) return out;
-  const base = defaults.formulas[0];
-  return { ...out, formulas: out.formulas.map((f) => ({ ...JSON.parse(JSON.stringify(base)), ...f })) };
+  const list = LISTS[type];
+  if (out === config || !defaults?.[list]?.length) return out;
+  const base = defaults[list][0];
+  return { ...out, [list]: out[list].map((f) => ({ ...JSON.parse(JSON.stringify(base)), ...f })) };
 }
 
 /** A caixa com a configuração no formato de hoje (para o que é colado ou inserido de uma vez). */

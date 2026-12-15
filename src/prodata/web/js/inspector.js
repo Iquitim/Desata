@@ -459,7 +459,7 @@ function databaseContext(n) {
 
 /** Campos cuja mudança altera a visibilidade de outros (show_if) pedem redesenho. */
 function controllingFields(spec) {
-  const names = new Set(['format', 'dataset', 'connection', 'source']);
+  const names = new Set(['format', 'dataset', 'connection', 'source', 'business_days']); // dias úteis mostra os feriados (spec 069)
   const walk = (fields) => fields.forEach((f) => {
     Object.keys(f.show_if || {}).forEach((k) => names.add(k));
     Object.keys(f.show_if_types || {}).forEach((k) => names.add(k)); // Juntar pelo dia: a coluna escolhida decide
@@ -492,10 +492,10 @@ function nodePanel(n) {
   const spec = toolOf(n);
   if (!spec) return banner('error', 'alert', `Ferramenta desconhecida: ${n.type}`);
   const controlling = controllingFields(spec);
-  // Data e hora (spec 062): o cartão e os campos dele antes do esquema; o nome da coluna nova e o Avançado depois.
+  // Data e hora (specs 062 e 069): as operações antes do esquema; o Avançado depois.
   // A Multi-Row (spec 063) tem as receitas dentro de cada fórmula: o esquema vem depois de tudo.
   const lead = spec.explainer === 'api_loop' ? spec.config_fields.slice(0, 2)
-    : spec.explainer === 'datetime' ? spec.config_fields.filter((f) => !f.group && f.name !== 'target') : [];
+    : spec.explainer === 'datetime' ? spec.config_fields.filter((f) => !f.group) : [];
   const rest = spec.config_fields.filter((f) => !lead.includes(f));
   // Esquema visual (Cross Tab, Transpose, Join): redesenha quando a configuração muda (spec 015).
   const explainer = spec.explainer ? explainerEl(n, spec) : null;

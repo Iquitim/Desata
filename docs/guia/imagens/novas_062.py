@@ -123,7 +123,7 @@ def _flow(pg: Any, extra: str = "") -> dict[str, str]:
 def _set(pg: Any, node_id: str, recipe: str, config: dict[str, Any]) -> None:
     pg.evaluate(
         """([id, recipe, config]) => window.__S.mutate((wf) => { const n = wf.nodes.find((k) => k.id === id);
-        n.config = { recipe, ...config }; })""",
+        n.config = { steps: [{ recipe, ...config }] }; })""",
         [node_id, recipe, config],
     )
     _run(pg)

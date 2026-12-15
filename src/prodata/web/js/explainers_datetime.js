@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { nodeResult, store } from './store.js';
-import { datetimeFacts, recipeOfDatetime, suggestedName } from './datetime_recipes.js';
+import { datetimeFacts, recipeOfDatetime, stepTargets, suggestedName } from './datetime_recipes.js';
 import { temporalText } from './time_format.js';
 
 const UNIT = { minutes: 'minutos', hours: 'horas', days: 'dias', duration: 'duração' };
@@ -39,6 +39,37 @@ const shown = (types, name, value) => {
   return temporalText(type, value, { seconds }) ?? String(value);
 };
 
+const two = (n) => String(n).padStart(2, '0');
+
+/** O exemplo de "Somar ou tirar tempo" antes de executar, com a conta da configuração: sexta, 06/03/2026 às 10:00. */
+function shiftExample(cfg, col, target) {
+  const sign = cfg.direction === 'subtract' ? -1 : 1;
+  const unit = cfg.shift_unit || 'days';
+  const by = cfg.amount_column ? 1 : Number(cfg.amount ?? 1);
+  const extra = cfg.amount_column ? { [cfg.amount_column]: unit === 'duration' ? '1:30:00' : '1' } : {};
+  if (unit === 'duration') {
+    const [h1, m1 = 0, s1 = 0] = String(cfg.amount_column ? '1:30:00' : cfg.amount_text || '1:00:00').split(':').map(Number);
+    if ([h1, m1, s1].some(Number.isNaN)) return { example: [{ [col]: '6:00:00' }], after: [{ [target]: '…' }] };
+    const total = 6 * 3600 + sign * (h1 * 3600 + m1 * 60 + s1);
+    const abs = Math.abs(total);
+    return { example: [{ [col]: '6:00:00', ...extra }],
+      after: [{ [target]: `${total < 0 ? '-' : ''}${Math.floor(abs / 3600)}:${two(Math.floor(abs / 60) % 60)}:${two(abs % 60)}` }] };
+  }
+  const d = new Date(Date.UTC(2026, 2, 6, 10, 0, 0));
+  const n = sign * by;
+  if (unit === 'months') d.setUTCMonth(d.getUTCMonth() + Math.trunc(n));
+  else if (unit === 'years') d.setUTCFullYear(d.getUTCFullYear() + Math.trunc(n));
+  else if (unit === 'business_days') {
+    for (let left = Math.min(400, Math.abs(Math.trunc(n))); left > 0;) {
+      d.setUTCDate(d.getUTCDate() + Math.sign(n));
+      if (d.getUTCDay() % 6) left -= 1;
+    }
+  } else d.setTime(d.getTime() + n * 1000 * { seconds: 1, minutes: 60, hours: 3600, days: 86400, weeks: 604800 }[unit]);
+  const seconds = d.getUTCSeconds() ? `:${two(d.getUTCSeconds())}` : '';
+  return { example: [{ [col]: '06/03/2026 10:00', ...extra }],
+    after: [{ [target]: `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}${seconds}` }] };
+}
+
 /** As colunas que o cartão lê e as que ele cria, e um exemplo para antes de executar. */
 function plan(cfg) {
   const target = (cfg.target || '').trim() || suggestedName(cfg);
@@ -53,7 +84,7 @@ function plan(cfg) {
     }
     case 'parts': {
       const col = cfg.column || 'data_hora';
-      const parts = (cfg.parts || []).map((p) => (p.name || '').trim() || `${col}_${{ date: 'data', time: 'hora', year: 'ano', month: 'mes', month_name: 'nome_mes', day: 'dia', weekday: 'dia_semana', weekday_name: 'nome_dia', week: 'semana', quarter: 'trimestre', hour: 'hora_do_dia', minute: 'minuto', year_month: 'ano_mes' }[p.part]}`);
+      const parts = stepTargets({ ...cfg, column: col });
       return { reads: [col], makes: parts.slice(0, 4), example: [{ [col]: '31/12/2026 14:30' }],
         after: [Object.fromEntries(parts.slice(0, 4).map((p) => [p, '…']))],
         caption: `Cada parte de [${col}] vira uma coluna nova${parts.length > 4 ? ` (${parts.length} ao todo)` : ''}. A coluna original continua.` };
@@ -68,10 +99,17 @@ function plan(cfg) {
     }
     case 'shift': {
       const col = cfg.column || 'vencimento';
-      const how = cfg.amount_column ? `[${cfg.amount_column}]` : String(cfg.amount ?? 1);
+      const unit = cfg.shift_unit || 'days';
+      const take = cfg.direction === 'subtract';
+      const written = unit === 'duration' && !cfg.amount_column;
+      const how = cfg.amount_column ? `o valor de [${cfg.amount_column}]` : written ? String(cfg.amount_text || '1:00:00') : String(cfg.amount ?? 1);
+      const word = written ? '' : ` ${{ seconds: 'segundos', minutes: 'minutos', hours: 'horas', days: 'dias', business_days: 'dias úteis', weeks: 'semanas', months: 'meses', years: 'anos', duration: '' }[unit]}`;
+      const tip = cfg.amount_column ? ' Uma coluna de duração já diz quanto tempo é; uma de número usa a unidade.'
+        : unit === 'business_days' ? ' Um sábado +1 vira a segunda, como o DIATRABALHO do Excel.'
+          : ' Vale para data, hora e duração.';
       return { reads: cfg.amount_column ? [col, cfg.amount_column] : [col], makes: [target],
-        example: [{ [col]: '06/03/2026' }], after: [{ [target]: '09/03/2026' }],
-        caption: `Soma ${how} ${{ seconds: 'segundos', minutes: 'minutos', hours: 'horas', days: 'dias', business_days: 'dias úteis', weeks: 'semanas', months: 'meses', years: 'anos' }[cfg.shift_unit || 'days']} a [${col}]. Número negativo tira. Em dias úteis, um sábado +1 vira a segunda, como o DIATRABALHO do Excel.` };
+        ...shiftExample(cfg, col, target),
+        caption: `${take ? 'Tira' : 'Soma'} ${how}${cfg.amount_column && unit === 'duration' ? '' : cfg.amount_column ? ` (em${word}, se for número)` : word} ${take ? 'de' : 'a'} [${col}].${tip}` };
     }
     case 'round': {
       const col = cfg.column || 'abertura';
@@ -111,17 +149,29 @@ function table(title, columns, rows, types, tone) {
       h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => h('td', { class: tone(c) }, shown(types, c, r[c]))))))));
 }
 
-export async function datetimeExplain(n, cfg, { arrow }) {
+/** A operação que o esquema explica: a primeira aberta (a última que a pessoa mexeu fica aberta). */
+function openStep(config) {
+  const steps = config.steps?.length ? config.steps : [{}];
+  const at = Math.max(0, steps.findIndex((s) => !s?._ui?.collapsed));
+  return { cfg: steps[at], at, many: steps.length > 1 };
+}
+
+export async function datetimeExplain(n, config, { arrow }) {
+  const { cfg, at, many } = openStep(config);
   const p = plan(cfg);
   const recipe = recipeOfDatetime(cfg.recipe);
-  const [before, after] = await Promise.all([page(n, false), page(n, true)]);
-  const live = Boolean(after?.rows?.length);
+  const [entry, after] = await Promise.all([page(n, false), page(n, true)]);
+  // Da operação 2 em diante, o que ela lê pode ter nascido ou mudado em cima: a saída da caixa é que tem. Se ela troca a
+  // própria coluna, o valor de antes não está em lugar nenhum: vale o exemplo.
+  const before = at ? after : entry;
+  const known = [...(p.makes || []), ...(p.replaces || [])].every((c) => c in (after?.types || {})) && !(at && p.replaces?.length);
+  const live = Boolean(after?.rows?.length) && known;
   const reads = p.reads.filter((c) => !live || c in (before?.types || after.types));
   const made = [...p.makes, ...(p.replaces || [])];
   const beforeRows = live && before ? before.rows : p.example;
   const afterRows = live ? after.rows : p.after;
   const types = live ? { ...(before?.types || {}), ...after.types } : {};
-  const facts = datetimeFacts(nodeResult(n.id)?.extra?.datetime);
+  const facts = datetimeFacts([].concat(nodeResult(n.id)?.extra?.datetime || [])[at]);
   const tone = (kind) => (c) => (kind === 'from' && p.reads.includes(c) ? 'x-from' : kind === 'to' && made.includes(c) ? 'x-to' : null);
   const chips = facts.length
     ? h('div', { class: 'x-chips' }, facts.map((f) => h('span', { class: ['x-chip', `x-chip-${f.tone}`] }, icon(f.tone === 'warn' ? 'alert' : 'check', 13), h('span', {}, f.text))))
@@ -134,7 +184,7 @@ export async function datetimeExplain(n, cfg, { arrow }) {
         table('Depois', made.length ? made : reads, afterRows.slice(0, 3), types, tone('to'))),
       chips,
     ],
-    caption: p.caption,
+    caption: many ? `Operação ${at + 1} (${recipe.name}): ${p.caption}` : p.caption,
     sample: live,
   };
 }
