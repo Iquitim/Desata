@@ -58,6 +58,30 @@ Situação conferida em 2026-12-14:
 | RF-7024 | A janela diz o que o verificador **não** garante: uma função ou view criada no seu banco pode fazer algo que o texto não mostra. A proteção completa é um usuário com permissão só de leitura. |
 | RF-7025 | Guia: capítulo com a trava, os avisos, os limites, a janela e os prints. |
 
+### D. Trava nativa contra sobrecarga (pedida em 2026-12-14, depois da revisão)
+
+> "temos uma trava nativa de segurança para que as querys não sobrecarreguem bancos? [...] quero a opção mais segura"
+
+A revisão achou que quase tudo que protege o banco de **peso** dependia de a pessoa ligar: conexões antigas sem tempo
+máximo, SQL Server sem tempo máximo pelo driver, nenhuma fila e o Parar sem cancelar a consulta no servidor.
+
+| ID | Requisito |
+|---|---|
+| RF-7031 | **Toda** conexão tem tempo máximo. Conexão nova e conexão que já existia ficam com 10 minutos. Ao atualizar, um aviso único diz quais conexões ganharam o limite e onde mudar. "Sem limite" continua possível, escolhido de propósito, e a tela avisa o risco. |
+| RF-7032 | O SQL Server é lido por um driver que aceita tempo máximo encerrado no servidor, com a conexão aberta em modo de leitura (`ApplicationIntent=ReadOnly`). |
+| RF-7033 | **Fila por banco**: no máximo 2 consultas ao mesmo tempo na mesma conexão (de 1 a 8, por conexão). As outras esperam a vez, e o andamento diz "esperando a vez no banco X". |
+| RF-7034 | **Parar cancela no servidor**: a consulta em curso é interrompida no banco, não só no programa. PostgreSQL pelo cancelamento da própria sessão; SQL Server, Fabric e ODBC pelo cancelamento do driver. |
+| RF-7035 | Consulta com **Atenção** ganha o aviso também na caixa, ao executar, e não só no editor. |
+
+### E. Microsoft Fabric
+
+| ID | Requisito |
+|---|---|
+| RF-7041 | Toda consulta que vai ao SQL endpoint passa pela trava, inclusive a que o programa monta (tabela, colunas e o filtro traduzido do Filter). |
+| RF-7042 | O Fabric tem os mesmos limites: tempo máximo (10 minutos), máximo de linhas e Exigir filtro ou limite, valendo para todas as fontes do Fabric, e a mesma fila e o mesmo Parar. |
+| RF-7043 | Escrever a consulta, no navegador do Fabric, tem o selo ao vivo, e Barrada desliga a prévia e o adicionar. |
+| RF-7044 | A janela Segurança das consultas lista também as consultas do Fabric. |
+
 ## Fora do escopo
 
 - Corrigir a consulta sozinho.
@@ -70,3 +94,7 @@ Situação conferida em 2026-12-14:
    continuam aceitas.
 3. Uma conexão com máximo de 10 linhas e uma tabela de 11 dá erro; com 10, lê.
 4. `SELECT * FROM vendas` aparece como **Atenção** e, com a opção de exigir filtro, como **Barrada**.
+5. Uma conexão salva antes da 1.0.1, sem os campos novos, abre com 10 minutos e o aviso aparece uma vez.
+6. Com a fila em 2, a terceira leitura simultânea na mesma conexão espera a primeira acabar.
+7. Parar durante a leitura chama o cancelamento do driver (ou o da sessão, no PostgreSQL) da consulta em curso.
+8. A consulta do Fabric montada com um filtro passa pela trava; uma consulta escrita barrada não chega ao SQL endpoint.
