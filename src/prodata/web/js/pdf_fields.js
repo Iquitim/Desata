@@ -5,7 +5,7 @@ import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
-import { chip, howText, isWildcard, showValue, slug, wildcardFor } from './pdf_format.js';
+import { chip, howText, isWildcard, showValue, slug, stableStart, tableWithoutValues, valuesIn, wildcardFor } from './pdf_format.js';
 import { toast, toastError } from './ui.js';
 import { brand } from './brand.js';
 
@@ -200,6 +200,8 @@ export function tableCard(ctx, spec, t) {
   h('option', { value: 'documento', selected: endKind === 'documento' }, 'no fim do documento'));
   const endInput = h('span', { class: 'pe-end' }, endSelect, endText, endCount);
   const suggestions = exclusionHints(ctx, spec, t);
+  const loose = tableWithoutValues(spec);
+  const where = [['o começo', spec.cabecalho], ['o fim', spec.fim], ['as linhas excluídas', spec.excluir]].filter(([, xs]) => valuesIn(xs).length).map(([n]) => n);
   const firstCell = rows.flatMap((r) => Object.values(r.celulas)).find((cell) => cell.origem?.length);
   return h('article', { class: ['pe-card', 'pe-card-table', E.focus === spec.nome && 'active'], dataset: { table: spec.nome }, style: { '--c': c },
     title: firstCell ? 'Clique para ver a tabela no documento' : '',
@@ -229,6 +231,9 @@ export function tableCard(ctx, spec, t) {
   spec.excluir.length ? h('div', { class: 'pe-excl' }, h('span', { class: 'field-help' }, 'Linhas excluídas:'),
     spec.excluir.map((x) => h('span', { class: 'pe-tag' }, `começa com “${x}”`,
       button({ icon: 'x', title: 'Voltar a incluir', variant: 'ghost', size: 'sm', onClick: () => edit(`voltar a incluir “${x}”`, (tb) => { tb.excluir = tb.excluir.filter((y) => y !== x); }) })))) : null,
+  loose ? h('div', { class: 'pe-suggest', dataset: { valores: '' } }, icon('info', 12),
+    h('span', {}, `${where.join(' e ').replace(/^./, (x) => x.toUpperCase())} ${where.length > 1 || where[0] === 'as linhas excluídas' ? 'têm' : 'tem'} valores que mudam de um PDF para outro (${loose.values.slice(0, 4).join(', ')}). Trocar por curingas?`),
+    button({ label: 'Trocar', size: 'sm', onClick: () => edit('trocar os valores do mês por curingas', (tb) => { tb.cabecalho = loose.cabecalho; tb.fim = loose.fim; tb.excluir = loose.excluir; }) })) : null,
   suggestions.length ? h('div', { class: 'pe-suggest' }, icon('info', 12),
     h('span', {}, `Parece subtotal ou rodapé: ${suggestions.map((s) => `“${s}”`).join(', ')}. Excluir essas linhas?`),
     button({ label: 'Excluir', size: 'sm', onClick: () => edit(`excluir linhas ${suggestions.join(', ')}`, (tb) => { tb.excluir = [...new Set([...tb.excluir, ...suggestions])]; }) })) : null);
@@ -244,7 +249,7 @@ export function exclusionHints(ctx, spec, t) {
   for (const row of t.linhas) {
     const text = String(row.celulas[first]?.texto || '').trim();
     const m = text.match(hint);
-    if (m) found.add(text.split(/\s+/).slice(0, 2).join(' '));
+    if (m) found.add(stableStart(text, 2)); // sem o valor do mês: "TOTAL 289.346" → "TOTAL" (spec 073)
   }
   return [...found].filter((x) => !spec.excluir.includes(x) && !spec.fim.includes(x)).slice(0, 3);
 }

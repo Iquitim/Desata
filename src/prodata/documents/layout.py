@@ -152,7 +152,10 @@ class LabelHit:
 MONTHS = frozenset({"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
                     "novembro", "dezembro", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"})  # fmt: skip
 _YEAR = re.compile(r"^(19|20)\d\d$")
-_DATE = re.compile(r"^(\d{1,2}[/.-])?\d{1,2}[/.-]\d{2,4}$|^\d{4}-\d{2}(-\d{2})?$")
+_MON = r"(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*[/.-](\d{2}|\d{4})"  # "jun/26", "dez/2025" (spec 073)
+_DATE = re.compile(
+    rf"^(\d{{1,2}}[/.-])?\d{{1,2}}[/.-](\d{{2}}|\d{{4}})$|^\d{{4}}-\d{{2}}(-\d{{2}})?$|^{_MON}([-–]{_MON})?$"
+)
 _NUMBER = re.compile(r"^[-+]?\d[\d.,]*%?$")
 WILDCARDS: dict[str, Callable[[str], bool]] = {
     "[mes]": lambda t: t in MONTHS,
@@ -173,6 +176,57 @@ def label_matchers(label: str) -> list[Callable[[str], bool]]:
         elif word := norm_word(raw):
             out.append(word.__eq__)
     return out
+
+
+def wildcard_of(raw: str) -> str | None:
+    """O curinga de uma palavra que muda de um PDF para outro (mês, ano, data, número), ou ``None`` se ela é fixa.
+    Um curinga já escrito devolve ele mesmo."""
+    if normalize(raw).strip(":;,.") in WILDCARDS:
+        return raw
+    token = norm_word(raw)
+    if token in MONTHS:
+        return "[mês]"
+    if _YEAR.match(token):
+        return "[ano]"
+    if _DATE.match(token):
+        return "[data]"
+    if _NUMBER.match(token):
+        return "[número]"
+    return None
+
+
+def stable_phrase(text: str) -> str:
+    """O texto sem o que muda de um PDF para outro (spec 073): nas pontas, valor e pontuação solta saem
+    ("TOTAL 289.346" → "TOTAL"); no meio, o valor vira curinga. Só valores: devolve vazio."""
+    words = [(wildcard_of(raw), raw) for raw in text.split()]
+    words = [(w, raw) if w is None else (w, w) for w, raw in words]
+    loose = [w is not None or not norm_word(raw) for w, raw in words]
+    if all(loose):
+        return ""
+    first = loose.index(False)
+    last = len(loose) - 1 - loose[::-1].index(False)
+    return " ".join(raw for _, raw in words[first : last + 1])
+
+
+def stable_start(text: str, size: int = 2) -> str:
+    """O começo de uma linha para "termina em" e "excluir" (comparados no início da linha): as ``size`` primeiras
+    palavras, com os valores como curinga e sem valor no fim ("TOTAL 289.346" → "TOTAL"). Vai até a primeira palavra
+    fixa, para não virar só curinga."""
+    words = [
+        (wildcard_of(raw) or raw, wildcard_of(raw) is None and bool(norm_word(raw))) for raw in text.split()
+    ]
+    fixed = [i for i, (_, ok) in enumerate(words) if ok]
+    if not fixed:
+        return " ".join(w for w, _ in words[:size])
+    cut = words[: max(size, fixed[0] + 1)]
+    while not cut[-1][1]:
+        cut.pop()
+    return " ".join(w for w, _ in cut)
+
+
+def wildcard_phrase(text: str) -> str:
+    """Todos os valores do texto como curinga, sem cortar as pontas (cabeçalho feito só de valores)."""
+    return " ".join(wildcard_of(raw) or raw for raw in text.split())
 
 
 def generalize(label: str) -> tuple[str, list[str]]:
@@ -208,14 +262,18 @@ def find_label(lines: Sequence[Line], label: str) -> list[LabelHit]:
     return hits
 
 
+def _matches_at(tokens: Sequence[str], at: int, wanted: Sequence[Callable[[str], bool]]) -> bool:
+    return all(match(tok) for match, tok in zip(wanted, tokens[at : at + len(wanted)], strict=True))
+
+
 def line_matches(line: Line, phrases: Sequence[str]) -> bool:
-    """A linha contém todas as frases, na ordem (cabeçalho de tabela)."""
+    """A linha contém todas as frases, na ordem (cabeçalho de tabela). As frases aceitam curingas (spec 073)."""
     tokens = [t for t in line.tokens() if t]
     pos = 0
     for phrase in phrases:
-        wanted = norm_tokens(phrase)
+        wanted = label_matchers(phrase)
         found = next(
-            (i for i in range(pos, len(tokens) - len(wanted) + 1) if tokens[i : i + len(wanted)] == wanted),
+            (i for i in range(pos, len(tokens) - len(wanted) + 1) if _matches_at(tokens, i, wanted)),
             -1,
         )
         if not wanted or found < 0:
@@ -227,7 +285,7 @@ def line_matches(line: Line, phrases: Sequence[str]) -> bool:
 def line_starts_with(line: Line, phrases: Sequence[str]) -> bool:
     tokens = [t for t in line.tokens() if t]
     for phrase in phrases:
-        wanted = norm_tokens(phrase)
-        if wanted and tokens[: len(wanted)] == wanted:
+        wanted = label_matchers(phrase)
+        if wanted and len(tokens) >= len(wanted) and _matches_at(tokens, 0, wanted):
             return True
     return False

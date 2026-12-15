@@ -13,7 +13,19 @@ from collections.abc import Sequence
 from typing import Any
 
 from prodata.documents.extract import ENCONTRADO, extract_field, extract_table
-from prodata.documents.layout import Box, Line, Word, generalize, group_lines, norm_tokens, to_reading, union
+from prodata.documents.layout import (
+    Box,
+    Line,
+    Word,
+    generalize,
+    group_lines,
+    norm_tokens,
+    stable_phrase,
+    stable_start,
+    to_reading,
+    union,
+    wildcard_phrase,
+)
 from prodata.documents.recipe import Column, FieldSpec, LabelRule, PositionRule, TableSpec
 from prodata.documents.types import guess_type, normalize
 
@@ -286,10 +298,9 @@ def suggest_table(
         ]
         kind = _column_kind(sample)
         columns.append(Column(nome=col, tipo=kind))
-    header_phrases = [" ".join(parts) for parts in first_titles if parts]
     spec = TableSpec(
         nome=field_name(name),
-        cabecalho=header_phrases or [header.text],
+        cabecalho=_header_phrases(first_titles, header),
         linhas_cabecalho=heads,
         colunas=columns,
         guias=guides,
@@ -309,6 +320,12 @@ def suggest_table(
             + (f"; nova linha quando “{start}” tem valor" if start else "; cada linha do PDF é uma linha")
         ),
     }
+
+
+def _header_phrases(titles: Sequence[Sequence[str]], header: Line) -> list[str]:
+    """O cabeçalho sem os valores do mês (spec 073): parte só com valores ("2,01%") sai; nada fixo, ficam curingas."""
+    phrases = [p for p in (stable_phrase(" ".join(parts)) for parts in titles if parts) if p]
+    return phrases or [wildcard_phrase(header.text)]
 
 
 def _same_line(a: Line, b: Line) -> bool:
@@ -382,8 +399,7 @@ def adjust_edge(info: dict[str, Any], table: TableSpec, page: int, edge: str, po
             middle = (w["b"][0] + w["b"][2]) / 2
             if lo <= middle <= hi:
                 titles[sum(1 for g in table.guias if g < middle)].append(w["t"])
-        phrases = [" ".join(t) for t in titles if t]
-        return table.model_copy(update={"cabecalho": phrases or [header.text], "linhas_cabecalho": 1})
+        return table.model_copy(update={"cabecalho": _header_phrases(titles, header), "linhas_cabecalho": 1})
     if edge != "bottom":
         raise ValueError("borda desconhecida")
     free = table.model_copy(update={"max_linhas": None})
@@ -399,7 +415,7 @@ def adjust_edge(info: dict[str, Any], table: TableSpec, page: int, edge: str, po
     if count < 1:
         raise ValueError("solte a borda de baixo depois de pelo menos uma linha da tabela")
     if not _is_content(below, table):
-        return table.model_copy(update={"fim": [" ".join(below.text.split()[:2])], "max_linhas": None})
+        return table.model_copy(update={"fim": [stable_start(below.text)], "max_linhas": None})
     return table.model_copy(update={"fim": [], "max_linhas": count})
 
 
@@ -449,22 +465,24 @@ def _start_column(body: Sequence[Line], guides: Sequence[float], names: Sequence
     return names[chosen] if chosen is not None else None
 
 
+_FOOTER = 0.92  # abaixo disto, na página, é rodapé (número da página, "continua")
+
+
 def _end_hint(lines: Sequence[Line], last: Line, spec: TableSpec | None = None) -> list[str]:
-    """Sugere onde a tabela termina: a linha "Total…" depois da área ou, na mesma página, a primeira linha logo
-    abaixo que não é dado (uma nota ou um rodapé). A pessoa confirma ou troca."""
+    """Sugere onde a tabela termina pelo que vem primeiro depois da área (spec 073): a linha "Total…" ou, na mesma
+    página, a primeira linha que não é dado (uma nota, um título). O rodapé da página não conta: com a tabela até o
+    fim da página, vale o total de uma página seguinte. A pessoa confirma ou troca."""
     after = False
-    below: Line | None = None
     for ln in lines:
         if ln is last or (ln.page == last.page and abs(ln.middle - last.middle) < 1e-6):
             after = True
             continue
-        if after and (ln.page > last.page or ln.middle > last.middle):
-            tokens = norm_tokens(ln.text)
-            if tokens and tokens[0] in {"total", "totais", "subtotal"}:
-                return [" ".join(ln.text.split()[:2])]
-            content = _is_content(ln, spec) if spec is not None else _has_numbers(ln)
-            if below is None and ln.page == last.page and not content:
-                below = ln
-    if below is not None and norm_tokens(below.text):
-        return [" ".join(below.text.split()[:2])]
+        if not after or (ln.page == last.page and ln.middle <= last.middle) or ln.page < last.page:
+            continue
+        tokens = norm_tokens(ln.text)
+        if tokens and tokens[0] in {"total", "totais", "subtotal"}:
+            return [stable_start(ln.text)]
+        content = _is_content(ln, spec) if spec is not None else _has_numbers(ln)
+        if ln.page == last.page and not content and tokens and ln.middle < _FOOTER:
+            return [stable_start(ln.text)]
     return []
