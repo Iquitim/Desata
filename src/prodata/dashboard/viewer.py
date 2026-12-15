@@ -8,6 +8,7 @@ from pathlib import Path
 # Em ordem de dependência.
 MODULES = (
     "icons.js",
+    "date_style.js",
     "dom.js",
     "time_format.js",
     "col_format.js",

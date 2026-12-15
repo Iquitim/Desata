@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from prodata import date_style
 from prodata.catalog import cache
 
 NEWS_EVERY = timedelta(hours=6)
@@ -113,12 +114,12 @@ class News:
             if isinstance(last_day, date) and updated > last_day:
                 out.update(
                     novo=True,
-                    texto=f"O órgão já tem dados até {updated:%d/%m/%Y}; a última leitura vai até {last_day:%d/%m/%Y}.",
+                    texto=f"O órgão já tem dados até {date_style.day(updated)}; a última leitura vai até {date_style.day(last_day)}.",
                 )
         elif updated > saved.read_at.date():
             out.update(
                 novo=True,
-                texto=f"O órgão publicou dados novos em {updated:%d/%m/%Y}, depois da última leitura ({saved.read_at:%d/%m/%Y}).",
+                texto=f"O órgão publicou dados novos em {date_style.day(updated)}, depois da última leitura ({date_style.day(saved.read_at)}).",
             )
         return out
 

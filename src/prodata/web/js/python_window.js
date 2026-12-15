@@ -2,6 +2,7 @@
 // Instalar é sempre em dois passos: Ver o que vem (o plano, com as dependências e o tamanho) e Instalar (só a lista
 // conferida). A rede só é usada nesses dois passos, e a senha do índice interno fica no cofre.
 
+import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { chooseWheelFile, openLink } from './desktop.js';
@@ -21,7 +22,7 @@ const size = (bytes) => {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 };
-const when = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const when = (iso) => (iso ? whenStamp(iso) : '');
 const field = (label, input, help = '') => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input,
   help ? h('span', { class: 'field-help' }, help) : null);
 
@@ -58,6 +59,7 @@ function libsTab(root, start) {
       const { tarefa } = await call();
       state.task = tarefa;
       const t = await follow(tarefa, (lines) => { logView.textContent = lines.join('\n'); logView.scrollTop = logView.scrollHeight; }, alive);
+      if (!alive()) return null; // a janela fechou no meio: não há onde mostrar
       if (t.estado === 'erro') throw new Error(t.erro || 'Não deu para terminar.');
       if (t.estado === 'parado') { toast('Parado. Nada foi instalado.'); return null; }
       return t.resultado;

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from prodata.api.deps import ServicesDep
 from prodata.connectors import fabric_browse
 from prodata.connectors.fabric_model import REF_PATTERN, FabricRef, FabricSource, FabricSourceDefinition
+from prodata.connectors.fabric_sql import FabricLimits
 from prodata.domain.workflow import ID_PATTERN
 from prodata.engine.profiling import schema_of
 from prodata.engine.serialize import json_rows
@@ -53,6 +54,17 @@ def account(services: ServicesDep) -> dict[str, Any]:
 @router.put("/ajustes")
 def save_settings(req: Settings, services: ServicesDep) -> dict[str, Any]:
     return services.fabric.account.save_settings(req.model_dump())
+
+
+@router.get("/limites")
+def limits(services: ServicesDep) -> FabricLimits:
+    """Os limites de segurança do SQL endpoint (spec 070, RF-7042)."""
+    return services.fabric.limits()
+
+
+@router.put("/limites")
+def save_limits(req: FabricLimits, services: ServicesDep) -> FabricLimits:
+    return services.fabric.save_limits(req)
 
 
 @router.post("/entrar")

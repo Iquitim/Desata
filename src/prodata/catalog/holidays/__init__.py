@@ -25,6 +25,8 @@ from typing import Any, Literal
 import polars as pl
 from pydantic import BaseModel, Field
 
+from prodata import date_style
+
 HolidayType = Literal["nacional", "estadual", "municipal", "bancario", "ponto_facultativo", "meu"]
 Origin = Literal["calculado", "anbima", "programa", "meu"]
 Adjust = Literal["domingo_seguinte"]
@@ -465,7 +467,7 @@ def save_edits(root: Path, edits: Edits) -> None:
 def rule_text(h: Holiday) -> str:
     """A regra em palavras: "todo ano em 09/07", "60 dias depois da Páscoa", "só em 24/12/2027"."""
     if h.unico is not None:
-        text = f"só em {h.unico:%d/%m/%Y}"
+        text = f"só em {date_style.day(h.unico)}"
     elif h.pascoa is not None:
         text = (
             "domingo de Páscoa"
@@ -475,8 +477,8 @@ def rule_text(h: Holiday) -> str:
             )
         )
     else:
-        day, month = (h.fixo or "01-01").split("-")[::-1]
-        text = f"todo ano em {day}/{month}"
+        month, day_ = (h.fixo or "01-01").split("-")
+        text = f"todo ano em {date_style.day(date(2000, int(month), int(day_)), year=False)}"
     if h.ajuste == "domingo_seguinte":
         text += ", no domingo seguinte"
     if h.desde and h.ate:

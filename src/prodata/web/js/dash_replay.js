@@ -4,6 +4,7 @@
 import { applyFilters, computeWidget, dayText, makeTable } from './dash_compute.js';
 import { filtersFor } from './dash_filters.js';
 import { findHighlights } from './dash_highlights.js';
+import { dayLabel } from './date_style.js';
 
 export const MAX_MOMENTS = 400;
 const STEP_MS = 1100;
@@ -71,7 +72,7 @@ export function momentLabel(moment, step) {
   if (!moment) return '';
   const [y, m, d] = moment.split('-');
   if (step === 'month') return `${MONTHS[Number(m) - 1]}/${y}`;
-  return `${step === 'week' ? 'semana de ' : ''}${d}/${m}/${y}`;
+  return `${step === 'week' ? 'semana de ' : ''}${dayLabel(y, m, d)}`;
 }
 
 export function momentFilter(timeline, moment) {

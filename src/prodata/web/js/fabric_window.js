@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
+import { limitsSection } from './query_guard.js';
 import { openDialog, toast, toastError } from './ui.js';
 
 const field = (label, input, help = '') => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input,
@@ -11,8 +12,9 @@ const field = (label, input, help = '') => h('label', { class: 'field' }, h('spa
 
 export async function openFabricWindow() {
   let data;
+  let limits;
   try {
-    data = await api.fabricAccount();
+    [data, limits] = await Promise.all([api.fabricAccount(), api.fabricLimits()]);
   } catch (err) {
     toastError(err, 'Não foi possível abrir a conta do Fabric');
     return null;
@@ -51,8 +53,11 @@ export async function openFabricWindow() {
   const show = () => { person.hidden = state.forma !== 'pessoa'; app.hidden = state.forma !== 'aplicativo'; };
   show();
 
+  const guard = limitsSection({ ...limits, kind: 'fabric' }); // os limites do SQL endpoint (spec 070, RF-7042)
   const save = async () => {
     try {
+      const { kind: _, ...rest } = guard.conn;
+      await api.fabricSaveLimits(rest);
       await api.fabricSaveSettings(state);
       const fresh = await api.fabricAccount();
       renderAccount(fresh.conta);
@@ -68,9 +73,10 @@ export async function openFabricWindow() {
       choice('pessoa', 'Com a conta de cada pessoa', 'Login da Microsoft no navegador. O padrão.'),
       choice('aplicativo', 'Com o aplicativo da organização', 'ID, tenant e segredo informados pela TI.')),
     person, app,
+    guard.el,
     h('p', { class: 'field-help' }, icon('lock', 12), ' O programa só lê do Fabric. Trocar a forma de entrar apaga o acesso guardado.'));
   const dialog = openDialog({
-    title: 'Microsoft Fabric', body, size: 'md',
+    title: 'Microsoft Fabric', body, size: 'lg',
     actions: [button({ label: 'Cancelar', onClick: () => dialog.close() }), button({ label: 'Salvar', variant: 'primary', onClick: save })],
   });
   return dialog;

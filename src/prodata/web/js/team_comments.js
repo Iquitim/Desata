@@ -1,6 +1,7 @@
 // Comentários nas caixas (spec 048, RF-4811..4816): selo na caixa, a conversa num painel ao lado do canvas, todos os
 // comentários do fluxo e "N novos". Só em fluxos do espaço da equipe; fora dele, nada daqui aparece.
 
+import { whenClock, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -69,8 +70,8 @@ export function openComments(nodeId = null) {
 const when = (iso) => {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
-  const clock = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return today ? `hoje, ${clock}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${clock}`;
+  const clock = whenClock(d);
+  return today ? `hoje, ${clock}` : `${whenDay(d, { year: false })}, ${clock}`;
 };
 
 const nodeLabel = (id, fallback) => {

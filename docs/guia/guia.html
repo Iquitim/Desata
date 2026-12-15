@@ -220,7 +220,7 @@
     <div class="rule"></div>
     <p class="lead">Troque o copiar e colar por um processo visual, que se refaz com um clique e mostra de onde veio cada número. Sem programar, com tudo rodando no seu computador.</p>
     <div class="shot"><img src="../../src/prodata/web/manual/img/flow-crop.png" alt="Fluxo de dados no {{produto}}"></div>
-    <div class="meta"><span>Versão 1.0.0 · Windows</span><span>Dezembro de 2026</span></div>
+    <div class="meta"><span>Versão 1.0.1 · Windows</span><span>Dezembro de 2026</span></div>
   </div>
 </section>
 
@@ -300,8 +300,8 @@
   <h2>Instalação e requisitos</h2>
   <h3>Duas formas de usar</h3>
   <div class="grid-2">
-    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-1.0.0-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
-    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-1.0.0-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
+    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-1.0.1-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
+    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-1.0.1-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
     <div class="card"><h4>Ao abrir</h4><p>Uma tela com o logo aparece no mesmo instante e mostra cada passo da abertura (motor de dados, servidor local, janela). Na primeira vez depois de instalar, o antivírus pode deixar a abertura mais lenta.</p></div>
   </div>
   <h3>Requisitos</h3>
@@ -693,8 +693,49 @@
     <div class="frame"><img src="../../src/prodata/web/manual/img/connection-crop.png" alt="Cadastro de conexão com banco de dados"></div>
     <figcaption>A senha vai para o Gerenciador de Credenciais do Windows — nunca para arquivos do projeto.</figcaption>
   </figure>
-  <div class="callout ok"><strong>Seguro por padrão</strong>As conexões são somente leitura: apenas consultas de leitura (<code>SELECT</code>/<code>WITH</code>) são aceitas, e comandos que alteram dados são recusados antes de chegar ao banco. Por padrão, cada execução consulta o banco de novo; a opção "Reaproveitar resultado" evita consultas repetidas quando os dados não mudam.</div>
+  <div class="callout ok"><strong>Seguro por padrão</strong>As conexões são somente leitura: só consultas de leitura (<code>SELECT</code>/<code>WITH</code>) são aceitas, e cada uma é conferida antes de chegar ao banco (veja <em>Segurança das consultas</em>, a seguir). Por padrão, cada execução consulta o banco de novo; a opção "Reaproveitar resultado" evita consultas repetidas quando os dados não mudam.</div>
   <p><strong>Outros bancos, por ODBC.</strong> Oracle, MySQL e a maioria dos ERPs têm driver ODBC. Crie a fonte de dados em <em>Fontes de Dados ODBC (64 bits)</em>, no Windows, e informe no {{produto}} só o nome dela (o DSN), com usuário e senha se o banco pedir. A senha fica no cofre, e a conexão continua somente leitura. Esta versão foi conferida com um driver local de teste: em Oracle, MySQL e ERPs, confira a primeira leitura com um resultado que você conhece.</p>
+
+  <h3>Segurança das consultas</h3>
+  <p>Antes de ir ao banco, toda consulta é lida como o banco dela leria: textos entre aspas, nomes entre aspas ou colchetes e comentários são reconhecidos, então um comando nunca se esconde num comentário, e uma palavra dentro de um texto (<code>'DELETE'</code>) não atrapalha. Vale para a prévia, o Input Data, o grande volume, o agendamento, a linha de comando e o Fabric. Cada consulta ganha um selo:</p>
+  <table>
+    <tr><th style="width:16%">Selo</th><th style="width:34%">Quando</th><th>Exemplos</th></tr>
+    <tr><td class="tool">Barrada</td><td>Mexeria no banco, na sessão ou no servidor. Não roda.</td><td>Mais de uma instrução (<code>;</code> no meio); <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>DROP</code>, <code>EXEC</code>, <code>KILL</code>, <code>WAITFOR</code>; funções com efeito (<code>pg_terminate_backend</code>, <code>nextval</code>, <code>xp_cmdshell</code>); travas de escrita (<code>FOR UPDATE</code>, <code>TABLOCKX</code>); <code>OPENQUERY</code> com escrita dentro; texto ou comentário sem fechar.</td></tr>
+    <tr><td class="tool">Atenção</td><td>Só lê, mas pode pesar no banco.</td><td>Sem <code>WHERE</code> nem limite; tabelas cruzadas sem condição; <code>LIKE '%texto'</code>; <code>NOLOCK</code>; travas que seguram a leitura; recursão sem limite.</td></tr>
+    <tr><td class="tool">Segura</td><td>Só lê, sem nada pesado à vista. As dicas (<code>SELECT *</code>, ordenar sem limite, função em volta da coluna no filtro) não mudam o selo.</td><td><code>SELECT loja, valor FROM vendas WHERE dia &gt;= '2026-03-01'</code></td></tr>
+  </table>
+  <div class="side">
+    <div>
+      <p><strong>No editor da consulta</strong>, o selo muda enquanto você escreve, ao lado da prévia. Cada achado diz o que é, por que importa, como resolver e a linha; clique nele para ir até a linha. Barrada, a prévia e o salvar ficam desligados até a correção.</p>
+      <p>Numa consulta de escrita colada por engano, a explicação vai além: <code>UPDATE</code> ou <code>DELETE</code> sem <code>WHERE</code> atinge <strong>todas</strong> as linhas da tabela.</p>
+      <p>Uma coluna chamada como um comando (<code>lock</code>, <code>set</code>) passa entre aspas (<code>"lock"</code>) ou com o nome da tabela (<code>t.lock</code>); o próprio aviso ensina.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/consulta-selo.png" alt="Editor de consulta com a consulta barrada"></div><figcaption>Barrada: o <code>;</code> abriria outro comando, e o <code>DELETE</code> sem <code>WHERE</code> apagaria a tabela inteira.</figcaption></figure>
+  </div>
+  <h4>A janela Segurança das consultas</h4>
+  <p>Em <strong>Dados &gt; Adicionar &gt; Segurança das consultas</strong> ou pela busca (<kbd>Ctrl</kbd>+<kbd>K</kbd>). Na aba <strong>Consultas salvas</strong>, cada consulta da vista Dados e cada consulta escrita no Microsoft Fabric, com o seu selo, as barradas e com aviso primeiro; abra uma para ver os achados e o SQL. Em <strong>Conferir uma consulta</strong>, cole qualquer SQL e escolha o banco: útil para conferir uma consulta antes de mandar para alguém. Conferir nunca acessa o banco.</p>
+  <figure><div class="frame"><img src="../../src/prodata/web/manual/img/consultas-seguranca.png" alt="Janela Segurança das consultas com as consultas salvas"></div><figcaption>As consultas salvas com o selo. Aberta, a de metas mostra os dois avisos e como resolver.</figcaption></figure>
+  <h4>Limites de segurança da conexão</h4>
+  <div class="side">
+    <div>
+      <ul>
+        <li><strong>Tempo máximo</strong>: toda conexão vem com 10 minutos, inclusive as que já existiam antes da atualização (um aviso, uma vez, diz quais ganharam). A prévia nunca espera mais de 1 minuto. <em>Sem limite</em> continua possível, com um alerta.</li>
+        <li><strong>Máximo de linhas</strong>: passou, a leitura para ali e dá erro, com o máximo na mensagem. Nunca corta o resultado em silêncio.</li>
+        <li><strong>Consultas ao mesmo tempo</strong>: no máximo 2 por banco, de qualquer fluxo aberto. As outras caixas esperam a vez, e o andamento diz <em>Esperando a vez no banco</em>.</li>
+        <li><strong>Exigir filtro ou limite</strong>: barra ler a tabela inteira (sem <code>WHERE</code> nem limite) e cruzar tabelas sem condição. A prévia continua funcionando, porque já limita as linhas.</li>
+      </ul>
+      <p><strong>Parar</strong> cancela no servidor a consulta em curso: ela para de rodar no banco, não só na tela. Ao executar, a caixa mostra nos avisos o que pesa na consulta (<em>Consulta pesada: …</em>), com o jeito de resolver.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/conexao-limites.png" alt="Limites de segurança no cadastro da conexão"></div><figcaption>Os limites ficam no cadastro da conexão, com o que o banco dela aceita.</figcaption></figure>
+  </div>
+  <table>
+    <tr><th style="width:20%">Banco</th><th>Tempo máximo e Parar</th></tr>
+    <tr><td class="tool">PostgreSQL</td><td>Encerrado no próprio servidor: a consulta para de rodar no banco. Parar cancela só a sessão desta leitura. A sessão também é aberta só para leitura.</td></tr>
+    <tr><td class="tool">SQL Server</td><td>O driver aplica o tempo no servidor, e Parar cancela a consulta lá. A conexão é aberta com a intenção de só ler (<code>ApplicationIntent=ReadOnly</code>).</td></tr>
+    <tr><td class="tool">Microsoft Fabric</td><td>Pelo SQL endpoint, as mesmas regras: tempo no servidor, Parar, fila e máximo de linhas. Os limites ficam em <strong>Arquivo › Microsoft Fabric…</strong>. Toda consulta é conferida, a escrita por você e a montada pelo programa, e o editor <em>Escrever a consulta</em> mostra o selo. As tabelas lidas direto do OneLake não passam pelo SQL endpoint.</td></tr>
+    <tr><td class="tool">ODBC</td><td>Depende do driver do banco; se ele não aceitar o tempo ou o Parar, a leitura segue até o fim, e isso fica no log. A consulta é conferida como se o banco fosse qualquer um: precisa ser segura em todos (o <code>/*! … */</code>, por exemplo, roda no MySQL).</td></tr>
+  </table>
+  <div class="callout warn"><strong>A proteção definitiva é do banco</strong>A conferência e os limites evitam engano e consulta pesada, mas quem garante que nada muda é a permissão. Cadastre a conexão com um usuário do banco que só tenha permissão de leitura.</div>
 
 </section>
 <!-- ================================================================ 8. DADOS PÚBLICOS DO BRASIL -->
@@ -965,7 +1006,7 @@
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/fabric-navegador.png" alt="Navegador do Fabric com a conta, a árvore e a prévia da tabela"></div><figcaption>O link colado abriu a árvore até a tabela; a prévia diz por onde ela é lida.</figcaption></figure>
   </div>
-  <p><strong>Adicionar como fonte</strong> põe a tabela na vista Dados, ao lado dos arquivos. No fluxo, ela entra pelo <em>Input Data</em>, como qualquer fonte. Para juntar tabelas ou calcular já no Fabric, use <strong>Escrever a consulta</strong>: só <code>SELECT</code> e <code>WITH</code> são aceitos, e um clique na lista de tabelas insere o nome no texto.</p>
+  <p><strong>Adicionar como fonte</strong> põe a tabela na vista Dados, ao lado dos arquivos. No fluxo, ela entra pelo <em>Input Data</em>, como qualquer fonte. Para juntar tabelas ou calcular já no Fabric, use <strong>Escrever a consulta</strong>: só <code>SELECT</code> e <code>WITH</code> são aceitos, e um clique na lista de tabelas insere o nome no texto. O selo de <em>Segurança das consultas</em> confere enquanto você escreve: barrada, a prévia e o Adicionar ficam desligados. O tempo máximo (10 minutos), o máximo de linhas, a fila e Exigir filtro ou limite do SQL endpoint ficam em <strong>Arquivo › Microsoft Fabric…</strong>, e Parar cancela a consulta no Fabric.</p>
   <h3>Por onde o {{produto}} lê</h3>
   <p>Você não escolhe nada: o caminho mais rápido vem sozinho. Se precisar, troque no painel da caixa ou no cadastro da fonte.</p>
   <table>
@@ -1350,7 +1391,7 @@
         <li><strong>Converter texto</strong>: texto vira data, data e hora, hora ou duração. O formato é achado nas primeiras linhas, mesmo misturado (<code>06/03/2026 17:00</code> e <code>2026-03-10 08:30</code>); o que não converte fica vazio e é contado.</li>
         <li><strong>Separar em partes</strong>: ano, mês, nome do mês, dia, dia da semana, semana, trimestre, hora, minuto, ano-mês e outras, cada uma numa coluna.</li>
         <li><strong>Tempo entre duas</strong>: em minutos, horas, dias, dias úteis ou como duração.</li>
-        <li><strong>Somar ou tirar tempo</strong>: horas, dias, meses ou dias úteis, de um número fixo ou de uma coluna.</li>
+        <li><strong>Somar ou tirar tempo</strong>: segundos, minutos, horas, dias, semanas, meses, anos ou dias úteis, de um número fixo ou de uma coluna. Também uma <strong>duração</strong>: escrita (<code>1:30:00</code>, <code>90 min</code>, <code>2h30</code>) ou de uma coluna de duração ou de hora. Funciona em data, data e hora e na própria duração.</li>
         <li><strong>Arredondar</strong>: para o minuto, os 5, 15 ou 30 minutos, a hora, o dia, a semana ou o mês, para baixo, para cima ou o mais próximo.</li>
         <li><strong>Juntar data e hora</strong>: uma coluna de data e outra de hora viram data e hora.</li>
         <li><strong>Faixa de horário</strong> e <strong>Horário comercial</strong>, nas seções a seguir.</li>
@@ -1368,6 +1409,37 @@
     <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/datetime-combine.png" alt="Juntar data e hora"></div><figcaption>Juntar a data e a hora escrita.</figcaption></figure>
     <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/datetime-bands.png" alt="Faixa de horário"></div><figcaption>Faixa de horário de cada entrada.</figcaption></figure>
     <figure style="margin:0"><div class="frame"><img src="../../src/prodata/web/manual/img/datetime-business.png" alt="Horário comercial"></div><figcaption>Tempo útil: só o expediente, sem o almoço.</figcaption></figure>
+  </div>
+
+  <h3>Várias operações na mesma caixa</h3>
+  <div class="side">
+    <div>
+      <p>Uma caixa <strong>DateTime</strong> faz quantas operações forem precisas, uma depois da outra, como a <em>Formula</em>: em <strong>Adicionar operação</strong>, a de cima se recolhe num resumo e a nova abre. Cada operação lê a tabela que a de cima deixou, então dá para converter o texto e já usar a coluna convertida logo abaixo, sem empilhar caixas.</p>
+      <ul>
+        <li>As listas de colunas mostram o tipo de cada uma e de qual operação ela vem (<em>pausa · duração · operação 3</em>).</li>
+        <li>Renomear a coluna de uma operação troca o nome nas de baixo que a usam; o aviso tem <strong>Desfazer</strong>. Remover uma que outra usa pergunta antes e diz qual fica com erro.</li>
+        <li>Fora de ordem, o erro diz como resolver: <em>[pausa] só existe a partir da operação 3: suba essa operação ou mude a ordem</em>.</li>
+        <li>O <em>Como funciona</em> explica a operação aberta, com as linhas que chegam nela. Na aba SQL, cada operação vira um passo da consulta, e o resultado é o mesmo da caixa.</li>
+      </ul>
+      <div class="callout tip">Fluxos feitos antes abrem com a caixa de sempre: ela vira uma lista com uma operação, sem mudar o resultado.</div>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/datetime-operacoes.png" alt="Caixa DateTime com cinco operações, a quarta aberta"></div><figcaption>Cinco operações: converter três colunas, tirar a pausa da duração e somar a duração à saída.</figcaption></figure>
+  </div>
+
+  <h3>Somar e tirar duração</h3>
+  <div class="side">
+    <div>
+      <p>Em <strong>Somar ou tirar tempo</strong>, escolha <strong>Somar</strong> ou <strong>Tirar</strong> e de onde vem a quantidade:</p>
+      <table>
+        <tr><th style="width:38%">Quantidade</th><th>Exemplo</th></tr>
+        <tr><td class="tool">Número e unidade</td><td>Tirar 2 dias úteis de uma data; somar 90 minutos a uma data e hora.</td></tr>
+        <tr><td class="tool">Duração escrita</td><td>Unidade <em>Duração</em>, com <code>1:30:00</code>, <code>90 min</code> ou <code>2h30</code>.</td></tr>
+        <tr><td class="tool">Coluna de duração ou de hora</td><td>Já diz quanto tempo é: a unidade não conta. A duração da viagem menos a pausa; a saída mais a duração dá a chegada.</td></tr>
+        <tr><td class="tool">Coluna de número</td><td>Usa a unidade escolhida: <code>prazo_dias</code> em dias.</td></tr>
+      </table>
+      <p>Somar a uma duração dá duração, e o resultado pode passar de 24 horas ou ficar negativo. Meses, anos e dias úteis não têm tamanho fixo: numa duração, a caixa avisa e sugere horas ou dias.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/datetime-duracao.png" alt="Como funciona de tirar a pausa da duração"></div><figcaption>Tirar a pausa da duração: 5:30:00 menos 0:20:00 dá 5:10:00.</figcaption></figure>
   </div>
 
   <h3>Faixas de horário</h3>
@@ -1734,14 +1806,16 @@
     <li>A aprovação vale para <strong>aquele código exato</strong>, naquela caixa e neste computador. Mudar um caractere fora do editor pede aprovação de novo. Ela nunca vai no arquivo do fluxo, na pasta da equipe nem numa versão.</li>
     <li>Colar ou duplicar uma caixa aprovada aqui leva a aprovação junto.</li>
     <li>Agendamentos rodam só código aprovado. Se o código mudou na pasta da equipe, a lista de agendamentos mostra <em>Parou: caixa Python aguardando aprovação</em>, com <strong>Revisar e aprovar</strong>.</li>
-    <li>Em <strong>Arquivo → Python…</strong>, a aba <strong>Códigos aprovados</strong> lista o que foi aprovado aqui, com <strong>Revogar</strong>.</li>
+    <li>Em <strong>Arquivo → Python: bibliotecas e códigos aprovados…</strong> (ou pela busca, <em>Códigos Python aprovados</em>), a aba <strong>Códigos aprovados</strong> lista o que foi aprovado aqui, com <strong>Revogar</strong>.</li>
   </ul>
   <h3>Separada do programa e com limites</h3>
   <p>O código roda sempre num processo à parte: um laço sem fim, a memória estourada ou um erro grave terminam a caixa com o motivo, e o programa continua de pé. Valem os limites de tempo e de memória do fluxo e da caixa (capítulo 24), e <strong>Parar</strong> encerra o processo na hora. As senhas do cofre e as variáveis internas do programa não chegam ao código.</p>
   <h3>Bibliotecas extras</h3>
   <div class="side">
     <div>
-      <p>A caixa já vem com polars, pandas, numpy e pyarrow, nas versões do programa, que não podem ser trocadas. Para outra biblioteca, abra <strong>Arquivo → Python…</strong>, aba <strong>Bibliotecas</strong>:</p>
+      <p>A caixa já vem com polars, pandas, numpy e pyarrow, nas versões do programa, que não podem ser trocadas. No painel da caixa, a seção <strong>Bibliotecas</strong> mostra cada uma que o código importa, enquanto você escreve: <em>vem com o programa</em>, <em>instalada</em> com a versão, ou <em>falta</em>, com <strong>Instalar</strong> ao lado.</p>
+      <figure><div class="frame"><img src="../../src/prodata/web/manual/img/python-secao-bibliotecas.png" alt="Seção Bibliotecas do painel da caixa Python"></div><figcaption>O código importa polars, que vem com o programa, e pyjokes, que falta: Instalar abre a janela com o nome preenchido.</figcaption></figure>
+      <p>Para instalar ou remover, há quatro caminhos para a mesma janela: <strong>Instalar</strong> na seção, o botão <strong>Bibliotecas</strong> na barra do editor, <strong>Gerenciar bibliotecas…</strong> na seção e <strong>Arquivo → Python: bibliotecas e códigos aprovados…</strong> (ou a busca, com <em>biblioteca</em>, <em>pip</em> ou <em>instalar</em>). Na aba <strong>Bibliotecas</strong>:</p>
       <ol>
         <li>Digite o nome (com a versão, se quiser) ou escolha um arquivo <code>.whl</code> já baixado.</li>
         <li><strong>Ver o que vem</strong> mostra a biblioteca, as dependências e o tamanho, antes de baixar qualquer coisa.</li>
@@ -2454,7 +2528,7 @@
   <p>Os três painéis — ferramentas/configuração, resultados e gráficos — podem ser arrastados pela alça <span class="muted">⠿</span> para a esquerda, a direita ou embaixo, ou ocultados. Em <strong>Exibir → Painéis</strong>, na barra superior, cada painel é reexibido, e <strong>Restaurar layout padrão</strong> volta ao arranjo inicial. Pelo menu de cada painel, <strong>Recolher em faixa</strong> o deixa fino, a um clique de voltar; em janelas pequenas, o resultado e os gráficos já começam assim. O arranjo é lembrado.</p>
   <p><strong>Modo foco</strong> (<kbd>F11</kbd> ou o botão <strong>Foco</strong>, na barra do canvas) esconde os painéis e mostra o fluxo inteiro. <kbd>F11</kbd> ou <kbd>Esc</kbd> devolvem tudo como estava.</p>
   <p><strong>Telas menores</strong>: a interface fica <strong>compacta</strong> sozinha em monitores menores, e em <strong>Exibir → Densidade</strong> dá para fixar confortável ou compacta.</p>
-  <p>No menu <strong>Exibir</strong>, o que é escolha entre opções (painéis, densidade, fios, números) abre ao lado, ao passar o mouse, com o valor atual escrito à direita; o que liga e desliga, como <strong>Tempo nas caixas</strong>, fica à vista, com a marca de ligado. Pelo teclado, as setas andam no menu e <kbd>→</kbd> abre a lista ao lado.</p>
+  <p>No menu <strong>Exibir</strong>, o que é escolha entre opções (painéis, densidade, fios, números, datas) abre ao lado, ao passar o mouse, com o valor atual escrito à direita; o que liga e desliga, como <strong>Tempo nas caixas</strong>, fica à vista, com a marca de ligado. Pelo teclado, as setas andam no menu e <kbd>→</kbd> abre a lista ao lado.</p>
   <figure class="m50">
     <div class="frame"><img src="../../src/prodata/web/manual/img/layoutAlt.png" alt="Arranjo alternativo dos painéis"></div>
     <figcaption>Um arranjo alternativo: resultados embaixo e gráficos empilhados à direita.</figcaption>
@@ -2467,6 +2541,24 @@
       <p>Para o <strong>CSV gravado</strong>, o <em>Output Data</em> tem o próprio campo <strong>Separador decimal</strong>: ponto, como sempre foi, ou vírgula, para abrir direto no Excel em português.</p>
     </div>
     <figure><div class="frame"><img src="../../src/prodata/web/manual/img/numeros-menu.png" alt="Menu Exibir com a escolha entre vírgula e ponto decimal"></div><figcaption>Em Exibir → Números, com o formato atual à direita.</figcaption></figure>
+  </div>
+  <h3>Datas no modelo do Brasil ou dos Estados Unidos</h3>
+  <div class="side">
+    <div>
+      <p>Em <strong>Exibir → Datas</strong>, escolha como datas e horas aparecem: <strong>31/12/2026 14:30</strong> (Brasil, o padrão) ou <strong>12/31/2026 2:30 PM</strong> (Estados Unidos, com a hora em 12 horas). Vale na hora, sem executar de novo, e fica guardado neste computador:</p>
+      <ul>
+        <li>as colunas de data, de data e hora e de hora, na tabela de resultados, na prévia, no perfil e nas dicas;</li>
+        <li>as datas do próprio programa: modificado em, lida em, versões, comentários, agendamentos, catálogo e feriados;</li>
+        <li>os eixos de data do dashboard e o HTML exportado, que leva a escolha de quem exportou;</li>
+        <li>o feriado de todo ano, que se digita no mesmo modelo (DD/MM ou MM/DD).</li>
+      </ul>
+      <p>É só a forma de mostrar: os dados, os arquivos gravados e as fórmulas (<code>DateFormat</code>, <code>ToDate</code>) não mudam. O formato escolhido numa coluna (<em>Formato de exibição</em>) continua valendo para ela. O calendário dos campos de data é desenhado pelo Windows, no idioma do sistema; o texto ao lado dele segue a escolha.</p>
+    </div>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/datas-menu.png" alt="Menu Exibir com a escolha entre o modelo do Brasil e o dos Estados Unidos"></div><figcaption>Em Exibir → Datas, com o modelo atual à direita.</figcaption></figure>
+  </div>
+  <div class="two-col">
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/datas-brasil.png" alt="Grade com as datas no modelo do Brasil"></div><figcaption>Brasil: 06/03/2026 17:00.</figcaption></figure>
+    <figure><div class="frame"><img src="../../src/prodata/web/manual/img/datas-eua.png" alt="Grade com as datas no modelo dos Estados Unidos"></div><figcaption>Estados Unidos: 03/06/2026 5:00 PM.</figcaption></figure>
   </div>
   <h3>Tempo nas caixas</h3>
   <div class="side">
@@ -2751,7 +2843,7 @@
     <div class="card"><h4>APIs sob controle</h4><p>Tokens e senhas ficam no cofre do Windows e nunca viajam por <code>http</code> para fora, nem seguem para outro servidor. APIs públicas funcionam sem configuração; rede interna, só com a lista da TI. POST e API Loop não rodam sozinhos ao abrir um fluxo.</p></div>
     <div class="card"><h4>Rótulos</h4><p>Público, Interno, Confidencial ou Restrito. No HTML, os dois últimos exigem senha; a imagem e o Excel saem marcados, e a dica avisa.</p></div>
     <div class="card"><h4>Registro das exportações</h4><p><code>logs\exportacoes.log</code> guarda quando, quem, o arquivo, o rótulo, quantas linhas e colunas, e se teve senha. Nunca os dados.</p></div>
-    <div class="card"><h4>Bancos somente leitura</h4><p>Comandos que alteram dados (<code>DELETE</code>, <code>UPDATE</code>, <code>DROP</code>…) são recusados antes de chegar ao banco. No PostgreSQL, a sessão é aberta em modo somente leitura.</p></div>
+    <div class="card"><h4>Bancos somente leitura</h4><p>Cada consulta é lida como o banco dela leria, e o que mexeria no banco (<code>DELETE</code>, <code>DROP</code>, funções com efeito, travas de escrita, mais de uma instrução) é barrado antes de chegar a ele. Cada conexão tem tempo e linhas máximos. No PostgreSQL, a sessão é aberta em modo somente leitura.</p></div>
     <div class="card"><h4>Fluxos recebidos</h4><p>Um fluxo de fora abre em modo protegido (capítulo 29): nada executa até você confiar. No espaço da equipe, cada versão é assinada por quem salvou (capítulo 30). Fórmulas e a caixa SQL não acessam arquivos nem a internet.</p></div>
     <div class="card"><h4>Dados preservados</h4><p>Fluxos, arquivos e conexões ficam em <code>%LOCALAPPDATA%\{{produto}}</code> e sobrevivem a atualizações e à desinstalação. Fora dela, o programa só grava onde você mandar.</p></div>
     <div class="card"><h4>Rastreabilidade</h4><p>Fluxos são salvos em JSON legível — dá para versionar, revisar e auditar cada regra aplicada aos dados.</p></div>
@@ -2932,7 +3024,7 @@
   <div class="avoid"><h4>Meus dados vão para a nuvem?</h4><p>Não. O {{produto}} roda no seu computador e funciona sem internet. A rede só é usada para as fontes que você cadastrar, como um banco ou uma API, e para ler os dados públicos. O exemplo do IBGE só chama a internet quando você clica em Executar.</p></div>
   <div class="avoid"><h4>Sem internet, o fluxo com dados públicos para?</h4><p>Não. A caixa Dados públicos usa a última leitura guardada da mesma consulta e avisa a data. Se o número precisa ser o de hoje, ligue <strong>Exigir dados atuais</strong> na caixa: sem conexão, ela falha com o motivo (capítulo 8).</p></div>
   <div class="avoid"><h4>O CNPJ do Brasil inteiro cabe no meu computador?</h4><p>No disco, sim, se houver espaço: o programa confere antes de baixar. Na memória, quase nunca: use o <strong>Filtro na leitura</strong> (UF, município, CNAE, situação ou uma lista de CNPJs). Se uma leitura for passar de 1/4 da memória, o programa pergunta antes (capítulo 8).</p></div>
-  <div class="avoid"><h4>Posso estragar meu banco de dados?</h4><p>Não. As conexões são somente leitura; comandos que alteram dados são bloqueados.</p></div>
+  <div class="avoid"><h4>Posso estragar meu banco de dados?</h4><p>Não pelo {{produto}}: as conexões são somente leitura, e o que mexeria no banco é barrado antes de chegar a ele, mesmo escondido num comentário. Consulta pesada ganha aviso, e os limites da conexão param o que passa do tempo ou das linhas (capítulo 7). Para garantia total, use um usuário do banco só com permissão de leitura.</p></div>
   <div class="avoid"><h4>Como atualizo um relatório mensal?</h4><p>Envie o arquivo novo com o mesmo nome (o {{produto}} pergunta se deve substituir) e clique em Executar. Se a planilha é atualizada sozinha numa pasta, use <strong>Vincular arquivo</strong>: basta clicar em Executar.</p></div>
   <div class="avoid"><h4>A exportação vai apagar o arquivo de ontem?</h4><p>Não sem perguntar. Se o arquivo de saída já existe, ao clicar em Executar o {{produto}} pergunta: substituir, criar um novo com data e hora no nome, ou (no Excel) adicionar a planilha. Dá para lembrar a escolha na caixa.</p></div>
   <div class="avoid"><h4>Algo deu errado. Onde vejo?</h4><p>A caixa com problema fica vermelha e explica o motivo na aba Configurar; as caixas seguintes aparecem como "não executado". A aba <strong>Log</strong> lista tudo. Se o programa não abrir, o registro fica em <code>%LOCALAPPDATA%\{{produto}}\logs</code>.</p></div>

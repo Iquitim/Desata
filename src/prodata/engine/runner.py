@@ -17,6 +17,7 @@ from typing import Any
 import polars as pl
 from pydantic import ValidationError
 
+from prodata.connectors import db_session
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.api_store import ApiStore
 from prodata.connectors.queries import QueryStore
@@ -300,6 +301,9 @@ class WorkflowRunner:
         current["cancel"] = True  # antes de encerrar a isolada: evita corrida ao passar para a caixa seguinte
         if not current.get("queued"):
             isolated.abort(self, workflow_id)  # a caixa isolada em curso para na hora (spec 052, RF-5221)
+            db_session.cancel(
+                workflow_id
+            )  # a consulta de banco em curso é cancelada no servidor (spec 070, RF-7034)
         return True
 
     def snapshot(self, workflow: Workflow) -> Workflow:

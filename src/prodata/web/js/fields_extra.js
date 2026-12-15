@@ -1,5 +1,6 @@
 // Campos da spec 033: escolher o fluxo de um Subflow e um arquivo do computador.
 
+import { whenDay } from './date_style.js';
 import { api } from './api.js';
 import { saveDownload } from './desktop.js';
 import { button, fmt, h } from './dom.js';
@@ -171,7 +172,7 @@ export function modelVersionsField(field, value, set, _ctx, id, values) {
         const using = v.version === current;
         return h('div', { class: ['model-version', using && 'using'] },
           h('b', {}, `v${v.version}`),
-          h('span', {}, [v.trained_at ? new Date(v.trained_at).toLocaleDateString('pt-BR') : '', v.rows ? `${fmt.int(v.rows)} linhas` : '', quality(v.metrics)].filter(Boolean).join(' · ')),
+          h('span', {}, [v.trained_at ? whenDay(v.trained_at) : '', v.rows ? `${fmt.int(v.rows)} linhas` : '', quality(v.metrics)].filter(Boolean).join(' · ')),
           using ? h('span', { class: 'model-version-tag' }, 'em uso')
             : always ? h('span', {}) : button({ label: 'Usar', size: 'sm', title: `Voltar a usar a versão ${v.version}`, onClick: () => set(v.version) }),
           button({

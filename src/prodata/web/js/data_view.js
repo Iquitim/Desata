@@ -100,6 +100,7 @@ function addMenu(e) {
     { label: 'Nova API', icon: 'globe', onSelect: () => newSource('api') },
     { label: 'Conectar ao Jira', icon: 'link', onSelect: () => newSource('jiraconn') },
     { label: 'Nova consulta do Jira', icon: 'list', disabled: !store.jiraConnections.length, onSelect: () => newSource('jira') },
+    { label: 'Segurança das consultas…', icon: 'shield', title: 'Confere as consultas de banco sem acessar o banco', onSelect: () => import('./query_guard.js').then((m) => m.openQueryGuard()) },
     { label: 'Microsoft Fabric', icon: 'warehouse', title: 'Tabelas e arquivos de Lakehouses e Warehouses, só leitura', onSelect: openFabric },
     'separator',
     { label: 'Nova constante compartilhada', icon: 'hash', onSelect: () => newSource('const') },

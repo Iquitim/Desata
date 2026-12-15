@@ -1,6 +1,7 @@
 // Detalhe de uma fonte do catálogo (spec 049, RF-4911..4915, RF-4937, RF-4938, RF-4940): o máximo de informação
 // antes de usar, as escolhas com valores prontos, a prévia de verdade e, nos portais, o arquivo com prévia obrigatória.
 
+import { whenDay } from './date_style.js';
 import { api } from './api.js';
 import { CNPJ_ID, openCnpjDownload } from './cnpj_ui.js';
 import { openLink } from './desktop.js';
@@ -25,7 +26,7 @@ const size = (n) => (n == null ? '' : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n
 function dateText(text) {
   if (!text) return '';
   const iso = /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
-  if (iso) return new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR');
+  if (iso) return whenDay(iso);
   if (/^\d{6}$/.test(text)) return `${text.slice(4)}/${text.slice(0, 4)}`;
   return text;
 }

@@ -1,6 +1,7 @@
 // Versões anteriores (spec 046, RF-4631..4634): a lista do que foi guardado a cada Salvar, com a prévia do canvas e
 // Restaurar. Restaurar entra como mudança não salva (Desfazer volta), e o que estava aberto vira uma versão guardada.
 
+import { whenClock, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { NODE_MIN_H, NODE_W } from './canvas_geometry.js';
 import { button, h } from './dom.js';
@@ -32,10 +33,10 @@ export function versionsBlockedReason() {
 const when = (iso) => {
   const d = new Date(iso);
   const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 86400000);
-  const clock = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const clock = whenClock(d);
   if (days === 0) return `hoje, ${clock}`;
   if (days === 1) return `ontem, ${clock}`;
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: days > 300 ? 'numeric' : undefined })}, ${clock}`;
+  return `${whenDay(d, { year: days > 300 })}, ${clock}`;
 };
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;

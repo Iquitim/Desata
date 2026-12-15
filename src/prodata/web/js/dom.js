@@ -1,5 +1,6 @@
 // Utilitários de DOM e formatação.
 
+import { whenStamp } from './date_style.js';
 import { icon } from './icons.js';
 
 /**
@@ -113,7 +114,7 @@ export const fmt = {
     while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
     return `${localNumber(NUMBER.format(Number(v.toFixed(1))))} ${units[i]}`;
   },
-  date: (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+  date: (iso) => whenStamp(iso), // no modelo de Exibir › Datas (spec 072)
   ms: (v) => localNumber(v >= 1000 ? `${NUMBER.format(v / 1000)} s` : `${NUMBER.format(v)} ms`),
 };
 

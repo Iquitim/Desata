@@ -7,6 +7,7 @@ import { previewTable } from './datasets.js';
 import { button, debounce, fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { refreshFabric, slugOf } from './fabric_ui.js';
+import { liveSeal } from './query_guard.js';
 import { store } from './store.js';
 import { openDialog, toast, toastError } from './ui.js';
 
@@ -347,12 +348,17 @@ export function openFabricBrowser({ onAdded = null, title = 'Microsoft Fabric' }
       api.fabricPreview(def()).then((p) => out.replaceChildren(previewTable(p.columns, p.rows)))
         .catch((err) => out.replaceChildren(h('p', { class: 'text-error' }, icon('alert', 13), ` ${fail(err)}`)));
     };
+    const previewBtn = button({ icon: 'eye', label: 'Prévia', onClick: preview });
+    const addBtn = button({ icon: 'plus', label: 'Adicionar como fonte', variant: 'primary', onClick: () => add(def(), `Consulta ${sel.it.nome}`) });
+    const seal = liveSeal(text, { // o selo da spec 070 (RF-7044): barrada não vai ao Fabric
+      target: () => ({ kind: 'fabric' }),
+      onLevel: (level) => { previewBtn.disabled = level === 'block'; addBtn.disabled = level === 'block'; },
+    });
     return h('div', { class: 'fab-pane stack-sm' },
       h('header', { class: 'fab-pane-head' }, h('div', {}, h('h3', {}, icon('edit', 18), ' Escrever a consulta'), path,
         h('p', { class: 'field-help' }, icon('lock', 12), ' Só SELECT e WITH: o SQL endpoint é aberto em modo de leitura.')),
-      h('div', { class: 'row wrap' }, button({ icon: 'eye', label: 'Prévia', onClick: preview }),
-        button({ icon: 'plus', label: 'Adicionar como fonte', variant: 'primary', onClick: () => add(def(), `Consulta ${sel.it.nome}`) }))),
-      text, list, out);
+      h('div', { class: 'row wrap' }, previewBtn, addBtn)),
+      text, seal.el, list, out);
   }
 
   async function add(def, name) {

@@ -721,13 +721,14 @@ def database_input(ctx: NodeContext, cfg: DatabaseInputConfig) -> NodeOutput:
     guess = memory_guard.check_query(  # antes de ler (spec 053, RF-5301)
         ctx,
         cfg.limit,
-        sample=lambda n: sql.read_sql(conn, password, query, limit=n),
+        sample=lambda n: sql.read_sql(conn, password, query, limit=n, preview=True),
         count=lambda: sql.count_rows(conn, password, query),
     )
     df = sql.read_sql(conn, password, query, limit=cfg.limit or None)
-    return NodeOutput(
-        tables={"out": df}, extra={"estimativa": guess} if guess and not guess["rapida"] else {}
-    )
+    extra: dict[str, Any] = {"estimativa": guess} if guess and not guess["rapida"] else {}
+    if heavy := sql.heavy_notes(conn.kind, query, cfg.limit or None):
+        extra["warnings"] = heavy  # spec 070, RF-7035
+    return NodeOutput(tables={"out": df}, extra=extra)
 
 
 # ------------------------------------------------------------------ tradução para SQL (spec 020)

@@ -148,9 +148,11 @@ def preview(store: FabricStore, source: FabricSourceDefinition) -> dict[str, Any
                 source.workspace.id, source.item.id, p.item.get("sql", ""), p.item.get("nome", "")
             )
             if source.tipo == "consulta":
-                frame, notes = sql.frame(source.consulta, PREVIEW_ROWS, written=True)
+                frame, notes = sql.frame(source.consulta, PREVIEW_ROWS, written=True, preview=True)
             else:
-                frame, notes = sql.frame(select(source.esquema, source.tabela, None, [], PREVIEW_ROWS))
+                frame, notes = sql.frame(
+                    select(source.esquema, source.tabela, None, [], PREVIEW_ROWS), preview=True
+                )
     return {"caminho": p.caminho, "motivo": p.motivo, "frame": frame.head(PREVIEW_ROWS), "convertidas": notes}
 
 

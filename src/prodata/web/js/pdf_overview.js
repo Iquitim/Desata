@@ -1,6 +1,7 @@
 // Visão geral do leitor de PDF na vista Dados (spec 037, RF-3703, RF-3741, RF-3761, RF-3762, RF-3770).
 // Documentos com a situação, saídas com prévia, política de falha em linguagem simples, correções e exemplos.
 
+import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { stat } from './data_stats.js';
 import { previewTable } from './datasets.js';
@@ -25,7 +26,7 @@ const POLICIES = {
   aprovados: ['Entregar só os aprovados', 'Os documentos que falharam ficam de fora dos dados e aparecem na saída falhas, para alguém conferir.'],
   todos: ['Entregar todos, com a situação', 'Todos os documentos entram, com a coluna situacao (Aprovado, Revisar, Falhou). Quem usa decide o que fazer.'],
 };
-const when = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const when = (iso) => (iso ? whenStamp(iso) : '—');
 
 function body(source, extra = {}) {
   return {

@@ -1,5 +1,6 @@
 // Consulta do Jira em passos (spec 031): o que trazer, de quais projetos, filtros e conferência.
 
+import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { previewTable } from './datasets.js';
 import { button, debounce, fmt, h } from './dom.js';
@@ -49,7 +50,7 @@ function jqlText(state) {
 }
 
 function queryStatus(query, onChange) {
-  const when = query.synced_at ? new Date(query.synced_at).toLocaleString('pt-BR') : null;
+  const when = query.synced_at ? whenStamp(query.synced_at) : null;
   const line = h('p', { class: 'field-help' }, when
     ? `Guardada aqui: ${fmt.int(query.rows)} linhas, atualizada em ${when}.`
     : query.interrupted ? 'A última carga parou no meio: a próxima continua de onde ficou.' : 'Ainda não foi carregada. A primeira carga acontece ao executar o fluxo.');

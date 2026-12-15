@@ -2,6 +2,7 @@
 // O automático só grava fluxos que já foram salvos uma vez (biblioteca ou arquivo escolhido), nunca um fluxo em modo
 // protegido, uma lição ou um exemplo aberto pelo Manual (esses abrem como "não salvos" até o primeiro Salvar).
 
+import { whenClock } from './date_style.js';
 import { api } from './api.js';
 import { brand } from './brand.js';
 import { chooseSaveFile, dirname } from './desktop.js';
@@ -274,7 +275,7 @@ export function setAutosave(onOff) {
 }
 export const autosaveOn = () => autoOn;
 
-const hhmm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const hhmm = (d) => whenClock(d);
 
 /** Botão Salvar do topo, com a seta do automático e o selo discreto quando ele está ligado. */
 export function saveButton() {

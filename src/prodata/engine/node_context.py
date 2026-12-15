@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 
+from prodata.connectors import db_session
 from prodata.domain.workflow import Node, Workflow
 from prodata.engine import constants as constants_engine
 from prodata.engine import subflow
@@ -62,6 +63,14 @@ def build(
         ctx.fabric_pushdown = lambda schema: fabric_pushdown.plan(runner, workflow, node, schema)
     ctx.run_subflow = lambda child: subflow.run(runner, workflow, node, child, ctx)
     ctx.subflow_signature = lambda child: subflow.signature(runner, child)
+    # Spec 070, RF-7033/7034: a leitura de banco desta caixa entra na fila da conexão e para quando pedirem.
+    db_session.enter(
+        db_session.Run(
+            workflow.id,
+            lambda text: ctx.report(text),
+            lambda: bool(progress is not None and progress.get("cancel")),
+        )
+    )
     if progress is not None:
         ctx.report = lambda text: progress.__setitem__("detail", text)
         ctx.report_progress = lambda done, total, unit: progress.__setitem__(

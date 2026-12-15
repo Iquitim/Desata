@@ -1,4 +1,5 @@
 import { brand } from './brand.js';
+import { getDateStyle } from './date_style.js';
 // Cliente da API REST. Erros viram ApiError com a mensagem enviada pelo servidor.
 
 export class ApiError extends Error {
@@ -10,7 +11,8 @@ export class ApiError extends Error {
 }
 
 async function request(method, url, body, signal) {
-  const init = { method, headers: {}, signal };
+  // As datas nos textos do servidor seguem Exibir › Datas (spec 072, RF-7204).
+  const init = { method, headers: { 'X-Prodata-Datas': getDateStyle() }, signal };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
@@ -144,6 +146,10 @@ export const api = {
   fabricSaveSettings: (body) => request('PUT', '/api/fabric/ajustes', body),
   fabricLogin: () => request('POST', '/api/fabric/entrar'),
   fabricLogout: () => request('POST', '/api/fabric/sair'),
+  fabricLimits: () => request('GET', '/api/fabric/limites'),
+  limitsNotice: () => request('GET', '/api/connections/limits-notice'),
+  ackLimitsNotice: () => request('POST', '/api/connections/limits-notice/ack'),
+  fabricSaveLimits: (body) => request('PUT', '/api/fabric/limites', body),
   fabricWorkspaces: () => request('GET', '/api/fabric/workspaces'),
   fabricItems: (ws) => request('GET', `/api/fabric/workspaces/${enc(ws)}/itens`),
   fabricTables: (ws, item, tipo) => request('GET', `/api/fabric/workspaces/${enc(ws)}/itens/${enc(item)}/tabelas?${new URLSearchParams({ tipo })}`),
@@ -168,6 +174,8 @@ export const api = {
   saveQuery: (query) => request('PUT', `/api/queries/${enc(query.id)}`, query),
   deleteQuery: (id) => request('DELETE', `/api/queries/${enc(id)}`),
   previewQuery: (definition, rows = 100) => request('POST', `/api/queries/preview?rows=${rows}`, definition),
+  checkQuery: (body) => request('POST', '/api/queries/check', body), // spec 070: confere sem acessar o banco
+  checkSavedQueries: () => request('GET', '/api/queries/check'),
 
   saveWorkflowFile: (path, workflow, origin = 'manual') => request('POST', '/api/files/workflow/save', { path, workflow, origin }),
   portableSources: (workflow, espaco = null) => request('POST', '/api/portable/sources', { workflow, espaco }),

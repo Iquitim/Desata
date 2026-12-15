@@ -24,8 +24,12 @@ ROOT = Path(__file__).parents[1]
 class FakeCursor:
     description = (("id", int), ("valor", Decimal), ("dia", date), ("id", int))
 
+    def cancel(self) -> None:  # Parar cancela no servidor (spec 070), como o cursor do pyodbc
+        self.cancelled = True
+
     def __init__(self, log: list[Any]) -> None:
         self.log = log
+        self.cancelled = False
         self.rows = [
             (1, Decimal("10.50"), date(2026, 1, 2), 7),
             (2, None, None, 8),

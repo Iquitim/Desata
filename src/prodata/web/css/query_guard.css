@@ -1,0 +1,62 @@
+/* Segurança das consultas de banco (spec 070): selo, achados, limites da conexão e a janela de conferência. */
+
+.qg-seal { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: 600; white-space: nowrap; }
+.qg-seal small { font-weight: 500; opacity: .85; }
+.qg-seal.qg-ok { background: var(--ok-weak); color: var(--ok); }
+.qg-seal.qg-warn { background: var(--warn-weak); color: var(--warn); }
+.qg-seal.qg-block { background: var(--err-weak); color: var(--err); }
+
+/* O selo ao vivo, em cima da prévia do editor e embaixo do texto na janela. */
+.qg-live { display: grid; gap: 6px; }
+.preview-main > .qg-live { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.qg-live[hidden] { display: none; }
+.qg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-xs); }
+.qg-summary { color: var(--text-2); }
+.qg-dialect { margin-left: auto; font-size: var(--fs-2xs); }
+.qg-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+.qg-required { margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--warn-weak); color: var(--text); font-size: var(--fs-xs); }
+
+/* Os achados: o que é, por que importa, como resolver e a linha. */
+.qg-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.qg-finding { border-left: 3px solid var(--border); border-radius: 4px; background: var(--surface-2); }
+.qg-finding.qg-block { border-left-color: var(--err); }
+.qg-finding.qg-warn { border-left-color: var(--warn); }
+.qg-finding.qg-tip { border-left-color: var(--text-3); }
+.qg-pick { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; align-items: start; width: 100%; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.qg-pick { cursor: pointer; }
+button.qg-pick:hover { background: var(--surface-3); }
+.qg-kind { font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; color: var(--text-3); padding-top: 2px; }
+.qg-block .qg-kind { color: var(--err); }
+.qg-warn .qg-kind { color: var(--warn); }
+.qg-text { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--text-2); min-width: 0; }
+.qg-text b { color: var(--text); font-weight: 600; }
+.qg-fix { display: flex; gap: 4px; align-items: baseline; color: var(--text); }
+.qg-fix svg { flex: none; color: var(--accent); }
+.qg-reading { font-size: var(--fs-2xs); color: var(--text-3); }
+.qg-where { font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
+
+/* Limites de segurança, no cadastro da conexão. */
+.qg-limits { display: grid; gap: 8px; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.qg-limits legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; font-size: var(--fs-sm); font-weight: 600; }
+.qg-switch-help { display: block; color: var(--text-3); font-size: var(--fs-2xs); }
+.qg-kind-note, .qg-honest { margin: 0; font-size: var(--fs-xs); color: var(--text-2); }
+.qg-honest { color: var(--text-3); }
+
+/* A janela Segurança das consultas. */
+.qg-window { padding: 14px 18px 18px; }
+.qg-intro { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.qg-pane { min-height: 320px; }
+.qg-totals { display: flex; gap: 6px; }
+.qg-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.qg-row { border: 1px solid var(--border); border-radius: var(--radius); }
+.qg-row-head { display: grid; grid-template-columns: auto minmax(90px, 1fr) minmax(80px, .8fr) minmax(0, 2fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.qg-row-head:hover { background: var(--surface-2); }
+.qg-row-head[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.qg-first { color: var(--text-2); font-size: var(--fs-xs); }
+.qg-row-body { display: grid; gap: 8px; padding: 0 10px 10px; }
+.qg-sql { margin: 0; padding: 8px; max-height: 160px; overflow: auto; border-radius: 6px; background: var(--surface-2); font-size: var(--fs-xs); white-space: pre-wrap; }
+.qg-paste-head { align-items: center; gap: 8px; }
+.qg-paste-head .input { width: auto; }
+.qg-area { width: 100%; }
+.qg-unlimited { margin: 0; display: flex; gap: 6px; align-items: center; font-size: var(--fs-xs); color: var(--warn); }
+.qg-unlimited[hidden] { display: none; }

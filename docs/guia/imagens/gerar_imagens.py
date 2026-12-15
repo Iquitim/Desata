@@ -45,6 +45,7 @@ from novas_064 import part_064 as new_064  # noqa: E402
 from novas_064 import seed as seed_fabric  # noqa: E402
 from novas_066 import part_066 as new_066  # noqa: E402
 from novas_065 import part_065 as new_065  # noqa: E402
+from novas_070 import part_070 as new_070  # noqa: E402
 from novas_075 import part_new_tools  # noqa: E402
 from novas_086 import part_086 as new_086  # noqa: E402
 from novas_090 import part_090 as new_090  # noqa: E402
@@ -192,6 +193,20 @@ def part_screen(pg: Pg) -> None:
     left, right = min(main["x"], sub["x"]) - 4, max(main["x"] + main["width"], sub["x"] + sub["width"]) + 4
     top, bottom = min(main["y"], sub["y"]) - 4, max(main["y"] + main["height"], sub["y"] + sub["height"]) + 4
     shot(pg, "numeros-menu", clip={"x": left, "y": top, "width": right - left, "height": bottom - top})
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+    # spec 072: as datas no modelo escolhido, no mesmo menu
+    pg.locator(".top-menu", has_text="Exibir").click()
+    pg.wait_for_selector(".menu [role=menuitem]")
+    pg.locator(".menu:not(.submenu) .menu-item", has_text="Datas").hover()
+    pg.wait_for_selector(".menu.submenu")
+    pg.locator(".menu.submenu .menu-item", has_text="Estados Unidos").hover()
+    pg.wait_for_timeout(200)
+    main, sub = pg.locator(".menu:not(.submenu)").bounding_box(), pg.locator(".menu.submenu").bounding_box()
+    left, right = min(main["x"], sub["x"]) - 4, max(main["x"] + main["width"], sub["x"] + sub["width"]) + 4
+    top, bottom = min(main["y"], sub["y"]) - 4, max(main["y"] + main["height"], sub["y"] + sub["height"]) + 4
+    shot(pg, "datas-menu", clip={"x": left, "y": top, "width": right - left, "height": bottom - top})
     pg.keyboard.press("Escape")
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(200)
@@ -696,9 +711,13 @@ def part_065(pg: Pg, tmp: Path) -> None:
     new_065(pg, shot, tmp)
 
 
+def part_070(pg: Pg) -> None:
+    new_070(pg, shot)
+
+
 def PARTS(tmp, full=False):  # noqa: N802
     every = ((part_screen, ()), (part_cache_dashboard, ()), (part_sql, ()), (part_tools, ()), (part_quality_lists, ()), (part_data_trust, (tmp,)), (part_manual, ()))
-    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)))
+    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)), (part_070, ()))
     only = os.environ.get("IMAGENS_SO")
     return [e for e in every if full or not only or e[0].__name__ in only.split(",")]
 

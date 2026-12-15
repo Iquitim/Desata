@@ -7,8 +7,8 @@
 - [x] T05 API e tela: editor, janela, formulário de conexão (RF-7016, 7021..7024)
 - [x] T06 Conferência de tela nas duas marcas e mutação
 - [ ] T07 Guia, prints e contexto (RF-7025)
-- [ ] T08 Tempo máximo em toda conexão, com aviso único (RF-7031)
-- [ ] T09 SQL Server pelo mssql-python, com tempo e leitura (RF-7032)
-- [ ] T10 Fila por conexão e Parar que cancela no servidor (RF-7033, RF-7034)
-- [ ] T11 Aviso de consulta pesada na caixa (RF-7035)
-- [ ] T12 Fabric: trava em toda consulta, limites, selo e janela (RF-7041..7044)
+- [x] T08 Tempo máximo em toda conexão, com aviso único (RF-7031)
+- [x] T09 SQL Server pelo mssql-python, com tempo e leitura (RF-7032)
+- [x] T10 Fila por conexão e Parar que cancela no servidor (RF-7033, RF-7034)
+- [x] T11 Aviso de consulta pesada na caixa (RF-7035)
+- [x] T12 Fabric: trava em toda consulta, limites, selo e janela (RF-7041..7044)

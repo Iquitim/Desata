@@ -120,8 +120,8 @@ def _modules_of(folder: Path) -> dict[str, dict[str, str]]:
     return out
 
 
-def required(code: str, folder: Path | None) -> list[dict[str, str]]:
-    """O que o código importa e não é da biblioteca padrão nem do pacote, com a versão instalada aqui."""
+def _imports(code: str) -> list[str]:
+    """Os módulos de cima que o código importa, na ordem, sem repetir e sem os da biblioteca padrão."""
     try:
         tree = ast.parse(code.replace("\r\n", "\n"))
     except SyntaxError:
@@ -132,11 +132,34 @@ def required(code: str, folder: Path | None) -> list[dict[str, str]]:
             tops += [a.name.split(".")[0] for a in node.names]
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             tops.append(node.module.split(".")[0])
+    return [
+        t
+        for t in dict.fromkeys(tops)
+        if t not in sys.stdlib_module_names and t not in sys.builtin_module_names
+    ]
+
+
+def used(code: str, folder: Path | None) -> list[dict[str, str]]:
+    """Cada biblioteca que o código usa, com o estado (spec 071, RF-7101): ``programa`` (vem com o programa),
+    ``instalada`` (extra, nesta pasta) ou ``falta``."""
+    mods = _modules_of(folder) if folder else {}
+    pkg = package_versions()
+    out: list[dict[str, str]] = []
+    for top in _imports(code):
+        if top in mods:
+            out.append({"nome": mods[top]["nome"], "versao": mods[top]["versao"], "estado": "instalada"})
+        elif importlib.util.find_spec(top) is not None:
+            out.append({"nome": top, "versao": pkg.get(canonical(top), ""), "estado": "programa"})
+        else:
+            out.append({"nome": top, "versao": "", "estado": "falta"})
+    return out
+
+
+def required(code: str, folder: Path | None) -> list[dict[str, str]]:
+    """O que o código importa e não é da biblioteca padrão nem do pacote, com a versão instalada aqui."""
     mods = _modules_of(folder) if folder else {}
     out: dict[str, dict[str, str]] = {}
-    for top in dict.fromkeys(tops):
-        if top in sys.stdlib_module_names or top in sys.builtin_module_names:
-            continue
+    for top in _imports(code):
         if top in mods:
             out[canonical(mods[top]["nome"])] = mods[top]
         elif importlib.util.find_spec(top) is None:  # nem do pacote nem instalada: fica o nome do import

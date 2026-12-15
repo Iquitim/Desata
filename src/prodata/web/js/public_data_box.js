@@ -1,6 +1,7 @@
 // A caixa Dados públicos no fluxo (spec 049, RF-4915, RF-4938): criar pelo catálogo e o cartão do Configurar,
 // com Trocar a fonte ou as escolhas e Aceitar o novo formato.
 
+import { whenDay } from './date_style.js';
 import { addNode } from './actions.js';
 import { api } from './api.js';
 import { viewportCenter } from './canvas.js';
@@ -13,8 +14,8 @@ import { toast, toastError } from './ui.js';
 const PERIOD_WORDS = (p) => {
   if (!p) return '';
   if (p.kind === 'ultimos_anos') return p.anos === 1 ? 'último ano' : `últimos ${p.anos} anos`;
-  if (p.kind === 'desde') return `desde ${new Date(`${p.inicio}T12:00:00`).toLocaleDateString('pt-BR')}`;
-  if (p.kind === 'intervalo') return `${new Date(`${p.inicio}T12:00:00`).toLocaleDateString('pt-BR')} a ${new Date(`${p.fim}T12:00:00`).toLocaleDateString('pt-BR')}`;
+  if (p.kind === 'desde') return `desde ${whenDay(p.inicio)}`;
+  if (p.kind === 'intervalo') return `${whenDay(p.inicio)} a ${whenDay(p.fim)}`;
   return 'todo o período';
 };
 

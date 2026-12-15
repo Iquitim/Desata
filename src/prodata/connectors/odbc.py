@@ -6,6 +6,7 @@ aberta em modo de leitura. A senha vem do cofre e só existe no texto de conexã
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Sequence
 from decimal import Decimal
@@ -13,11 +14,13 @@ from typing import Any
 
 import polars as pl
 
+from prodata.connectors import db_session
 from prodata.connectors.models import Connection
 from prodata.errors import InvalidInputError
 
 SYSTEM_SCHEMAS = {"sys", "information_schema", "pg_catalog", "system", "mysql", "performance_schema"}
 _PLAIN_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_$#]*$")
+log = logging.getLogger(__name__)
 
 
 def _braced(value: str) -> str:
@@ -70,21 +73,36 @@ def to_frame(names: Sequence[str], rows: Sequence[Sequence[Any]]) -> pl.DataFram
     return pl.DataFrame(data)
 
 
-def read_with(connection: Any, query: str, limit: int | None = None) -> pl.DataFrame:
+def set_timeout(connection: Any, seconds: int) -> None:
+    """Tempo máximo da consulta (spec 070). Depende do driver: o que recusa fica sem, e isso vai para o log."""
+    if not seconds:
+        return
+    try:
+        connection.timeout = int(seconds)
+    except Exception:  # cada driver recusa de um jeito
+        log.info("O driver ODBC não aceitou o tempo máximo de %s s", seconds)
+
+
+def read_with(connection: Any, query: str, limit: int | None = None, name: str = "ODBC") -> pl.DataFrame:
+    """Lê a consulta; Parar cancela no banco pelo driver (spec 070, RF-7034)."""
     cursor = connection.cursor()
     try:
-        cursor.execute(query)
-        names = [str(d[0]) for d in cursor.description or []]
-        rows = cursor.fetchmany(int(limit)) if limit else cursor.fetchall()
+        with db_session.cancellable(name, cursor.cancel):
+            cursor.execute(query)
+            names = [str(d[0]) for d in cursor.description or []]
+            rows = cursor.fetchmany(int(limit)) if limit else cursor.fetchall()
         return to_frame(names, rows)
     finally:
         cursor.close()
 
 
-def read(conn: Connection, password: str, query: str, limit: int | None = None) -> pl.DataFrame:
+def read(
+    conn: Connection, password: str, query: str, limit: int | None = None, seconds: int = 0
+) -> pl.DataFrame:
     connection = connect(conn, password)
     try:
-        return read_with(connection, query, limit)
+        set_timeout(connection, seconds)
+        return read_with(connection, query, limit, conn.name)
     finally:
         connection.close()
 

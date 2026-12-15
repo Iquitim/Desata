@@ -20,13 +20,35 @@ class ConnectionStore:
     def __init__(self, path: Path, secrets: SecretStore) -> None:
         self.path = path
         self.secrets = secrets
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        # Spec 070, RF-7031: as conexões que ganharam o tempo máximo ao atualizar, até a pessoa ver o aviso.
+        self.notice_path = path.with_name("limites_aviso.json")
 
     def _read(self) -> dict[str, Connection]:
         if not self.path.is_file():
             return {}
         raw = json.loads(self.path.read_text(encoding="utf-8"))
-        return {item["id"]: Connection.model_validate(item) for item in raw}
+        items = {item["id"]: Connection.model_validate(item) for item in raw}
+        if older := [item["name"] for item in raw if "timeout_seconds" not in item]:
+            self._upgrade(items, older)
+        return items
+
+    def _upgrade(self, items: dict[str, Connection], names: list[str]) -> None:
+        """Grava as conexões antigas já com o tempo máximo e guarda os nomes para o aviso único (RF-7031)."""
+        with self._lock:
+            self._write(items)
+            pending = sorted({*self.limits_notice(), *names}, key=str.lower)
+            self.notice_path.write_text(json.dumps(pending, ensure_ascii=False), encoding="utf-8")
+
+    def limits_notice(self) -> list[str]:
+        """As conexões que ganharam o tempo máximo na atualização e cujo aviso ainda não foi visto."""
+        try:
+            return [str(n) for n in json.loads(self.notice_path.read_text(encoding="utf-8"))]
+        except OSError, ValueError:
+            return []
+
+    def ack_limits_notice(self) -> None:
+        self.notice_path.unlink(missing_ok=True)
 
     def _write(self, items: dict[str, Connection]) -> None:
         tmp = self.path.with_suffix(".tmp")

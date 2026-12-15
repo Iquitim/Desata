@@ -1,6 +1,7 @@
 // Formatação do leitor de PDF (spec 037): valores no padrão brasileiro, situações com ícone e texto (RF-3760)
 // e "como encontrar" em linguagem simples (RF-3721).
 
+import { monthYear } from './date_style.js';
 import { fmt, h } from './dom.js';
 import { icon } from './icons.js';
 
@@ -24,7 +25,7 @@ export function showValue(value, kind) {
   if (kind === 'data') { const [y, m, d] = String(value).split('-'); return `${d}/${m}/${y}`; }
   if (kind === 'mes_ano') {
     const [y, m] = String(value).split('-');
-    return new Date(+y, +m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('. de ', '/').replace(' de ', '/');
+    return monthYear(y, m);
   }
   if (kind === 'sim_nao') return value ? 'Sim' : 'Não';
   return String(value);

@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from prodata import date_style
 from prodata.domain.execution_settings import MAX_LIMIT_SECONDS, SCHEDULED_DEFAULT_SECONDS
 from prodata.domain.workflow import ID_PATTERN
 
@@ -140,13 +141,13 @@ def next_run(s: ScheduleIn, now: datetime) -> datetime:
 
 
 def when_text(moment: datetime, now: datetime) -> str:
-    """ "hoje, 18:00", "amanhã, 06:00", "segunda, 06:00" ou "05/12, 06:00"."""
+    """ "hoje, 18:00", "amanhã, 06:00", "segunda, 06:00" ou "05/12, 06:00", no modelo da tela (spec 072)."""
     days = (moment.date() - now.date()).days
-    clock = moment.strftime("%H:%M")
+    clock = date_style.clock(moment)
     if days == 0:
         return f"hoje, {clock}"
     if days == 1:
         return f"amanhã, {clock}"
     if days < 7:
         return f"{DAY_NAMES[moment.weekday()]}, {clock}"
-    return f"{moment.strftime('%d/%m')}, {clock}"
+    return f"{date_style.day(moment, year=False)}, {clock}"

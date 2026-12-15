@@ -12,6 +12,7 @@ import openpyxl
 import polars as pl
 import pytest
 
+from prodata.connectors import db_session
 from prodata.domain.workflow import Workflow
 from prodata.engine import isolated, run_progress
 from prodata.engine.runner import WorkflowRunner
@@ -104,6 +105,37 @@ def test_stop_in_main_process_reports_non_interruptible_with_elapsed(
     results = box["report"].node_results
     assert results["j"].status == "executed"
     assert results["depois"].status == "skipped" and results["depois"].extra.get("stopped") is True
+
+
+def test_parar_cancela_a_consulta_de_banco_em_curso(
+    runner: WorkflowRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 070, RF-7034: a leitura de banco registrada pela caixa é cancelada no servidor quando a pessoa para."""
+    entered, cancelled = threading.Event(), threading.Event()
+    original = isolated.run_node
+
+    def reading(
+        r: Any, wf: Any, node: Any, spec: Any, cfg: Any, ctx: Any, progress: Any = None, **kwargs: Any
+    ) -> NodeOutput:
+        if node.id == "j":
+            with db_session.cancellable("DW", cancelled.set):
+                entered.set()
+                cancelled.wait(5)
+        return original(r, wf, node, spec, cfg, ctx, progress=progress, **kwargs)
+
+    monkeypatch.setattr(isolated, "run_node", reading)
+    wf = _main_process_flow()
+    t = threading.Thread(target=lambda: runner.run(wf), daemon=True)
+    t.start()
+    try:
+        assert entered.wait(5), "a caixa não começou"
+        assert db_session.running(wf.id) == 1
+        assert runner.cancel(wf.id)
+        assert cancelled.wait(5), "o Parar não chegou à consulta"
+    finally:
+        cancelled.set()
+        t.join(10)
+    assert db_session.running(wf.id) == 0
 
 
 # ------------------------------------------------------------------ RF-5223: gravação sempre atômica no Output Data

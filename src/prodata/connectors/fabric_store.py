@@ -16,7 +16,7 @@ from typing import Any
 from prodata.connectors.fabric import FabricClient
 from prodata.connectors.fabric_auth import FabricAccount
 from prodata.connectors.fabric_model import FabricSource
-from prodata.connectors.fabric_sql import FabricSql, SqlTarget
+from prodata.connectors.fabric_sql import FabricLimits, FabricSql, SqlTarget
 from prodata.connectors.secrets import SecretStore
 from prodata.errors import InvalidInputError, NotFoundError
 
@@ -45,6 +45,9 @@ class FabricStore:
         self._lock = threading.Lock()
         self._sources_file = folder / "fontes.json"
         self._recent_file = folder / "recentes.json"
+        self._limits_file = (
+            folder / "limites.json"
+        )  # os limites de segurança do SQL endpoint (spec 070, RF-7042)
         # o que foi listado nesta sessão: workspace → nome e itens; item → nome, tipo, tabelas e pastas (RF-6412)
         self._seen: dict[str, dict[str, Any]] = {}
 
@@ -59,7 +62,20 @@ class FabricStore:
                 "Este item não informou o endereço do SQL endpoint. Abra o item no Fabric e confira se o SQL "
                 "endpoint terminou de ser criado."
             )
-        return FabricSql(self.account.token, SqlTarget(servidor, banco, workspace, item))
+        return FabricSql(self.account.token, SqlTarget(servidor, banco, workspace, item), self.limits())
+
+    def limits(self) -> FabricLimits:
+        """Sem arquivo, valem os padrões seguros (10 minutos, fila de 2). Um arquivo estragado também cai neles."""
+        data = _read_json(self._limits_file, {})
+        try:
+            return FabricLimits.model_validate(data if isinstance(data, dict) else {})
+        except ValueError:
+            return FabricLimits()
+
+    def save_limits(self, limits: FabricLimits) -> FabricLimits:
+        with self._lock:
+            _write_json(self._limits_file, limits.model_dump())
+        return limits
 
     def logout(self) -> None:
         """Sair da conta (RF-6402): apaga o acesso, a memória da sessão e o que foi lido; as fontes ficam."""

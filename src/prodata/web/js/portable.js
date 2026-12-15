@@ -1,6 +1,7 @@
 // Fluxo em outro computador (spec 040, RF-4010..4017): o que falta aqui aparece em vermelho (aba Dados, vista Dados e
 // a caixa no Designer), cada fonte tem a ação para resolver, e "Salvar com amostra dos dados" leva uma amostra.
 
+import { whenDay } from './date_style.js';
 import { api } from './api.js';
 import { cnpjOfKey, openCnpjDownload } from './cnpj_ui.js';
 import { allSources } from './data_sources.js';
@@ -98,7 +99,7 @@ function pickFile(item) {
 function card(item) {
   const sample = item.state === 'sample';
   const options = SAME_KIND[item.kind] ? allSources().filter((s) => s.kind === SAME_KIND[item.kind] && s.dragValue) : [];
-  const when = sample ? new Date(item.sample.created_at).toLocaleDateString('pt-BR') : '';
+  const when = sample ? whenDay(item.sample.created_at) : '';
   return h('li', { class: ['pt-item', sample ? 'sample' : 'missing'], dataset: { key: item.key } },
     h('div', { class: 'pt-head' },
       icon(sample ? 'database' : 'alert', 14),

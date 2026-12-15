@@ -173,6 +173,17 @@ e roda localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
+- **Consultas de banco seguras e DateTime em fila** (1.0.1): cada consulta é lida como o banco dela leria (textos,
+  nomes e comentários), e o que mexeria no banco é barrado antes de chegar a ele, mesmo escondido num comentário:
+  mais de uma instrução, escrita, funções com efeito, travas de escrita, `OPENQUERY` com escrita dentro. Consulta
+  pesada ganha aviso com o jeito de resolver, o selo muda enquanto se escreve, a janela **Segurança das consultas**
+  confere as salvas sem acessar o banco, e cada conexão tem **tempo e linhas máximos** e **Exigir filtro ou limite**.
+  Trava nativa contra sobrecarga: **10 minutos** de tempo máximo em toda conexão (as antigas também, com aviso), no
+  máximo **2 consultas ao mesmo tempo** por banco, e **Parar cancela a consulta no servidor** (PostgreSQL, SQL Server e
+  Fabric). O **Microsoft Fabric** segue as mesmas regras, com o selo no editor. A caixa **Python** mostra as
+  **bibliotecas** que o código usa, com **Instalar** na que falta, e **Exibir › Datas** mostra datas no modelo do
+  **Brasil** ou dos **Estados Unidos**. A caixa **DateTime** faz várias operações em ordem e **soma ou tira duração**
+  (escrita ou de uma coluna); o seletor **Outra linha** da Multi-Row cabe inteiro na tela também no editor expandido.
 - **Microsoft Fabric, Python e horas** (1.0.0): **Microsoft Fabric** com a conta da empresa: navegar pelos workspaces,
   colar um link do portal, prévia, e a leitura só das colunas que o fluxo usa, com o filtro já aplicado no Fabric (Delta
   lido direto do OneLake, Warehouse e consultas pelo SQL endpoint, só leitura) e "sem mudanças" quando a tabela não
@@ -493,6 +504,7 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Desempenho e telas (0.9.7) | Limites e caixa isolada, retomar, fila, estimativa antes de ler, grande volume equivalente ao modo memória, transbordo, paralelismo com o mesmo resultado, DuckDB conferido com o Polars, perfis, métricas e histórico sem dados, CNPJ alfanumérico e leitura que não perde valor | `test_limits*.py`, `test_resume*.py`, `test_big_volume.py`, `test_parallel.py`, `test_duck_equiv.py`, `test_profiles.py`, `test_metrics.py`, `test_run_history.py`, `test_cnpj_alfa.py` |
 | Dados e memória (0.9.8) | A memória por fluxo soma o total do programa (fluxo fechado, laços, ponto de cache separado), o Limpar mantém os pontos de cache e nunca toca no cache das agendadas, recusado durante a execução; o uso das abas abertas com a mesma regra da biblioteca | `test_cache_breakdown.py`, `test_usage.py` |
 | 1.0.0 | Horas e durações sem perder valor; Formula e Multi-Row com várias expressões; caixa Python isolada e aprovada; Fabric com um simulador local (REST, OneLake e SQL endpoint): colunas e filtro na leitura, versão do Delta, erros em português e o token em lugar nenhum | `test_temporal_types.py`, `test_python_*.py`, `test_fabric_*.py`, `test_delta.py` |
+| 1.0.1 | Consultas que escondiam comandos em comentários e textos barradas em cada leitura de banco (ODBC em todas), avisos de peso, tempo e linhas máximos por conexão sem cortar em silêncio; fila por banco, Parar que cancela no servidor e o Fabric com as mesmas regras; DateTime em fila igual a caixas empilhadas, no Polars, no SQL e no grande volume, e a soma e a subtração de duração; as datas da tela no modelo escolhido | `test_sql_guard.py`, `test_db_session.py`, `test_datetime_steps.py`, `test_datetime_js.py`, `test_date_style.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 

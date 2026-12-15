@@ -2,6 +2,7 @@
 // Com filtros na página, leva as colunas que os visuais usam; sem filtros, só os números já calculados.
 // Rótulo e senha (spec 026): a senha é obrigatória em Confidencial e Restrito, e os dados ficam cifrados.
 
+import { getDateStyle, whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { buildCitation } from './dash_citation.js';
 import { encryptText } from './dash_crypt.js';
@@ -60,7 +61,8 @@ function snapshot(displayed) {
   const d = store.workflow.dashboard;
   return {
     number_style: getNumberStyle(),
-    exported_at: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    exported_at: whenStamp(new Date()),
+    date_style: getDateStyle(), // as datas no modelo de quem exportou (spec 072)
     page: d.page, height: pageHeight(d.page), items: d.items, widgets: displayed,
     filters: [], options: [], nodes: {}, columns: {},
     fixed_filters: activeFiltersText(d.filters),

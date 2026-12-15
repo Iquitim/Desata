@@ -2,6 +2,7 @@
 // os cartões de lugar na busca e a lista Demais municípios. Os três caminhos (mapa, busca e menu) levam ao mesmo
 // painel, e nada é lido da internet até a pessoa escolher uma fonte.
 
+import { isoDay } from './date_style.js';
 import { api } from './api.js';
 import { openLink } from './desktop.js';
 import { button, debounce, h } from './dom.js';
@@ -10,7 +11,7 @@ import { SITUATION, tone } from './public_map.js';
 import { toastError } from './ui.js';
 
 const number = (n) => Number(n || 0).toLocaleString('pt-BR');
-const checkedOn = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+const checkedOn = (iso) => (iso ? isoDay(String(iso).slice(0, 10)) ?? String(iso) : '');
 
 /**
  * Situação ao vivo de um lugar que lê direto: o portal pode ter recusado o programa ou ficado fora do ar desde a

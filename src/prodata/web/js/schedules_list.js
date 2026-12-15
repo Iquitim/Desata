@@ -1,6 +1,7 @@
 // Agendamentos (spec 044, RF-4434..4437): todos os fluxos agendados neste computador, com a próxima e a última
 // execução e as ações. O aviso de falha (RF-4435) aparece ao abrir o programa e enquanto ele está aberto.
 
+import { whenClock, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
@@ -15,8 +16,8 @@ const when = (iso) => {
   const d = new Date(iso);
   const today = new Date();
   const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
-  const clock = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return days === 0 ? `hoje, ${clock}` : days === 1 ? `ontem, ${clock}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${clock}`;
+  const clock = whenClock(d);
+  return days === 0 ? `hoje, ${clock}` : days === 1 ? `ontem, ${clock}` : `${whenDay(d, { year: false })}, ${clock}`;
 };
 const withClass = (el, ...names) => { el.classList.add(...names); return el; };
 const seconds = (a, b) => fmt.number((new Date(b) - new Date(a)) / 1000, 1);

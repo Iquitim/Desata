@@ -1,6 +1,7 @@
 // Painel Campos do editor de PDF (spec 037, RF-3720..3734, RF-3762): o que já foi ensinado, com nome, tipo,
 // como encontrar, obrigatório, variações do rótulo, correção só neste documento e as regras de cada tabela.
 
+import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -100,7 +101,7 @@ export function correctionBox(ctx, spec, f) {
   const docInfo = E.docs.find((d) => d.key === E.doc);
   if (docInfo?.example) return null;
   if (f.corrigido) {
-    const when = new Date(f.corrigido.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    const when = whenStamp(f.corrigido.em);
     return h('p', { class: 'pe-fix-done' }, icon('edit', 12),
       ` Corrigido só neste documento por ${f.corrigido.por} em ${when}${f.corrigido.original ? `; o PDF dizia “${f.corrigido.original}”` : ''}. `,
       h('button', { type: 'button', class: 'link', onclick: async () => {

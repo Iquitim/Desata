@@ -1,6 +1,7 @@
 // Situação dos órgãos na tela (spec 049, RF-4921..4924): pontos no menu, selo no cartão, bloco no detalhe com
 // Conferir de novo e a barra dos últimos 30 dias. "No ar" só depois de conferir: nunca um selo verde sem conferência.
 
+import { whenClock, whenDay } from './date_style.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
 
@@ -22,10 +23,10 @@ function ago(iso) {
   if (minutes < 1) return 'conferido agora';
   if (minutes < 60) return `conferido há ${minutes} min`;
   const hours = Math.round(minutes / 60);
-  return hours < 24 ? `conferido há ${hours} h` : `conferido em ${new Date(iso).toLocaleDateString('pt-BR')}`;
+  return hours < 24 ? `conferido há ${hours} h` : `conferido em ${whenDay(iso)}`;
 }
 
-const clock = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const clock = (iso) => whenClock(iso);
 
 /** O ponto do menu e do cartão: cor e texto para leitores de tela. */
 export function dot(situation, title = '') {
@@ -52,7 +53,7 @@ function historyBar(history = {}) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const s = history[key];
-    days.push(h('span', { class: `pd-day is-${s || 'none'}`, title: `${d.toLocaleDateString('pt-BR')}: ${s ? LABELS[s] : 'sem conferência'}` }));
+    days.push(h('span', { class: `pd-day is-${s || 'none'}`, title: `${whenDay(d)}: ${s ? LABELS[s] : 'sem conferência'}` }));
   }
   return h('div', { class: 'pd-history' },
     h('div', { class: 'pd-history-bar', role: 'img', 'aria-label': 'Situação nos últimos 30 dias' }, days),

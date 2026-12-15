@@ -213,10 +213,19 @@ def consulta(pg: Page) -> None:
     rows = dlg.locator(".fab-preview .data-table tbody tr").count()
     check("a prévia da consulta roda no SQL endpoint", rows == 3, rows)
     _shots(pg, "064-consulta", "dialog[open]")
+    seal = dlg.locator(".qg-live .qg-seal")
+    pg.wait_for_timeout(700)
+    check(
+        "o selo confere a consulta do Fabric: sem WHERE, Atenção (spec 070)",
+        seal.inner_text().strip() == "Atenção",
+        seal.inner_text(),
+    )
     area.fill("DELETE FROM [dbo].[lancamentos]")
-    dlg.locator("button", has_text="Prévia").click()
-    dlg.locator(".fab-preview .text-error").wait_for(timeout=20000)
-    check("comando que não é SELECT é recusado", True)
+    pg.wait_for_timeout(700)
+    check("comando que não é SELECT fica Barrada", seal.inner_text().strip() == "Barrada", seal.inner_text())
+    check("e desliga a prévia", dlg.locator("button", has_text="Prévia").is_disabled())
+    check("e o Adicionar", dlg.locator("button", has_text="Adicionar como fonte").is_disabled())
+    _shots(pg, "070-fabric-selo", "dialog[open]")
     pg.keyboard.press("Escape")
 
 
@@ -276,8 +285,21 @@ def janela(pg: Page) -> None:
     check("a janela mostra a conta", "Ana Souza" in text, text[:200])
     check("a janela oferece o aplicativo da organização", dlg.locator(".fab-choice").count() == 2, "")
     check("a janela não mostra token nem segredo guardado", "token-falso" not in text, "")
+    limits = dlg.locator(".qg-limits")
+    check("a janela tem os limites do SQL endpoint (spec 070)", "Limites de segurança" in limits.inner_text())
+    timeout = limits.locator("select[aria-label='Tempo máximo']")
+    check("o Fabric vem com 10 minutos", timeout.input_value() == "600", timeout.input_value())
+    check("a nota fala do SQL endpoint", "SQL endpoint" in limits.locator(".qg-kind-note").inner_text())
     _shots(pg, "064-janela", "dialog[open]")
-    pg.keyboard.press("Escape")
+    limits.locator("select[aria-label='Máximo de linhas']").select_option("1000000")
+    dlg.get_by_role("button", name="Salvar").click()
+    pg.wait_for_timeout(800)
+    saved = pg.evaluate("async () => (await fetch('/api/fabric/limites')).json()")
+    check(
+        "Salvar guarda os limites do Fabric",
+        saved["max_rows"] == 1_000_000 and saved["timeout_seconds"] == 600,
+        saved,
+    )
 
 
 SCHEDULES = """() => {

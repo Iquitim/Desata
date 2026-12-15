@@ -34,6 +34,20 @@ def list_connections(services: ServicesDep) -> list[ConnectionInfo]:
     return services.connections.list()
 
 
+@router.get("/limits-notice")
+def limits_notice(services: ServicesDep) -> dict[str, list[str]]:
+    """As conexões antigas que ganharam o tempo máximo de 10 minutos na atualização (spec 070, RF-7031): o aviso
+    aparece uma vez."""
+    services.connections.list()  # a leitura atualiza as conexões antigas
+    return {"names": services.connections.limits_notice()}
+
+
+@router.post("/limits-notice/ack", status_code=204)
+def ack_limits_notice(services: ServicesDep) -> Response:
+    services.connections.ack_limits_notice()
+    return Response(status_code=204)
+
+
 @router.put("/{connection_id}")
 def save_connection(
     connection_id: ConnectionId, req: SaveConnectionRequest, services: ServicesDep
@@ -74,5 +88,5 @@ def preview(
 ) -> dict[str, Any]:
     conn = services.connections.get(connection_id)
     query = sql.table_query(conn, req.table) if req.mode == "table" else req.query
-    df = sql.read_sql(conn, services.connections.password(conn.id), query, limit=rows)
+    df = sql.read_sql(conn, services.connections.password(conn.id), query, limit=rows, preview=True)
     return {"columns": schema_of(df), "rows": json_rows(df)}

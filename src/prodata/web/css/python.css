@@ -181,3 +181,12 @@
   .py-side { max-height: 150px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); }
   .py-toolbar small { margin-left: 0; width: 100%; }
 }
+
+/* Seção Bibliotecas do painel (spec 071) */
+.py-uses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.py-lib { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.py-lib-ok > svg { color: var(--ok); }
+.py-lib-warn > svg, .py-lib-warn .py-lib-state { color: var(--warn); }
+.py-lib-state { color: var(--text-2); }
+.py-lib .btn { margin-left: auto; }
+.py-libs-bundled { margin: 0; }

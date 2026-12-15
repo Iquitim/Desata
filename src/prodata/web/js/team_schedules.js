@@ -1,6 +1,7 @@
 // Agendamentos do time (spec 047, RF-4753): os agendamentos dos fluxos do espaço em todos os computadores — de quem,
 // onde, a próxima e a última execução — e "Assumir este agendamento" (Publicador).
 
+import { whenClock } from './date_style.js';
 import { api } from './api.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
@@ -43,7 +44,7 @@ export async function openTeamSchedules(space) {
     list.replaceChildren(...items.map((s) => {
       let chip = null;
       if (s.rodando) {
-        const since = new Date(s.rodando.desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const since = whenClock(s.rodando.desde);
         chip = h('span', { class: 'team-chip ok', title: `Rodando no computador de ${s.rodando.nome} (${s.rodando.maquina || 'outro computador'}) desde ${since}` },
           `Rodando desde ${since}`);
       } else if (s.substituido_por) chip = h('span', { class: 'team-chip warn' }, `Assumido por ${s.substituido_por.nome}`);

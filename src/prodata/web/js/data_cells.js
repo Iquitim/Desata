@@ -1,6 +1,7 @@
 // As colunas da Lista da vista Dados (spec 066, RF-6602) e o destaque da busca (RF-6632): o que cada fonte mostra em
 // Tipo, Tamanho, Linhas, Usada por, Atualizada e Pasta, e a mesma conta para ordenar.
 
+import { whenDay, whenStamp } from './date_style.js';
 import { catalog, columnsOf, rowsOf } from './data_catalog.js';
 import { searchHit, updatedAt } from './data_filters.js';
 import { openedAt } from './data_prefs.js';
@@ -28,7 +29,7 @@ export function whenText(ms, now = Date.now()) {
   const days = Math.ceil((start.getTime() - ms) / DAY);
   if (days <= 1) return 'ontem';
   if (days < 30) return `há ${days} dias`;
-  return new Date(ms).toLocaleDateString('pt-BR');
+  return whenDay(ms);
 }
 
 /** As contas que a ordenação usa (data_model.comparator). */
@@ -48,7 +49,7 @@ export function cellOf(source, col) {
   }
   if (col === 'updated') {
     const ms = updatedOf(source);
-    return { text: whenText(ms) || '—', title: ms ? new Date(ms).toLocaleString('pt-BR') : 'Ainda não lida por um fluxo' };
+    return { text: whenText(ms) || '—', title: ms ? whenStamp(ms) : 'Ainda não lida por um fluxo' };
   }
   if (col === 'folder') { const p = pathOf(source); return { text: p || '—', title: p || null }; }
   return { text: source.title };

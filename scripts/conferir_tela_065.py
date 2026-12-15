@@ -5,7 +5,7 @@ uv run --with playwright python scripts/conferir_tela_065.py aprovar    # só al
 
 painel: o editor com as colunas da entrada, sem selo numa caixa nova; aprovar: código que chegou de fora mostra o
 selo na caixa, a janela Aprovar o código com os pontos de atenção e, depois de mudar fora, a diferença; testar: o
-Testar com amostra e a linha do erro marcada; janela: Arquivo › Python… com as abas Bibliotecas e Códigos aprovados.
+Testar com amostra e a linha do erro marcada; janela: Arquivo › Python: bibliotecas e códigos aprovados… com as abas Bibliotecas e Códigos aprovados.
 Os prints ficam na pasta temporária, nos dois temas.
 """
 
@@ -190,7 +190,7 @@ def janela(pg: Page) -> None:
     pg.locator("dialog[open] button", has_text="Aprovar este código").click()
     pg.wait_for_timeout(600)
     pg.locator(".top-menu", has_text="Arquivo").click()
-    pg.locator(".menu .menu-item", has_text="Python…").click()
+    pg.locator(".menu .menu-item", has_text="Python: bibliotecas e códigos aprovados…").click()
     dlg = pg.locator("dialog[open]")
     dlg.locator(".py-window").wait_for()
     dlg.locator(".py-lib-list, .py-installed .field-help").first.wait_for(timeout=10000)
@@ -336,7 +336,7 @@ def _wheel(folder: Path, name: str = "demo_lib", version: str = "1.0") -> Path:
 def instalar(pg: Page) -> None:
     wheel = _wheel(Path(tempfile.mkdtemp(prefix="conferir-roda-")))
     pg.locator(".top-menu", has_text="Arquivo").click()
-    pg.locator(".menu .menu-item", has_text="Python…").click()
+    pg.locator(".menu .menu-item", has_text="Python: bibliotecas e códigos aprovados…").click()
     dlg = pg.locator("dialog[open]").first
     dlg.locator(".py-window").wait_for()
     dlg.locator("button", has_text="De um arquivo .whl").click()

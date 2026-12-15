@@ -144,9 +144,9 @@ def _caixa(pg: Any, shot: Shot) -> None:
             shot(pg.locator("#leftPanel"), "datetime-cartoes")
         shot(pg.locator("#leftPanel .explainer").first, f"datetime-{recipe}")
         if recipe == "bands":
-            shot(pg.locator("#leftPanel .field", has=pg.locator(".dt-bands-editor")), "datetime-faixas")
+            shot(pg.locator("#leftPanel .field", has=pg.locator(".dt-bands-editor")).last, "datetime-faixas")
         if recipe == "business":
-            shot(pg.locator("#leftPanel .field", has=pg.locator(".dt-week")), "datetime-expediente")
+            shot(pg.locator("#leftPanel .field", has=pg.locator(".dt-week")).last, "datetime-expediente")
 
 
 # ---------------------------------------------------------------- a grade e o formato de coluna

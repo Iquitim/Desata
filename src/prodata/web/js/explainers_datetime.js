@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { nodeResult, store } from './store.js';
 import { datetimeFacts, recipeOfDatetime, stepTargets, suggestedName } from './datetime_recipes.js';
 import { temporalText } from './time_format.js';
+import { isoDay } from './date_style.js';
 
 const UNIT = { minutes: 'minutos', hours: 'horas', days: 'dias', duration: 'duração' };
 
@@ -32,7 +33,7 @@ async function page(n, own) {
 const shown = (types, name, value) => {
   if (value === null || value === undefined || value === '') return '—';
   const type = types[name];
-  if (type === 'Date') { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value)); if (m) return `${m[3]}/${m[2]}/${m[1]}`; }
+  if (type === 'Date') { const day = isoDay(value); if (day) return day; }
   if (typeof value === 'number' && type !== 'Duration') return fmt.number(value);
   if (typeof value === 'boolean') return value ? 'verdadeiro' : 'falso';
   const seconds = /:\d{2}:(?!00)\d{2}/.test(String(value)); // segundos só quando há

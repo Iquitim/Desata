@@ -3,6 +3,7 @@
 // Este módulo só tem os dados; o cadastro e os diálogos ficam em constants_ui.js.
 
 import { api } from './api.js';
+import { isoDay } from './date_style.js';
 import { API_PREFIX, commit, emit, store } from './store.js';
 import { loopVariables } from './loops.js';
 
@@ -100,9 +101,9 @@ export function valueProblem(type, value) {
   return '';
 }
 
-/** O valor como aparece para a pessoa: data em dd/mm/aaaa, o resto como está. */
+/** O valor como aparece para a pessoa: a data no modelo de Exibir › Datas (spec 072), o resto como está. */
 export function showValue(c) {
-  if (c.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(c.value)) return c.value.split('-').reverse().join('/');
+  if (c.type === 'date' && isoDay(c.value)) return isoDay(c.value);
   return c.value === '' ? '(vazio)' : c.value;
 }
 

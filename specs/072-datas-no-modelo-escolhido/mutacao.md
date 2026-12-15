@@ -1,0 +1,33 @@
+# Prova de mutação da spec 072
+
+Cada mutação muda um ponto do código e roda `test_date_style.py`, `test_time_format_js.py`, `test_catalog_holiday_editor.py`, `test_catalog_holidays.py` e `test_scheduling.py`. Morta: algum teste falhou.
+
+| # | Arquivo | Mutação | Resultado | Teste que pegou |
+|---|---|---|---|---|
+| 1 | `date_style.js` | tela: dia e mês sem trocar | morta | `test_estados_unidos` |
+| 2 | `date_style.js` | tela: sem 12 horas | morta | `test_estados_unidos` |
+| 3 | `date_style.js` | tela: meia-noite vira 0 | morta | `test_estados_unidos` |
+| 4 | `date_style.js` | tela: meio-dia vira AM | morta | `test_estados_unidos` |
+| 5 | `date_style.js` | escolha inválida aceita | morta | `test_escolha_invalida_vira_brasil` |
+| 6 | `date_style.js` | coluna Date como veio | morta | `test_brasil` |
+| 7 | `date_style.js` | segundos somem | morta | `test_brasil` |
+| 8 | `date_style.js` | por extenso com hora fixa | morta | `test_estados_unidos` |
+| 9 | `time_format.js` | grade: Date sem o modelo | morta | `test_brasil` |
+| 10 | `time_format.js` | grade: Time sem o modelo | morta | `test_brasil` |
+| 11 | `date_hints.js` | calendário: hora fora do modelo | morta | `test_brasil` |
+| 12 | `api.js` | pedido sem o modelo | morta | `test_a_escolha_vai_ao_servidor_e_ao_html_exportado` |
+| 13 | `dash_html.js` | HTML exportado sem a escolha | morta | `test_a_escolha_vai_ao_servidor_e_ao_html_exportado` |
+| 14 | `dash_viewer.js` | HTML exportado ignora a escolha | morta | `test_a_escolha_vai_ao_servidor_e_ao_html_exportado` |
+| 15 | `dom.js` | fmt.date sem o modelo | morta | `test_a_escolha_vai_ao_servidor_e_ao_html_exportado` |
+| 16 | `date_style.py` | servidor aceita modelo inválido | morta | `test_modelo_desconhecido_vira_brasil` |
+| 17 | `date_style.py` | servidor: dia e mês sem trocar | morta | `test_textos_do_servidor` |
+| 18 | `date_style.py` | servidor: sem 12 horas | morta | `test_textos_do_servidor` |
+| 19 | `main.py` | middleware não lê o cabeçalho | morta | `test_cabecalho_do_pedido` |
+| 20 | `model.py` | agendamento com hora fixa | morta | `test_textos_do_servidor` |
+| 21 | `model.py` | agendamento com dia fixo | morta | `test_textos_do_servidor` |
+| 22 | `__init__.py` | feriado fixo sem o modelo | morta | `test_cabecalho_do_pedido` |
+| 23 | `viewer.py` | HTML exportado sem o módulo | morta | `test_o_html_exportado_leva_o_modulo` |
+
+23 de 23 mortas. A 16 (o servidor guardar um modelo desconhecido) ficou viva na primeira rodada: o texto já saía no modelo do Brasil para qualquer valor que não fosse `us`. O teste `test_modelo_desconhecido_vira_brasil` passou a conferir o modelo guardado, e ela morreu.
+
+A conferência de tela (`scripts/conferir_tela_072.py`, 16 de 16 nas duas marcas) cobre o que o teste não vê: o submenu, a escolha guardada ao recarregar, a grade redesenhada sem executar de novo e o cabeçalho em cada pedido.

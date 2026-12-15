@@ -1,5 +1,6 @@
 // Caixas no canvas: o cartão de cada uma, com situação, portas e selos, desenhado só quando algo muda.
 
+import { whenStamp } from './date_style.js';
 import { removeNodes } from './actions.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
@@ -144,7 +145,7 @@ function buildNode(n, hidden) {
   approvalBadge(n),
   n.cache_point ? h('span', {
     class: 'node-cache', title: res?.extra?.frozen_at
-      ? `Ponto de cache · resultado guardado em ${new Date(res.extra.frozen_at).toLocaleString('pt-BR')}`
+      ? `Ponto de cache · resultado guardado em ${whenStamp(res.extra.frozen_at)}`
       : 'Ponto de cache · execute para guardar o resultado',
   }, icon('database', 11), 'cache') : null,
   h('button', {

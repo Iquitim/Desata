@@ -13,7 +13,7 @@ from prodata.connectors.api import read_api
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
-from prodata.connectors.queries import count_definition, read_definition, source_query_id
+from prodata.connectors.queries import count_definition, heavy_definition, read_definition, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.engine import constants as constants_engine
 from prodata.errors import NotFoundError
@@ -79,7 +79,7 @@ def _estimate_input(ctx: NodeContext, cfg: Any) -> Estimate | None:
         return memory_guard.estimate_query(
             ctx,
             cfg.limit,
-            sample=lambda n: read_definition(query, connections, limit=n),
+            sample=lambda n: read_definition(query, connections, limit=n, preview=True),
             count=lambda: count_definition(query, connections),
             parts=connections.get(query.connection).kind != "odbc",  # o grande volume lê em lotes
         )
@@ -123,7 +123,10 @@ def _read(ctx: NodeContext, cfg: Any) -> NodeOutput:
             raise ValueError("Consultas de banco não estão disponíveis neste ambiente.")
         query = ctx.queries.get(query_id)
         df = read_definition(query, ctx.connections, limit=cfg.limit or None)
-        return NodeOutput(tables={"out": df}, extra={"source": query.name, "source_read_at": now_iso()})
+        read: dict[str, Any] = {"source": query.name, "source_read_at": now_iso()}
+        if heavy := heavy_definition(query, ctx.connections, cfg.limit or None):
+            read["warnings"] = heavy  # spec 070, RF-7035
+        return NodeOutput(tables={"out": df}, extra=read)
     path = ctx.datasets.resolve(cfg.dataset)
     info = ctx.datasets.info_of(cfg.dataset)
     df, notes = read_table_noted(path, cfg, n_rows=cfg.limit or None)

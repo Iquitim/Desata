@@ -15,6 +15,9 @@ DEFAULT_PORTS: dict[str, int] = {"postgres": 5432, "mssql": 1433, "odbc": 0}
 _DSN = re.compile(r"^[^;={}\[\]\n\r]{1,120}$")
 
 
+DEFAULT_TIMEOUT_S = 600
+
+
 class Connection(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=120)
@@ -30,6 +33,13 @@ class Connection(BaseModel):
     # SQL Server
     encrypt: bool = True
     trust_server_certificate: bool = False
+    # Limites de segurança (spec 070, RF-7012 e RF-7031): toda conexão tem tempo máximo, 10 minutos por padrão, também
+    # a que foi salva antes deles existirem (o aviso único sai do ConnectionStore). 0 = sem limite, escolhido de
+    # propósito. Fila (RF-7033): quantas consultas ao mesmo tempo nesta conexão.
+    timeout_seconds: int = Field(DEFAULT_TIMEOUT_S, ge=0, le=86_400)
+    max_rows: int = Field(0, ge=0, le=1_000_000_000)
+    require_filter: bool = False
+    max_parallel: int = Field(2, ge=1, le=8)
 
     @model_validator(mode="after")
     def _check_kind(self) -> Connection:

@@ -2,6 +2,7 @@
 // para usar em vários fluxos. Cada uma mostra a última leitura neste computador, a situação do órgão, o aviso Dados
 // novos e os fluxos que a usam. Nada aqui acessa a rede: a conferência com os órgãos é a do catálogo aberto.
 
+import { whenDay, whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { usageMap } from './data_map.js';
 import { KINDS, publicUses } from './data_sources.js';
@@ -15,8 +16,8 @@ import { confirmDialog, toast, toastError } from './ui.js';
 
 export const PUBLIC_PREFIX = 'public:';
 const keyOf = (item) => `${PUBLIC_PREFIX}${item.key}`;
-const when = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const day = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR');
+const when = (iso) => whenStamp(iso);
+const day = (iso) => whenDay(String(iso).slice(0, 10));
 
 /** "À vista Dados" no catálogo: guarda a fonte com as escolhas e abre o detalhe dela. */
 export async function savePublic(entry, choices, info) {

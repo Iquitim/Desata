@@ -25,10 +25,14 @@ from typing import Any, Protocol
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pydantic import BaseModel, Field
 
+from prodata.connectors import db_session, sql_guard
 from prodata.connectors.delta_read import Condition
 from prodata.connectors.fabric import MESSAGES, FabricError, _test_base
-from prodata.connectors.sql import ensure_read_only
+from prodata.connectors.models import DEFAULT_TIMEOUT_S
+from prodata.connectors.sql import _TIMEOUT_WORDS, PREVIEW_TIMEOUT_SECONDS, LimitError, ensure_read_only
+from prodata.errors import InvalidInputError
 
 ACCESS_TOKEN = 1256  # SQL_COPT_SS_ACCESS_TOKEN
 BATCH = 50_000
@@ -45,8 +49,19 @@ class SqlTarget:
     item: str = ""  # ID do item: o modo de teste lê as tabelas por ele
 
 
+class FabricLimits(BaseModel):
+    """Os limites de segurança do SQL endpoint do Fabric (spec 070, RF-7042): os mesmos das conexões de banco."""
+
+    timeout_seconds: int = Field(DEFAULT_TIMEOUT_S, ge=0, le=86_400)
+    max_rows: int = Field(0, ge=0)
+    require_filter: bool = False
+    max_parallel: int = Field(2, ge=1, le=8)
+
+
 class SqlRunner(Protocol):
-    def batches(self, target: SqlTarget, query: str, token: str) -> Iterator[pa.RecordBatch]: ...
+    def batches(
+        self, target: SqlTarget, query: str, token: str, seconds: int = 0
+    ) -> Iterator[pa.RecordBatch]: ...
 
 
 def token_struct(token: str) -> bytes:
@@ -86,7 +101,9 @@ SQL_MESSAGES = {
 class MssqlRunner:
     """O SQL endpoint de verdade, pelo mssql-python."""
 
-    def batches(self, target: SqlTarget, query: str, token: str) -> Iterator[pa.RecordBatch]:
+    def batches(
+        self, target: SqlTarget, query: str, token: str, seconds: int = 0
+    ) -> Iterator[pa.RecordBatch]:
         import mssql_python
 
         conn_str = (
@@ -97,9 +114,12 @@ class MssqlRunner:
             conn_str, attrs_before={ACCESS_TOKEN: token_struct(token)}, timeout=LOGIN_TIMEOUT_S
         )
         try:
+            if seconds:
+                conn.timeout = int(seconds)  # o SQL endpoint encerra a consulta (RF-7042)
             cursor = conn.cursor()
-            cursor.execute(query)
-            yield from cursor.arrow_reader(BATCH)
+            with db_session.cancellable(_name(target), cursor.cancel):  # Parar cancela no Fabric (RF-7043)
+                cursor.execute(query)
+                yield from cursor.arrow_reader(BATCH)
         finally:
             conn.close()
 
@@ -111,7 +131,9 @@ class LakeRunner:
         self._tables = tables
         self.queries: list[str] = []
 
-    def batches(self, target: SqlTarget, query: str, token: str) -> Iterator[pa.RecordBatch]:
+    def batches(
+        self, target: SqlTarget, query: str, token: str, seconds: int = 0
+    ) -> Iterator[pa.RecordBatch]:
         import duckdb
         import sqlglot
 
@@ -123,10 +145,11 @@ class LakeRunner:
                 data = frame.to_arrow()  # noqa: F841 - o DuckDB acha a variável pelo nome
                 con.execute(f'CREATE TABLE "{schema}"."{name}" AS SELECT * FROM data')
             duck = sqlglot.transpile(query, read="tsql", write="duckdb")[0]
-            try:
-                table: pa.Table = con.sql(duck).to_arrow_table()
-            except duckdb.CatalogException as exc:
-                raise RuntimeError(f"Invalid object name: {exc}") from None
+            with db_session.cancellable(_name(target), con.interrupt):
+                try:
+                    table: pa.Table = con.sql(duck).to_arrow_table()
+                except duckdb.CatalogException as exc:
+                    raise RuntimeError(f"Invalid object name: {exc}") from None
             yield from table.to_batches(BATCH)
         finally:
             con.close()
@@ -246,29 +269,82 @@ def _to_polars(table: pa.Table, notes: list[str]) -> pl.DataFrame:
     return frame
 
 
+def _name(target: SqlTarget) -> str:
+    return f"Fabric {target.banco}".strip()
+
+
 class FabricSql:
-    def __init__(self, token: Callable[[str], str], target: SqlTarget) -> None:
+    """Toda consulta passa pela conferência de somente leitura, a escrita e a montada pelo programa (RF-7041), e
+    pelos limites de segurança: tempo máximo, máximo de linhas, exigir filtro, fila e Parar (RF-7042, RF-7043)."""
+
+    def __init__(
+        self, token: Callable[[str], str], target: SqlTarget, limits: FabricLimits | None = None
+    ) -> None:
         self._token = token
         self.target = target
+        self.limits = limits or FabricLimits()
 
-    def _batches(self, query: str) -> Iterator[pa.RecordBatch]:
+    def _checked(self, query: str, limit: int | None, meta: bool) -> str:
+        sql = ensure_read_only(query, "fabric")
+        heavy = (
+            sql_guard.check(sql, "fabric").heavy if self.limits.require_filter and not (limit or meta) else []
+        )
+        if heavy:
+            raise InvalidInputError(
+                f"O Fabric exige filtro ou limite (Limites de segurança). {heavy[0].title} {heavy[0].fix}"
+            )
+        return sql
+
+    def _seconds(self, preview: bool) -> int:
+        seconds = self.limits.timeout_seconds
+        if preview:
+            return min(seconds or PREVIEW_TIMEOUT_SECONDS, PREVIEW_TIMEOUT_SECONDS)
+        return seconds
+
+    def _too_many(self) -> LimitError:
+        n = f"{self.limits.max_rows:,}".replace(",", ".")
+        return LimitError(
+            f"{_name(self.target)}: a consulta passou do máximo de {n} linhas do Fabric, e a leitura parou ali. "
+            "Filtre a consulta ou aumente o máximo em Limites de segurança."
+        )
+
+    def _batches(self, query: str, preview: bool = False, meta: bool = False) -> Iterator[pa.RecordBatch]:
+        name, seconds = _name(self.target), self._seconds(preview)
+        cap, rows = (0 if meta else self.limits.max_rows), 0
+        key = f"fabric:{self.target.servidor}/{self.target.banco}"
         try:
-            yield from runner().batches(self.target, query, self._token("sql"))
-        except FabricError:
+            with db_session.slot(key, name, self.limits.max_parallel):
+                for batch in runner().batches(self.target, query, self._token("sql"), seconds):
+                    rows += batch.num_rows
+                    if cap and rows > cap:
+                        raise self._too_many()
+                    yield batch
+        except FabricError, LimitError, db_session.StoppedError:
             raise
         except (
             Exception
         ) as exc:  # o driver tem muitos tipos de erro; a mensagem diz qual dos casos do RF-6441
+            if seconds and any(w in str(exc).lower() for w in _TIMEOUT_WORDS):
+                raise LimitError(
+                    f"{name}: a consulta passou do tempo máximo de {seconds} s e o Fabric a encerrou. "
+                    "Filtre a consulta ou aumente o tempo em Limites de segurança."
+                ) from None
             raise _fail(exc) from None
 
     def frame(
-        self, query: str, limit: int | None = None, written: bool = False
+        self,
+        query: str,
+        limit: int | None = None,
+        written: bool = False,
+        preview: bool = False,
+        meta: bool = False,
     ) -> tuple[pl.DataFrame, list[str]]:
-        """O resultado na memória. ``written``: consulta escrita pela pessoa (só ``SELECT``/``WITH``)."""
-        sql = ensure_read_only(query) if written else query
+        """O resultado na memória. ``written``: consulta escrita pela pessoa (ganha o ``TOP`` por fora);
+        ``meta``: consulta do próprio programa sobre o catálogo ou a contagem, fora do máximo de linhas."""
+        sql = self._checked(query, limit, meta)
         if written and limit:
             sql = f"SELECT TOP {int(limit)} * FROM ({sql}) AS consulta"
-        batches = list(self._batches(sql))
+        batches = list(self._batches(sql, preview, meta))
         notes: list[str] = []
         if not batches:
             return pl.DataFrame(), notes
@@ -276,7 +352,7 @@ class FabricSql:
 
     def to_file(self, query: str, path: Path, written: bool = False) -> tuple[int, list[str]]:
         """O resultado gravado em Parquet, lote a lote (grande volume). Devolve as linhas e as colunas convertidas."""
-        sql = ensure_read_only(query) if written else query
+        sql = self._checked(query, None, False)  # escrita ou montada: a mesma conferência (RF-7041)
         writer: pq.ParquetWriter | None = None
         rows, notes = 0, list[str]()
         try:
@@ -295,13 +371,14 @@ class FabricSql:
         sql = f"SELECT COUNT_BIG(*) AS n FROM {quote(schema)}.{quote(table)}"
         if conditions:
             sql += f" WHERE {where(conditions)}"
-        frame, _ = self.frame(sql)
+        frame, _ = self.frame(sql, meta=True)
         return int(frame.item()) if frame.height else 0
 
     def tables(self) -> list[dict[str, str]]:
         frame, _ = self.frame(
             "SELECT TABLE_SCHEMA AS esquema, TABLE_NAME AS nome FROM INFORMATION_SCHEMA.TABLES "
-            "WHERE TABLE_TYPE IN ('BASE TABLE', 'VIEW') ORDER BY TABLE_SCHEMA, TABLE_NAME"
+            "WHERE TABLE_TYPE IN ('BASE TABLE', 'VIEW') ORDER BY TABLE_SCHEMA, TABLE_NAME",
+            meta=True,
         )
         return [
             {"esquema": str(r["esquema"]), "nome": str(r["nome"])}

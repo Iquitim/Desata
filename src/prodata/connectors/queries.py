@@ -38,7 +38,7 @@ class QueryDefinition(BaseModel):
             if not self.table:
                 raise InvalidInputError("Escolha uma tabela.")
             return sql.table_query(conn, self.table)
-        return sql.ensure_read_only(self.query)
+        return sql.ensure_read_only(self.query, conn.kind)
 
 
 class SavedQuery(QueryDefinition):
@@ -57,10 +57,20 @@ def source_query_id(source: str) -> str | None:
 
 
 def read_definition(
-    definition: QueryDefinition, connections: ConnectionStore, limit: int | None = None
+    definition: QueryDefinition, connections: ConnectionStore, limit: int | None = None, preview: bool = False
 ) -> pl.DataFrame:
+    """Lê a consulta. ``preview``: a prévia, com tempo máximo de 60 s (spec 070, RF-7015)."""
     conn = connections.get(definition.connection)
-    return sql.read_sql(conn, connections.password(conn.id), definition.to_sql(connections), limit=limit)
+    password = connections.password(conn.id)
+    return sql.read_sql(conn, password, definition.to_sql(connections), limit=limit, preview=preview)
+
+
+def heavy_definition(
+    definition: QueryDefinition, connections: ConnectionStore, limit: int | None = None
+) -> list[str]:
+    """Os avisos de peso da consulta (spec 070, RF-7035), para a caixa que a lê."""
+    conn = connections.get(definition.connection)
+    return sql.heavy_notes(conn.kind, definition.to_sql(connections), limit)
 
 
 def read_definition_to_file(

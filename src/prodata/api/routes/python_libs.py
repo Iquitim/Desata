@@ -82,8 +82,9 @@ def remove(req: Wanted, services: ServicesDep) -> dict[str, Any]:
 
 @router.post("/do-codigo")
 def required(req: CodeRequest, services: ServicesDep) -> dict[str, Any]:
-    """O que o código importa além da biblioteca padrão e do pacote, e o que falta aqui (RF-6556)."""
+    """O que o código importa além da biblioteca padrão e do pacote, e o que falta aqui (RF-6556). ``usadas``: tudo
+    o que o código usa, com o estado, para a seção Bibliotecas do painel (spec 071, RF-7101)."""
     folder = services.python_libs.folder
     wanted = libs.required(req.codigo, folder)
     absent = libs.missing(folder, [Item(**w) for w in wanted])
-    return {"bibliotecas": wanted, "faltam": absent}
+    return {"bibliotecas": wanted, "faltam": absent, "usadas": libs.used(req.codigo, folder)}

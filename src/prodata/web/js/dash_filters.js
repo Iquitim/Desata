@@ -2,6 +2,7 @@
 
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
+import { isoDay } from './date_style.js';
 
 const SHOWN_VALUES = 200;
 const MAX_PILLS = 12; // acima disso, os valores ficam na caixa com busca
@@ -42,7 +43,7 @@ export function isFilterActive(f) {
   return (f.min !== null && f.min !== undefined) || (f.max !== null && f.max !== undefined);
 }
 
-const dateText = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
+const dateText = (iso) => (iso ? isoDay(String(iso).slice(0, 10)) ?? String(iso) : '');
 const numberText = (v) => (v === null || v === undefined ? '' : fmt.intl(Number(v), { maximumFractionDigits: 3 }));
 
 /** Resumo do que está escolhido: aparece no botão e no topo das imagens exportadas. */

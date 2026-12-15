@@ -5,6 +5,7 @@ import { shareDialog } from './portable.js';
 import { openScheduleDialog } from './schedule_dialog.js';
 import { openSchedulesList } from './schedules_list.js';
 import { NUMBER_STYLES, button, getNumberStyle, setNumberStyle } from './dom.js';
+import { DATE_NAMES, DATE_STYLES, getDateStyle, setDateStyle } from './date_style.js';
 import { icon } from './icons.js';
 import { densityMenuItem, panelMenuItems, resetLayout } from './layout.js';
 import { emit, store } from './store.js';
@@ -61,7 +62,7 @@ const fileItems = (a) => [
   { label: 'Agendar este fluxo…', icon: 'clock', disabled: !store.workflow, onSelect: () => openScheduleDialog() },
   { label: 'Agendamentos…', icon: 'list', onSelect: openSchedulesList },
   { label: 'Microsoft Fabric…', icon: 'warehouse', title: 'A conta da Microsoft e o aplicativo da organização para os agendamentos', onSelect: () => import('./fabric_window.js').then((m) => m.openFabricWindow()) },
-  { label: 'Python…', icon: 'terminal', title: 'Bibliotecas extras da caixa Python e os códigos aprovados neste computador', onSelect: () => import('./python_window.js').then((m) => m.openPythonWindow()) },
+  { label: 'Python: bibliotecas e códigos aprovados…', icon: 'terminal', title: 'Instalar e remover bibliotecas da caixa Python, e os códigos aprovados neste computador', onSelect: () => import('./python_window.js').then((m) => m.openPythonWindow()) },
   'separator',
   // Espaço da equipe (spec 047): o único item de equipe que aparece para quem usa só no computador (RF-4702).
   { label: 'Espaços da equipe…', icon: 'folder', title: 'Trabalhar junto numa pasta compartilhada (opcional)', onSelect: () => openSpacesDialog() },
@@ -105,6 +106,11 @@ const viewItems = (a) => {
       label: `${sample} · ${NUMBER_NAMES[style] || style}`, checked: getNumberStyle() === style, radio: true,
       onSelect: () => { setNumberStyle(style); emit('numbers'); },
     })) },
+    // Spec 072: as datas no modelo escolhido; só a exibição muda, como em Números.
+    { label: 'Datas', icon: 'calendar', value: DATE_NAMES[getDateStyle()], title: 'Como a tela mostra datas e horas. Os dados e os arquivos não mudam.', submenu: () => Object.entries(DATE_STYLES).map(([style, sample]) => ({
+      label: `${sample} · ${DATE_NAMES[style]}`, checked: getDateStyle() === style, radio: true,
+      onSelect: () => { setDateStyle(style); emit('numbers'); },
+    })) },
     'separator',
     { label: 'Painel de desempenho', icon: 'gauge', checked: panelOpen(), shortcut: 'Ctrl+Shift+P', title: 'Janela flutuante com a memória do programa (RAM e disco), o tempo de cada caixa, a linha do tempo, os avisos e o histórico', onSelect: togglePanel },
     { label: 'Resumo do desempenho na barra de status', checked: statusSummaryOn(), title: 'No rodapé da janela: a RAM do programa, os resultados em relação ao limite e o botão Limpar', onSelect: () => showStatusSummary(!statusSummaryOn()) },
@@ -129,6 +135,9 @@ export const commandList = (a) => [
   { name: 'Novo fluxo', icon: 'file-plus', keywords: 'criar', run: a.newWorkflow },
   { name: 'Abrir da biblioteca…', icon: 'folder', end: 'Ctrl+O', keywords: 'fluxos', run: a.openLibrary },
   { name: 'Abrir arquivo…', icon: 'file', run: () => a.openFile() },
+  { name: 'Bibliotecas do Python…', detail: 'instalar e remover as da caixa Python', icon: 'stack', keywords: 'biblioteca bibliotecas pacote pacotes pip pypi instalar import modulo módulo python requests', run: () => import('./python_window.js').then((m) => m.openPythonWindow({ tab: 'libs' })) },
+  { name: 'Códigos Python aprovados…', detail: 'o que pode rodar neste computador', icon: 'shield', keywords: 'python aprovar aprovacao aprovados codigo script revogar', run: () => import('./python_window.js').then((m) => m.openPythonWindow({ tab: 'approved' })) },
+  { name: 'Segurança das consultas…', detail: 'conferir consultas de banco sem acessar o banco', icon: 'shield', keywords: 'sql query banco seguranca perigosa travar quebrar delete update drop conferir', run: () => import('./query_guard.js').then((m) => m.openQueryGuard()) },
   { name: 'Ir para Dados', detail: 'fontes e constantes', icon: 'database', keywords: 'vista cadastrar', run: () => a.setView('data') },
   { name: 'Ir para Designer', detail: 'o canvas do fluxo', icon: 'workflow', keywords: 'vista', run: () => a.setView('designer') },
   { name: 'Ir para Dashboard', detail: 'o relatório', icon: 'dashboard', keywords: 'vista painel', run: () => a.setView('dashboard') },

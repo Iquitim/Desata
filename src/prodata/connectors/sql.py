@@ -1,28 +1,23 @@
-"""Leitura de bancos via connectorx (PostgreSQL e SQL Server) ou ODBC, sempre somente leitura."""
+"""Leitura de bancos, sempre somente leitura: PostgreSQL pelo connectorx, SQL Server pelo mssql-python (spec 070,
+RF-7032) e o resto por ODBC. Toda leitura passa pela trava, pela fila da conexão e pode ser cancelada no servidor."""
 
 from __future__ import annotations
 
 import logging
 import re
 import socket
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
 import polars as pl
 
-from prodata.connectors import odbc
+from prodata.connectors import db_session, mssql, odbc, sql_guard
 from prodata.connectors.models import Connection
 from prodata.errors import InvalidInputError
-
-_STRINGS = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\[[^\]]*\]")
-_COMMENTS = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
-_FORBIDDEN = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|EXEC|EXECUTE|CALL|"
-    r"INTO|COPY|VACUUM|REINDEX|LOCK|SET|DECLARE|BACKUP|RESTORE|SHUTDOWN)\b",
-    re.IGNORECASE,
-)
 
 log = logging.getLogger(__name__)
 SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sys", "INFORMATION_SCHEMA")
@@ -32,28 +27,102 @@ class DatabaseError(InvalidInputError):
     """Falha ao falar com o banco (mensagem já sem a senha)."""
 
 
-def ensure_read_only(query: str) -> str:
-    """Devolve a consulta normalizada ou lança ``InvalidInputError`` se não for leitura pura."""
-    masked = _COMMENTS.sub(" ", _STRINGS.sub("''", query or ""))
-    stripped = masked.strip().rstrip(";").strip()
-    if not stripped:
-        raise InvalidInputError("Escreva uma consulta SQL.")
-    if ";" in stripped:
-        raise InvalidInputError("Use uma única instrução SQL (sem ';' no meio).")
-    if not re.match(r"(?is)^(SELECT|WITH)\b", stripped):
-        raise InvalidInputError(
-            "Somente consultas SELECT ou WITH são permitidas (conexões são somente leitura)."
-        )
-    if match := _FORBIDDEN.search(stripped):
-        raise InvalidInputError(f"Comando não permitido em conexão somente leitura: {match.group(1).upper()}")
+CANCEL_TIMEOUT_MS = 10_000  # o pedido de cancelar nunca fica esperando
+PREVIEW_TIMEOUT_SECONDS = 60  # a prévia nunca espera mais que isso, onde o banco permite (RF-7015)
+
+
+class LimitError(DatabaseError):
+    """A consulta passou de um limite de segurança da conexão (spec 070): tempo ou linhas."""
+
+
+def _explain(found: sql_guard.Finding) -> str:
+    where = f" (linha {found.line})" if found.line > 1 else ""
+    reading = f" Lida como {found.reading}." if found.reading else ""
+    return " ".join(
+        x
+        for x in (found.title + where, found.detail, found.fix if found.code == "aberto" else "", reading)
+        if x
+    )
+
+
+def ensure_read_only(query: str, kind: str | None = None) -> str:
+    """Devolve a consulta sem o ';' do fim, ou lança ``InvalidInputError`` se ela não for leitura pura (spec 070).
+
+    ``kind``: o banco da conexão, que diz como ler textos e comentários. ``None`` vale para qualquer banco: a consulta
+    precisa ser segura em todas as leituras."""
+    report = sql_guard.check(query, kind)
+    if found := report.blocked:
+        raise InvalidInputError(_explain(found))
     return query.strip().rstrip(";").strip()
 
 
-def build_uri(conn: Connection, password: str) -> str:
+def guarded(conn: Connection, query: str, limit: int | None = None) -> str:
+    """``ensure_read_only`` com a regra Exigir filtro ou limite da conexão (RF-7014)."""
+    checked = ensure_read_only(query, conn.kind)
+    if conn.require_filter and not limit and (heavy := sql_guard.check(checked, conn.kind).heavy):
+        raise InvalidInputError(
+            f"A conexão {conn.name} exige filtro ou limite. {heavy[0].title} {heavy[0].fix}"
+        )
+    return checked
+
+
+def heavy_notes(kind: str, query: str, limit: int | None = None) -> list[str]:
+    """Os avisos de peso da consulta, para a caixa mostrar ao executar (spec 070, RF-7035). Com limite pedido na
+    caixa, ler a tabela inteira deixa de ser aviso."""
+    skip = {"sem_filtro", "cruzamento"} if limit else set()
+    return [
+        f"Consulta pesada: {f.title} {f.fix}".strip()
+        for f in sql_guard.check(query, kind).findings
+        if f.level == "warn" and f.code not in skip
+    ]
+
+
+def _timeout(conn: Connection, preview: bool) -> int:
+    """Segundos de tempo máximo (0 = sem limite). A prévia nunca passa de 60 s."""
+    if preview:
+        return min(conn.timeout_seconds or PREVIEW_TIMEOUT_SECONDS, PREVIEW_TIMEOUT_SECONDS)
+    return conn.timeout_seconds
+
+
+def _session(conn: Connection, seconds: int) -> list[str] | None:
+    """Comandos de sessão antes da consulta. Só o Postgres aceita pelo driver: leitura e tempo encerrado no servidor."""
+    if conn.kind != "postgres":
+        return None
+    pre = ["SET default_transaction_read_only = on"]
+    if seconds:
+        pre.append(f"SET statement_timeout = {int(seconds) * 1000}")
+    return pre
+
+
+def _too_many(conn: Connection) -> LimitError:
+    n = f"{conn.max_rows:,}".replace(",", ".")
+    return LimitError(
+        f"{conn.name}: a consulta passou do máximo de {n} linhas desta conexão, e a leitura parou ali. "
+        "Filtre a consulta ou aumente o máximo em Limites de segurança."
+    )
+
+
+_TIMEOUT_WORDS = ("statement timeout", "query timeout", "timeout expired", "hyt00", "hyt01")
+
+
+def _failure(conn: Connection, exc: Exception, password: str, uri: str, seconds: int) -> DatabaseError:
+    text = _sanitize(str(exc), password, uri)
+    if seconds and any(w in text.lower() for w in _TIMEOUT_WORDS):
+        return LimitError(
+            f"{conn.name}: a consulta passou do tempo máximo de {seconds} s e o banco a encerrou. "
+            "Filtre a consulta ou aumente o tempo em Limites de segurança."
+        )
+    return DatabaseError(f"{conn.name}: {text}")
+
+
+def build_uri(conn: Connection, password: str, tag: str = "") -> str:
+    """``tag``: o nome da sessão no PostgreSQL (``application_name``), para Parar cancelar só esta leitura."""
     auth = quote(conn.user, safe="") + (f":{quote(password, safe='')}" if password else "")
     base = f"{auth}@{conn.host}:{conn.effective_port}/{quote(conn.database, safe='')}"
     if conn.kind == "postgres":
         params: dict[str, Any] = {"sslmode": conn.ssl_mode, "connect_timeout": 10}
+        if tag:
+            params["application_name"] = tag
         return f"postgresql://{base}?{urlencode(params)}"
     params = {
         "encrypt": str(conn.encrypt).lower(),
@@ -107,24 +176,92 @@ def ensure_reachable(conn: Connection, timeout: float = 5.0) -> None:
         ) from exc
 
 
-def read_sql(conn: Connection, password: str, query: str, limit: int | None = None) -> pl.DataFrame:
-    if conn.kind == "odbc":
-        checked = ensure_read_only(query)
+def _capped(conn: Connection, limit: int | None) -> bool:
+    """O máximo de linhas da conexão precisa ser conferido nesta leitura (o limite pedido não basta)."""
+    return bool(conn.max_rows) and not (limit and limit <= conn.max_rows)
+
+
+def _tag() -> str:
+    """O nome da sessão no PostgreSQL, para Parar achar e cancelar só esta leitura (RF-7034)."""
+    return f"prodata-{uuid.uuid4().hex[:16]}"
+
+
+def _pg_cancel(conn: Connection, password: str, tag: str) -> None:
+    """Cancela no servidor a consulta da sessão ``tag``. Cada pessoa pode cancelar as próprias sessões."""
+    query = (
+        "SELECT pg_cancel_backend(pid) AS cancelada FROM pg_stat_activity "
+        f"WHERE application_name = '{tag}' AND pid <> pg_backend_pid()"
+    )
+    _execute(build_uri(conn, password), query, [f"SET statement_timeout = {CANCEL_TIMEOUT_MS}"])
+
+
+@contextmanager
+def _stream(conn: Connection, password: str, sql: str, seconds: int) -> Generator[Any]:
+    """O resultado em lotes, dentro da leitura que Parar consegue cancelar no servidor."""
+    if conn.kind == "mssql":
+        with mssql.reader(conn, password, sql, seconds) as reader:
+            yield reader
+        return
+    tag = _tag()
+    with db_session.cancellable(conn.name, lambda: _pg_cancel(conn, password, tag)):
+        yield _execute_stream(build_uri(conn, password, tag), sql, _session(conn, seconds))
+
+
+def _from_reader(conn: Connection, reader: Any, capped: bool) -> pl.DataFrame:
+    """Junta os lotes. Com máximo, para no primeiro que passa (RF-7013): nunca corta em silêncio."""
+    import pyarrow as pa
+
+    batches, rows = [], 0
+    for batch in reader:
+        rows += batch.num_rows
+        if capped and rows > conn.max_rows:
+            raise _too_many(conn)
+        batches.append(batch)
+    df = pl.from_arrow(pa.Table.from_batches(batches, schema=reader.schema))
+    if not isinstance(df, pl.DataFrame):
+        raise TypeError("O driver não devolveu uma tabela.")
+    return df
+
+
+def read_sql(
+    conn: Connection, password: str, query: str, limit: int | None = None, preview: bool = False
+) -> pl.DataFrame:
+    """Lê a consulta (só leitura), na fila da conexão (RF-7033). ``preview``: a prévia, com no máximo 60 s."""
+    checked = guarded(conn, query, limit)
+    seconds = _timeout(conn, preview)
+    with db_session.slot(conn.id, conn.name, conn.max_parallel):
+        if conn.kind == "odbc":
+            return _read_odbc(conn, password, checked, limit, seconds)
+        sql = limited(conn, checked, limit)
+        ensure_reachable(conn)
+        uri = build_uri(conn, password)
         try:
-            # Cada banco limita linhas de um jeito: aqui o limite é quantas linhas buscar do resultado.
-            return odbc.read(conn, password, checked, limit)
-        except InvalidInputError:
+            if conn.kind == "mssql" or _capped(conn, limit):
+                with _stream(conn, password, sql, seconds) as reader:
+                    return _from_reader(conn, reader, _capped(conn, limit))
+            tag = _tag()
+            with db_session.cancellable(conn.name, lambda: _pg_cancel(conn, password, tag)):
+                return _execute(build_uri(conn, password, tag), sql, _session(conn, seconds))
+        except LimitError, db_session.StoppedError:
             raise
-        except Exception as exc:  # o driver lança erros próprios, com a mensagem do banco
-            raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, '')}") from exc
-    sql = limited(conn, ensure_read_only(query), limit)
-    ensure_reachable(conn)
-    uri = build_uri(conn, password)
-    pre = ["SET default_transaction_read_only = on"] if conn.kind == "postgres" else None
+        except Exception as exc:  # o driver lança erros genéricos com a mensagem do banco
+            raise _failure(conn, exc, password, uri, seconds) from exc
+
+
+def _read_odbc(
+    conn: Connection, password: str, checked: str, limit: int | None, seconds: int
+) -> pl.DataFrame:
+    capped = _capped(conn, limit)
     try:
-        return _execute(uri, sql, pre)
-    except Exception as exc:  # o driver lança RuntimeError/ValueError genéricos com a mensagem do banco
-        raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
+        # Cada banco limita linhas de um jeito: aqui o limite é quantas linhas buscar do resultado.
+        df = odbc.read(conn, password, checked, conn.max_rows + 1 if capped else limit, seconds)
+    except InvalidInputError:
+        raise
+    except Exception as exc:  # o driver lança erros próprios, com a mensagem do banco
+        raise _failure(conn, exc, password, "", seconds) from exc
+    if capped and df.height > conn.max_rows:
+        raise _too_many(conn)
+    return df
 
 
 STREAM_BATCH_ROWS = 50_000
@@ -151,27 +288,34 @@ def read_sql_to_file(
     on_batch: Callable[[int], None] | None = None,
 ) -> bool:
     """Grande volume (spec 053, RF-5312): grava o resultado da consulta num Arrow, lote a lote, para o plano ler em
-    partes; a memória fica no tamanho de um lote. Mesma consulta, mesmas travas de só leitura e mesmo driver de
+    partes; a memória fica no tamanho de um lote. Mesma consulta, mesmas travas, mesma fila e o mesmo Parar de
     ``read_sql``. Devolve ``False`` quando a conexão não lê em lotes (ODBC): quem chama lê como no modo memória."""
     if conn.kind == "odbc":
         return False
     import pyarrow as pa
 
-    sql = ensure_read_only(query)
-    ensure_reachable(conn)
-    uri = build_uri(conn, password)
-    pre = ["SET default_transaction_read_only = on"] if conn.kind == "postgres" else None
-    try:
-        reader = _execute_stream(uri, sql, pre)
-        written = 0
-        with pa.ipc.new_file(str(target), reader.schema) as writer:
-            for batch in reader:
-                writer.write_batch(batch)
-                written += batch.num_rows
-                if on_batch is not None:
-                    on_batch(written)  # o progresso (spec 053, RF-5331)
-    except Exception as exc:  # o driver lança erros genéricos com a mensagem do banco
-        raise DatabaseError(f"{conn.name}: {_sanitize(str(exc), password, uri)}") from exc
+    sql = guarded(conn, query)
+    seconds = _timeout(conn, False)
+    with db_session.slot(conn.id, conn.name, conn.max_parallel):
+        ensure_reachable(conn)
+        uri = build_uri(conn, password)
+        try:
+            with (
+                _stream(conn, password, sql, seconds) as reader,
+                pa.ipc.new_file(str(target), reader.schema) as writer,
+            ):
+                written = 0
+                for batch in reader:
+                    written += batch.num_rows
+                    if conn.max_rows and written > conn.max_rows:
+                        raise _too_many(conn)  # RF-7013: para no lote que passou
+                    writer.write_batch(batch)
+                    if on_batch is not None:
+                        on_batch(written)  # o progresso (spec 053, RF-5331)
+        except LimitError, db_session.StoppedError:
+            raise
+        except Exception as exc:  # o driver lança erros genéricos com a mensagem do banco
+            raise _failure(conn, exc, password, uri, seconds) from exc
     return True
 
 
@@ -187,7 +331,7 @@ def count_rows(conn: Connection, password: str, query: str) -> int | None:
     """
     if conn.kind != "postgres":
         return None
-    sql = f"SELECT COUNT(*) AS n FROM ({ensure_read_only(query)}) AS _q"
+    sql = f"SELECT COUNT(*) AS n FROM ({ensure_read_only(query, conn.kind)}) AS _q"
     pre = ["SET default_transaction_read_only = on", f"SET statement_timeout = {COUNT_TIMEOUT_MS}"]
     try:
         ensure_reachable(conn)

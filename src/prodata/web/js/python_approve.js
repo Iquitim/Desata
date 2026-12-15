@@ -2,6 +2,7 @@
 // código aprovado desta caixa, os pontos de atenção com a linha, as bibliotecas e os arquivos. Aprovar grava no
 // servidor a aprovação daquele código exato, nesta caixa e neste computador.
 
+import { whenStamp } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -14,7 +15,7 @@ const WARNING = 'Aprovar é confiar em quem escreveu: o programa não consegue i
 const DIFF_LIMIT = 4_000_000; // linhas × linhas: acima disso a diferença fica de fora (código enorme)
 const CONTEXT = 2;
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const when = (iso) => (iso ? whenStamp(iso) : '');
 
 /** Diferença linha a linha (maior subsequência comum): [{ tipo: ' ' | '+' | '-', texto, linha }]. */
 export function lineDiff(before, after) {

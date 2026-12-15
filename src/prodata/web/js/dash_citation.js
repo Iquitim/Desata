@@ -3,9 +3,10 @@
 // atribuição (a ODbL do Banco Central e do Tesouro) vem escrita logo abaixo. Este módulo vai junto no HTML exportado:
 // não usa o estado do programa, só o que recebe.
 
+import { whenDay } from './date_style.js';
 import { h } from './dom.js';
 
-const day = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+const day = (iso) => whenDay(iso);
 const ATTRIBUTION = /ODbL|Open Database License/i;
 const CHARS_PER_LINE = 190; // o que cabe numa linha da página de 1600 px, para a altura da faixa na imagem
 

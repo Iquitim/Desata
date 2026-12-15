@@ -1,5 +1,6 @@
 // Arquivos: envio, vínculo, exclusão e o diálogo de pré-visualização com opções de leitura. A lista fica na vista Dados.
 
+import { whenStamp } from './date_style.js';
 import { typeLabel, typeName } from './types.js';
 import { formatValue } from './col_format.js';
 import { hasSeconds, temporalText, temporalTitle } from './time_format.js';
@@ -89,7 +90,7 @@ export async function uploadFiles(files, { onUploaded, overwrite = false } = {})
 // ------------------------------------------------------------------ painel
 
 /** Data e hora da última modificação do arquivo (vinculado ou cópia). */
-const modifiedText = (d) => (d.modified_at ? `modificado em ${new Date(d.modified_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '');
+const modifiedText = (d) => (d.modified_at ? `modificado em ${whenStamp(d.modified_at)}` : '');
 
 /** Vincular (spec 017): em vez de copiar, lê o arquivo onde está — pasta da rede, OneDrive — sempre atualizado. */
 export async function linkFile() {

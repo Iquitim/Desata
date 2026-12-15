@@ -1,5 +1,6 @@
 // Datas escritas de outro jeito (spec 040, RF-4003..4005): reconhece "07/08/2026", "2026-07-08", "jul/26"… numa
 // fórmula e sugere a forma que o programa entende, ToDate('AAAA-MM-DD'). Nunca troca nada sozinho.
+import { clockLabel } from './date_style.js';
 
 const MONTHS = {
   jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12,
@@ -59,7 +60,7 @@ export function splitDateTime(value) {
 export function sayDate(p) {
   if (p.month) return `${MONTH_NAMES[p.m - 1]} de ${p.y}`;
   const day = `${p.d} de ${MONTH_NAMES[p.m - 1]} de ${p.y}`;
-  return p.time ? `${day}, às ${pad(p.time[0])}:${pad(p.time[1])}${p.time[2] ? `:${pad(p.time[2])}` : ''}` : day;
+  return p.time ? `${day}, às ${clockLabel(p.time[0], p.time[1], p.time[2], { seconds: !!p.time[2] })}` : day;
 }
 
 // colunas e textos entre aspas são lidos inteiros; fora deles, só os formatos de data

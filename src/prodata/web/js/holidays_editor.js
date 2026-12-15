@@ -2,6 +2,7 @@
 // pessoa por cima: incluir, corrigir, "não vale mais" e restaurar. A edição vence a revisão do programa; quando os
 // dois mudaram o mesmo feriado, a linha mostra as duas versões e a pessoa escolhe.
 
+import { getDateStyle, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -13,8 +14,7 @@ const ORIGINS = { calculado: 'Calculado', programa: 'Do programa', meu: 'Seu', a
 
 function dayText(iso) {
   if (!iso) return '';
-  const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  return whenDay(iso, { year: false });
 }
 
 /** Abre o editor. ``place``: BR, a sigla da UF ou o código do município. */
@@ -54,7 +54,7 @@ export function openHolidayEditor({ place = 'BR', onChange } = {}) {
       h('input', { type: 'radio', name: 'hol-rule', checked: kind === value, onchange: () => { f.kind = value; draw(); } }), ` ${label}`);
     return h('div', { class: 'hol-rule' },
       h('div', { class: 'row' }, radio('fixo', 'Todo ano em'), radio('unico', 'Só uma vez em'), radio('pascoa', 'Dias depois da Páscoa')),
-      kind === 'fixo' ? h('input', { class: 'input', placeholder: 'DD/MM', value: f.fixo || '', 'aria-label': 'Dia e mês',
+      kind === 'fixo' ? h('input', { class: 'input', placeholder: getDateStyle() === 'us' ? 'MM/DD' : 'DD/MM', value: f.fixo || '', 'aria-label': 'Dia e mês',
         oninput: (e) => { f.fixo = e.target.value; } }) : null,
       kind === 'unico' ? h('input', { class: 'input', type: 'date', value: f.unico || '', 'aria-label': 'Data',
         oninput: (e) => { f.unico = e.target.value; } }) : null,
@@ -67,7 +67,9 @@ export function openHolidayEditor({ place = 'BR', onChange } = {}) {
     if (f.kind === 'unico') return f.unico ? { unico: f.unico } : null;
     if (f.kind === 'pascoa') return { pascoa: Number(f.pascoa ?? 60) };
     const m = /^(\d{1,2})\/(\d{1,2})$/.exec((f.fixo || '').trim());
-    return m ? { fixo: `${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` } : null;
+    if (!m) return null;
+    const [day, month] = getDateStyle() === 'us' ? [m[2], m[1]] : [m[1], m[2]]; // digitado no modelo (spec 072)
+    return { fixo: `${month.padStart(2, '0')}-${day.padStart(2, '0')}` };
   }
 
   function formCard() {
@@ -106,7 +108,7 @@ export function openHolidayEditor({ place = 'BR', onChange } = {}) {
     st.form = {
       id: r.id, original: r.nome, nome: r.nome, lei: r.lei,
       kind: r.unico ? 'unico' : r.pascoa !== null && r.pascoa !== undefined ? 'pascoa' : 'fixo',
-      fixo: r.fixo ? r.fixo.split('-').reverse().join('/') : '', unico: r.unico || '', pascoa: r.pascoa,
+      fixo: r.fixo ? whenDay(`2000-${r.fixo}`, { year: false }) : '', unico: r.unico || '', pascoa: r.pascoa,
     };
     draw();
   }

@@ -2,6 +2,7 @@
 // Roda sozinha, sem servidor: tudo o que precisa está no próprio arquivo. Com senha (spec 026), os dados
 // só existem cifrados até a pessoa digitá-la.
 
+import { setDateStyle } from './date_style.js';
 import { citationFooter } from './dash_citation.js';
 import { chartChrome, freeEl, logoPair, placeItem, setCardEnv, visualCard } from './dash_cards.js';
 import { computeWidget, applyFilters } from './dash_compute.js';
@@ -20,6 +21,7 @@ const labelBar = (level, name) => (name ? h('div', { class: ['label-bar', `label
 
 function start(data) {
   setNumberStyle(data.number_style, false); // a escolha de quem exportou (spec 038)
+  setDateStyle(data.date_style, false); // e as datas (spec 072)
   const filters = (data.filters || []).map((f) => ({ ...f }));
 
   const tables = makeTables(data);

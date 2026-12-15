@@ -3,6 +3,7 @@
 // como não salva; o arquivo original só muda quando a pessoa salva. Se a origem mudou depois da cópia, a cópia abre
 // como fluxo novo, para nada ser sobrescrito sem a pessoa ver.
 
+import { whenLong } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { overviewSvg } from './flow_overview.js';
@@ -26,7 +27,7 @@ function ago(date) {
   return `há ${plural(Math.round(hours / 24), 'dia', 'dias')}`;
 }
 
-const fullDate = (date) => date.toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' });
+const fullDate = (date) => whenLong(date);
 
 /** Mesmas configurações completas que a aba ganha ao abrir (main.js, `open`): a comparação fica justa. */
 function complete(workflow) {

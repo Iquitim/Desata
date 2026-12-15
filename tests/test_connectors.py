@@ -109,7 +109,7 @@ def test_postgres_session_is_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sql, "_execute", fake)
     sql.read_sql(PG, "x", "SELECT 1")
-    assert seen["pre"] == ["SET default_transaction_read_only = on"]
+    assert seen["pre"] == ["SET default_transaction_read_only = on", "SET statement_timeout = 600000"]
 
 
 @pytest.mark.usefixtures("no_network")

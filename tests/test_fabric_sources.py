@@ -178,6 +178,22 @@ def test_sources_are_saved_without_token_and_only_read(logged: TestClient, setti
     assert TOKEN not in saved and "token" not in saved.lower()
     assert logged.post("/api/fabric/fontes/f1/ler-de-novo").status_code == 204
     assert logged.delete("/api/fabric/fontes/f1").status_code == 204
+
+
+def test_consulta_escrita_aparece_na_seguranca_das_consultas(logged: TestClient) -> None:
+    """Spec 070, RF-7044: a janela Segurança das consultas lista as consultas escritas no Fabric, com o selo."""
+    body = {
+        **_table(),
+        "id": "q1",
+        "nome": "Pedidos por UF",
+        "tipo": "consulta",
+        "consulta": "SELECT * FROM dbo.pedidos",
+    }
+    assert logged.put("/api/fabric/fontes/q1", json=body).status_code == 200
+    item = next(i for i in logged.get("/api/queries/check").json() if i["id"] == "q1")
+    assert item["mode"] == "fabric" and item["level"] == "warn" and item["dialect"] == "Microsoft Fabric"
+    assert item["connection_name"].startswith("Fabric · ")
+    assert item["limits"]["timeout_seconds"] == 600
     assert logged.get("/api/fabric/fontes/f1").status_code == 404
 
 

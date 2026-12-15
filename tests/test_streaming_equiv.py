@@ -615,7 +615,10 @@ def test_database_query_in_batches_gives_the_same_table(
     lazy = planned.tables["out"].collect(engine="streaming")
     assert_frame_equal(lazy, eager.tables["out"], check_exact=True)
     assert seen[0] == seen[1]  # a mesma consulta, com a mesma trava de só leitura
-    assert seen[1][1] == ["SET default_transaction_read_only = on"]
+    assert seen[1][1] == [
+        "SET default_transaction_read_only = on",
+        "SET statement_timeout = 600000",
+    ]  # spec 070
     temporaries = [t.path for t in ctx.keep_alive]
     assert temporaries and all(p.exists() for p in temporaries)
     for item in ctx.keep_alive:

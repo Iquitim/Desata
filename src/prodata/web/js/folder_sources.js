@@ -1,6 +1,7 @@
 // Pasta de arquivos como fonte da vista Dados (spec 035): cadastro com a lista ao vivo, visão geral e a caixa antiga.
 // A pasta é lida onde está, nunca copiada nem alterada; os fluxos guardam só `folder:<id>`.
 
+import { whenStamp } from './date_style.js';
 import { addNode } from './actions.js';
 import { api } from './api.js';
 import { viewportCenter } from './canvas.js';
@@ -18,7 +19,7 @@ import { confirmDialog, toast, toastError } from './ui.js';
 const EXCEL = /\.(xlsx|xlsm|xlsb|xls)$/i;
 const READ_FIELDS = ['format', 'delimiter', 'encoding', 'decimal', 'sheet', 'skip_rows', 'skip_columns', 'has_header',
   'null_values', 'infer_schema_rows', 'parse_dates'];
-const when = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const when = (iso) => (iso ? whenStamp(iso) : '—');
 
 export async function refreshFolderSources() {
   store.folderSources = await api.folderSources();

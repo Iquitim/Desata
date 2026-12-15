@@ -19,7 +19,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from prodata import __version__
+from prodata import __version__, date_style
 from prodata.api.deps import Services
 from prodata.api.errors import install_error_handlers
 from prodata.api.routes import routers
@@ -242,6 +242,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             and not _same_origin(origin, request.headers.get("host", ""), settings.cors_origins)
         ):
             return JSONResponse({"detail": "Pedido de outro site recusado."}, status_code=403)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def date_style_of_request(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        date_style.use(request.headers.get(date_style.HEADER))  # as datas no modelo da tela (spec 072)
         return await call_next(request)
 
     @app.middleware("http")

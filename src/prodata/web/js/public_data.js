@@ -5,6 +5,7 @@
 // A janela é montada uma vez e cada parte se atualiza no lugar: durante Atualizar o catálogo, só a barra de progresso
 // e as contagens mudam, e a rolagem, o foco e o texto da busca ficam onde estão (RF-4959).
 
+import { whenClock, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, debounce, h } from './dom.js';
 import { icon } from './icons.js';
@@ -56,9 +57,9 @@ function when(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 86400000);
-  if (days === 0) return `hoje, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  if (days === 0) return `hoje, ${whenClock(d)}`;
   if (days === 1) return 'ontem';
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return whenDay(d);
 }
 
 const portalRow = (id) => state.overview?.portais.find((p) => p.id === id);

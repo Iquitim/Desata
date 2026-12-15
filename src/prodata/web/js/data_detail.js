@@ -1,5 +1,6 @@
 // Detalhe de uma fonte na vista Dados (spec 028, RF-2803..2804, RF-2810): visão geral, cadastro, uso e explicação.
 
+import { whenStamp } from './date_style.js';
 import { jiraQueryEditor } from './jira_query.js';
 import { addJiraNode, jiraConnectionEditor, removeJiraConnection, removeJiraQuery } from './jira_ui.js';
 import { addFabricNode, fabricEditor, readAgain, removeFabricSource } from './fabric_ui.js';
@@ -94,7 +95,7 @@ function fileOverview(source) {
         stat('Linhas', preview.row_count === null ? '—' : fmt.int(preview.row_count)),
         stat('Colunas', fmt.int(preview.columns.length)),
         stat('Tamanho', fmt.bytes(preview.info.size_bytes)),
-        stat('Atualizado', preview.info.modified_at ? new Date(preview.info.modified_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—',
+        stat('Atualizado', preview.info.modified_at ? whenStamp(preview.info.modified_at) : '—',
           source.raw.linked_path ? 'lido onde está' : `cópia no ${brand.nome}`)),
       h('div', { class: 'dv-split' },
         h('section', { class: 'dv-card dv-grow stack-sm' },

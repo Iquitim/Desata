@@ -73,7 +73,7 @@ class FabricSourceDefinition(BaseModel):
             raise ValueError("escolha o arquivo")
         if self.tipo == "consulta":
             try:
-                ensure_read_only(self.consulta)
+                ensure_read_only(self.consulta, "fabric")
             except InvalidInputError as exc:
                 raise ValueError(exc.message) from None
         return self

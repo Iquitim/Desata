@@ -1,7 +1,10 @@
-// Data e hora, hora e duração na tela (spec 062, RF-6211). A API manda a data e hora e a hora em ISO
-// ("2026-12-08T14:30:15", "14:30:00") e a duração em segundos (serialize.json_value). Sem formato escolhido, a grade,
-// a prévia e os detalhes da coluna mostram "08/12/2026 14:30", "14:30" e "26:30:00". Nada aqui depende do programa:
-// vai também no HTML exportado.
+// Data e hora, hora e duração na tela (spec 062, RF-6211). A API manda a data, a data e hora e a hora em ISO
+// ("2026-12-08", "2026-12-08T14:30:15", "14:30:00") e a duração em segundos (serialize.json_value). Sem formato
+// escolhido, a grade, a prévia e os detalhes da coluna mostram as datas no modelo de Exibir › Datas (spec 072):
+// "08/12/2026 14:30" ou "12/08/2026 2:30 PM". A duração é igual nos dois. Nada aqui depende do programa: vai também
+// no HTML exportado.
+
+import { isoClock, isoDay, isoStamp } from './date_style.js';
 
 const STAMP = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?/;
 const CLOCK = /^(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?$/;
@@ -48,24 +51,15 @@ export function durationWords(seconds) {
 }
 
 /**
- * O valor de um tipo de tempo no jeito brasileiro, ou `null` quando o tipo não é de tempo ou o valor não está no
- * formato esperado (quem chamou mostra como sempre mostrou). `seconds`: a coluna tem segundos (`hasSeconds`).
+ * O valor de um tipo de tempo no modelo escolhido (spec 072), ou `null` quando o tipo não é de tempo ou o valor não
+ * está no formato esperado (quem chamou mostra como sempre mostrou). `seconds`: a coluna tem segundos (`hasSeconds`).
  */
 export function temporalText(type, value, { seconds = false } = {}) {
   if (value === null || value === undefined) return null;
   if (type === 'Duration') return typeof value === 'number' ? durationText(value) : null;
-  if (type === 'Datetime') {
-    const m = STAMP.exec(String(value));
-    if (!m) return null;
-    const [, y, mo, d, hh, mi, ss = '00'] = m;
-    return `${d}/${mo}/${y} ${hh}:${mi}${seconds ? `:${ss}` : ''}`;
-  }
-  if (type === 'Time') {
-    const m = CLOCK.exec(String(value));
-    if (!m) return null;
-    const [, hh, mi, ss = '00'] = m;
-    return `${hh}:${mi}${seconds ? `:${ss}` : ''}`;
-  }
+  if (type === 'Date') return isoDay(value);
+  if (type === 'Datetime') return isoStamp(value, { seconds });
+  if (type === 'Time') return isoClock(value, { seconds });
   return null;
 }
 

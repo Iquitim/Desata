@@ -1,5 +1,6 @@
 // Inspector: propriedades do fluxo (sem seleção) ou configuração do nó selecionado.
 
+import { whenDay, whenStamp } from './date_style.js';
 import { headerBanner } from './header_hint.js';
 import {
   CONTAINER_COLORS, duplicateNode, fitContainer, nodesInside, removeContainer, removeNodes, renameNode,
@@ -136,7 +137,7 @@ function statusBanner(n) {
   }
   const model = res.extra?.ml_model;
   if (model) {
-    const day = new Date(model.trained_at).toLocaleDateString('pt-BR');
+    const day = whenDay(model.trained_at);
     extra.push(`modelo v${model.version}${model.reused ? ' guardado' : ''}, treinado em ${day} com ${fmt.int(model.rows)} linhas`);
   }
   // Laço (spec 041): tempo por volta, no Fim do loop.
@@ -169,7 +170,7 @@ function cacheBanner(n) {
   const skipped = [...heldBy()].filter(([, cp]) => cp.id === n.id).map(([id]) => node(id)).filter(Boolean);
   const names = skipped.slice(0, 4).map((k) => k.label || toolOf(k)?.name).join(', ') + (skipped.length > 4 ? '…' : '');
   return banner('cache', 'database', 'Ponto de cache',
-    at ? `Guarda só o resultado desta caixa (${new Date(at).toLocaleString('pt-BR')}). `
+    at ? `Guarda só o resultado desta caixa (${whenStamp(at)}). `
       + (skipped.length ? `Por isso ${skipped.length} caixa(s) anterior(es) não executam enquanto nada mudar antes daqui: ${names}.`
         : 'Nenhuma caixa anterior precisou ser pulada.')
       : 'Execute o fluxo para guardar o resultado desta caixa. Depois, as caixas anteriores não precisam executar.',
@@ -193,7 +194,7 @@ function sourceBanner(n) {
   if (n.type !== 'io.input_data') return null;
   if (n.config.dataset?.startsWith(FABRIC_PREFIX)) return fabricBanner(n, nodeResult(n.id), { banner, setPath: setFabricPath });
   const extra = nodeResult(n.id)?.extra || {};
-  const when = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const when = (iso) => whenStamp(iso);
   if (extra.source_linked) {
     return banner('muted', 'link', `Arquivo vinculado · modificado em ${when(extra.source_modified)}`,
       `${extra.source_linked}. A cada execução, se o arquivo mudou, ele é relido e só o que depende dele roda de novo.`);

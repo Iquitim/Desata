@@ -8,6 +8,7 @@ import { viewportCenter } from './canvas.js';
 import { previewTable } from './datasets.js';
 import { button, debounce, fmt, h } from './dom.js';
 import { icon } from './icons.js';
+import { limitsSection, liveSeal, showLimitsNotice } from './query_guard.js';
 import { commit, emit, QUERY_PREFIX, store } from './store.js';
 import { confirmDialog, openDialog, toast, toastError } from './ui.js';
 
@@ -18,6 +19,7 @@ const tablesCache = new Map();
 export async function refreshConnections() {
   store.connections = await api.connections();
   emit('connections');
+  if (store.connections.length) showLimitsNotice(); // uma vez por sessão (spec 070, RF-7031)
 }
 
 /** Tabelas de uma conexão (com cache por sessão). */
@@ -57,7 +59,9 @@ function field(label, control, help) {
 export function connectionEditor(existing = null, { onSaved } = {}, host) {
   const conn = existing
     ? { ...existing }
-    : { id: '', name: '', kind: 'postgres', host: 'localhost', port: 0, database: '', user: '', odbc_dsn: '', ssl_mode: 'prefer', encrypt: true, trust_server_certificate: false };
+    : { id: '', name: '', kind: 'postgres', host: 'localhost', port: 0, database: '', user: '', odbc_dsn: '', ssl_mode: 'prefer', encrypt: true, trust_server_certificate: false,
+      timeout_seconds: 600, max_rows: 0, require_filter: false, max_parallel: 2 }; // conexão nova já vem com 10 minutos (spec 070)
+  const limits = limitsSection(conn);
   const status = h('div', { class: 'conn-status' });
   const input = (key, attrs = {}) => h('input', {
     class: 'input', value: conn[key] ?? '', oninput: (e) => { conn[key] = attrs.type === 'number' ? Number(e.target.value || 0) : e.target.value; }, ...attrs,
@@ -123,13 +127,12 @@ export function connectionEditor(existing = null, { onSaved } = {}, host) {
         field('Nome', input('name', { placeholder: 'Ex.: Data Warehouse' })),
         field('Banco de dados', h('select', {
           class: 'input',
-          onchange: (e) => { conn.kind = e.target.value; port.placeholder = String(DEFAULT_PORTS[conn.kind]); drawTls(); drawKind(); },
+          onchange: (e) => { conn.kind = e.target.value; port.placeholder = String(DEFAULT_PORTS[conn.kind]); drawTls(); drawKind(); limits.setKind(conn.kind); },
         }, Object.entries(KINDS).map(([v, l]) => h('option', { value: v, selected: conn.kind === v }, l))))),
       serverRow, databaseRow, odbcRow,
       field('Senha', password, 'Guardada no Gerenciador de Credenciais do Windows; nunca vai para arquivos do projeto.'),
       tls,
-      h('p', { class: 'hint-box small' }, icon('lock', 14),
-        ' Somente leitura: apenas consultas SELECT/WITH são aceitas. Recomenda-se um usuário com permissão só de leitura.'),
+      limits.el,
       status),
     actions: [
       button({ label: 'Testar conexão', icon: 'check', onClick: test }),
@@ -230,21 +233,30 @@ function tablePicker(state, onPick) {
 }
 
 /** Tabela ou Consulta SQL: as duas maneiras de escolher o que ler. */
-function queryModes(state, tablePane, onPreview) {
+function queryModes(state, tablePane, onPreview, onBlocked) {
   const queryBox = h('textarea', {
     class: 'input code', rows: 9, spellcheck: false, placeholder: 'SELECT * FROM vendas WHERE ...',
     oninput: (e) => { state.query = e.target.value; },
   }, state.query);
+  const seal = liveSeal(queryBox, {
+    target: () => ({ connection: state.connection }),
+    onLevel: (level) => { state.blocked = level === 'block'; onBlocked(); },
+  });
+  state.recheck = seal.refresh;
+  state.sealEl = seal.el; // fica na área da prévia, larga, e não na coluna estreita do texto
+  const previewButton = button({ label: 'Pré-visualizar', icon: 'play', onClick: onPreview });
+  state.guarded.push(previewButton);
   const queryPane = h('div', { class: 'explorer-side pad stack-sm' },
     h('label', { class: 'field-label' }, 'Consulta SQL (somente leitura)'), queryBox,
-    button({ label: 'Pré-visualizar', icon: 'play', onClick: onPreview }),
-    h('p', { class: 'field-help' }, icon('lock', 12), ' Somente SELECT/WITH. A prévia traz até 100 linhas.'));
+    previewButton,
+    h('p', { class: 'field-help' }, icon('lock', 12), ' Somente SELECT/WITH. A prévia traz até 100 linhas e espera no máximo 1 minuto.'));
   const side = h('div', { class: 'explorer-left' });
   const tabs = h('div', { class: 'segmented small' });
   const setMode = (m) => {
     state.mode = m;
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.m === m));
     side.replaceChildren(m === 'table' ? tablePane : queryPane);
+    onBlocked();
     if (m === 'query') queryBox.focus();
   };
   tabs.append(...[['table', 'Tabela'], ['query', 'Consulta SQL']].map(([m, l]) => h('button', {
@@ -280,7 +292,8 @@ async function saveQuerySource(state) {
   if (state.mode === 'table' && !state.table) throw new Error('Escolha uma tabela.');
   if (state.mode === 'query' && !state.query.trim()) throw new Error('Escreva a consulta.');
   const name = state.name.trim() || (state.mode === 'table' ? state.table.split('.').pop() : 'Consulta SQL');
-  const saved = await api.saveQuery({ ...state, name, id: state.id || slug(name) });
+  const { connection, mode, table, query, cache_results } = state;
+  const saved = await api.saveQuery({ connection, mode, table, query, cache_results, name, id: state.id || slug(name) });
   state.id = saved.id;
   await refreshQueries();
   const users = (store.workflow?.nodes || []).filter((n) => n.config?.dataset === `${QUERY_PREFIX}${saved.id}`);
@@ -301,6 +314,16 @@ export function queryEditor({ query = null, connectionId = '', initial = {}, onS
     table: query?.table || initial.table || '',
     query: query?.query || initial.query || '',
     cache_results: query?.cache_results ?? initial.cache_results ?? false,
+    blocked: false, guarded: [], recheck: null, sealEl: null,
+  };
+  // Consulta barrada (spec 070): a prévia e o salvar ficam desligados, com o motivo no selo.
+  const syncBlocked = () => {
+    const off = state.mode === 'query' && state.blocked;
+    if (state.sealEl) state.sealEl.hidden = state.mode !== 'query';
+    for (const b of state.guarded) {
+      b.disabled = off;
+      b.title = off ? 'A consulta foi barrada: veja o motivo embaixo do texto.' : '';
+    }
   };
   let nameTouched = Boolean(state.name);
   const meta = h('div', { class: 'preview-meta' }, h('span', { class: 'muted' }, 'Escolha uma tabela ou escreva uma consulta para ver a prévia.'));
@@ -314,7 +337,7 @@ export function queryEditor({ query = null, connectionId = '', initial = {}, onS
     if (!nameTouched && state.mode === 'table' && state.table) nameInput.value = state.name = state.table.split('.').pop();
     preview();
   });
-  const header = queryHeader(state, nameInput, () => { picker.load(); grid.replaceChildren(); });
+  const header = queryHeader(state, nameInput, () => { picker.load(); grid.replaceChildren(); state.recheck?.(); });
   const finish = async (addToFlow) => {
     try {
       const saved = await saveQuerySource(state);
@@ -327,17 +350,19 @@ export function queryEditor({ query = null, connectionId = '', initial = {}, onS
     }
   };
   const body = h('div', { class: 'stack-sm' }, header,
-    h('div', { class: 'preview-layout explorer' }, queryModes(state, picker.el, preview), h('div', { class: 'preview-main' }, meta, grid)));
+    h('div', { class: 'preview-layout explorer' }, queryModes(state, picker.el, preview, syncBlocked), h('div', { class: 'preview-main' }, state.sealEl, meta, grid)));
   picker.load();
   if ((state.mode === 'table' && state.table) || (state.mode === 'query' && state.query)) preview();
+  const saving = [
+    onSaved ? null : button({ label: 'Salvar', icon: 'save', onClick: () => finish(false) }),
+    button({ label: onSaved ? 'Salvar' : 'Salvar e adicionar ao fluxo', icon: onSaved ? 'save' : 'plus', variant: 'primary', onClick: () => finish(true) }),
+  ].filter(Boolean);
+  state.guarded.push(...saving);
+  syncBlocked();
   return {
     title: query ? `Editar consulta · ${query.name}` : 'Nova consulta de banco',
     body,
-    actions: [
-      button({ label: 'Cancelar', onClick: () => host.close() }),
-      onSaved ? null : button({ label: 'Salvar', icon: 'save', onClick: () => finish(false) }),
-      button({ label: onSaved ? 'Salvar' : 'Salvar e adicionar ao fluxo', icon: onSaved ? 'save' : 'plus', variant: 'primary', onClick: () => finish(true) }),
-    ].filter(Boolean),
+    actions: [button({ label: 'Cancelar', onClick: () => host.close() }), ...saving],
   };
 }
 

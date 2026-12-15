@@ -7,6 +7,7 @@ import { viewportCenter } from './canvas.js';
 import { button, fmt, h } from './dom.js';
 import { icon } from './icons.js';
 import { refreshJira } from './jira_ui.js';
+import { liveSeal } from './query_guard.js';
 import { emit, FABRIC_PREFIX, store } from './store.js';
 import { toast, toastError } from './ui.js';
 
@@ -75,6 +76,10 @@ export function fabricEditor(source, { onSaved }, host) {
   READ_PATHS.map(([v, l]) => h('option', { value: v, selected: state.caminho_leitura === v }, l)));
   const query = source.tipo === 'consulta' ? h('textarea', { class: 'input mono fab-sql', rows: 8, spellcheck: false,
     'aria-label': 'Consulta', oninput: (e) => { state.consulta = e.target.value; } }, state.consulta) : null;
+  const saveBtn = button({ label: 'Salvar', variant: 'primary', onClick: () => save() });
+  const seal = query ? liveSeal(query, { // spec 070 (RF-7044): barrada não se salva
+    target: () => ({ kind: 'fabric' }), onLevel: (level) => { saveBtn.disabled = level === 'block'; },
+  }) : null;
   const save = async () => {
     try {
       const saved = await api.saveFabricSource(state);
@@ -92,7 +97,7 @@ export function fabricEditor(source, { onSaved }, host) {
         : source.tipo === 'consulta' ? KIND_TEXT.consulta : `${KIND_TEXT[source.tipo]} Files/${source.caminho}`)),
     source.tipo === 'tabela' ? h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'Caminho de leitura'), pathSelect,
       h('p', { class: 'field-help' }, 'Automático: tabela de Lakehouse direto do OneLake, que é mais rápido e não espera a sincronização; Warehouse pelo SQL endpoint.')) : null,
-    query ? h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'Consulta (só SELECT e WITH)'), query) : null,
+    query ? h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'Consulta (só SELECT e WITH)'), query, seal.el) : null,
     info,
     h('p', { class: 'field-help' }, icon('lock', 12), ' Nada de token aqui: cada pessoa lê com a própria conta da Microsoft.'));
   return {
@@ -101,7 +106,7 @@ export function fabricEditor(source, { onSaved }, host) {
     actions: [
       button({ icon: 'refresh', label: 'Ler de novo', variant: 'ghost', title: 'A próxima execução lê tudo do Fabric de novo', onClick: () => readAgain(source.id) }),
       button({ label: 'Cancelar', onClick: () => host.close() }),
-      button({ label: 'Salvar', variant: 'primary', onClick: save }),
+      saveBtn,
     ],
   };
 }

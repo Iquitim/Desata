@@ -44,7 +44,7 @@ def test_data_e_hora_hora_e_duracao_sem_formato(tmp_path: Path) -> None:
         ("temporalText", ["Duration", 95400, {}]),
         ("temporalText", ["Duration", -900, {}]),
         ("temporalText", ["Duration", 4500.7, {}]),
-        ("temporalText", ["Date", "2026-12-08", {}]),
+        ("temporalText", ["Date", "2026-12-08", {}]),  # spec 072: a data sozinha também
         ("temporalText", ["Datetime", "não é data", {}]),
         ("durationWords", [95400]),
         ("durationWords", [5400]),
@@ -64,7 +64,7 @@ def test_data_e_hora_hora_e_duracao_sem_formato(tmp_path: Path) -> None:
         "26:30:00",
         "-0:15:00",
         "1:15:00",
-        None,
+        "08/12/2026",
         None,
         "1 dia, 2 h 30 min",
         "1 h 30 min",

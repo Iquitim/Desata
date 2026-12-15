@@ -189,7 +189,7 @@ def _wheel(folder: Path, name: str = "rapidfuzz_demo", version: str = "3.10.1") 
 def _libraries(pg: Any, shot: Shot, tmp: Path) -> None:
     wheel = _wheel(tmp / "rodas-065")
     pg.locator(".top-menu", has_text="Arquivo").click()
-    pg.locator(".menu .menu-item", has_text="Python…").click()
+    pg.locator(".menu .menu-item", has_text="Python: bibliotecas e códigos aprovados…").click()
     dlg = pg.locator("dialog[open]").first
     dlg.locator(".py-window").wait_for()
     dlg.locator("button", has_text="De um arquivo .whl").click()

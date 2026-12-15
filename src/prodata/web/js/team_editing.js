@@ -1,6 +1,7 @@
 // Quem está editando (spec 047, RF-4721..4724): abrir um fluxo do espaço para editar ou só para ver, renovar a marca
 // de edição enquanto ele está aberto, soltá-la ao fechar e a faixa "Aberto só para ver" com o botão Editar.
 
+import { whenClock, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { button, h } from './dom.js';
 import { icon } from './icons.js';
@@ -17,8 +18,8 @@ let bar = null;
 const since = (iso) => {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
-  const clock = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return today ? `desde ${clock}` : `desde ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${clock}`;
+  const clock = whenClock(d);
+  return today ? `desde ${clock}` : `desde ${whenDay(d, { year: false })}, ${clock}`;
 };
 const editingText = (e) => `${e.nome} está editando ${since(e.desde)}`;
 

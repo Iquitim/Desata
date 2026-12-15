@@ -1,5 +1,6 @@
 // Painel de resultados: dados paginados com perfil por coluna, perfil detalhado e log de execução.
 
+import { whenStamp } from './date_style.js';
 import { addNode, connect } from './actions.js';
 import { api } from './api.js';
 import { button, debounce, fmt, h, persist, storage } from './dom.js';
@@ -42,7 +43,7 @@ const columnMeaning = (source, name) => source?.colunas?.find((c) => c.nome === 
 /** O cartão da fonte no alto do Perfil: de onde vêm os dados, quando foram lidos e como citar (RF-4963). */
 function publicSourceCard(source) {
   if (!source) return null;
-  const read = source.lido_em ? new Date(source.lido_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const read = source.lido_em ? whenStamp(source.lido_em) : '';
   return h('section', { class: 'profile-source', 'aria-label': 'Fonte dos dados' },
     h('span', { class: 'profile-source-icon' }, icon('landmark', 16)),
     h('div', {},

@@ -1,6 +1,7 @@
 // Esquemas "Como funciona" das caixas da spec 033. Como nos do Join e do Summarize: usam a configuração e,
 // depois de executar, uma amostra dos dados da própria caixa. Só ilustram: o resultado de verdade é o do motor.
 
+import { isoDay, whenDay } from './date_style.js';
 import { api } from './api.js';
 import { fmt, h } from './dom.js';
 import { icon } from './icons.js';
@@ -139,7 +140,7 @@ async function reconcile(n, cfg) {
 
 // ------------------------------------------------------------------ Compare Runs
 
-const day = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
+const day = (iso) => (iso ? isoDay(String(iso).slice(0, 10)) ?? String(iso) : '');
 
 async function compareRuns(n, cfg) {
   const res = nodeResult(n.id);
@@ -350,7 +351,7 @@ async function modelCard(n, cfg) {
     row('Tarefa', { classification: 'classificação', regression: 'regressão' }[card?.task_type || cfg.task_type] || '—'),
     row('Algoritmo', ALGO[card?.algorithm || cfg.algorithm] || '—'),
     row('Qualidade, em dados que ele não viu', quality),
-    row('Treinado', card?.trained_at ? `em ${new Date(card.trained_at).toLocaleDateString('pt-BR')}, com ${fmt.int(card.rows)} linhas${card.version ? ` (v${card.version})` : ''}` : 'ainda não'),
+    row('Treinado', card?.trained_at ? `em ${whenDay(card.trained_at)}, com ${fmt.int(card.rows)} linhas${card.version ? ` (v${card.version})` : ''}` : 'ainda não'),
     features ? h('div', { class: 'x-chips' }, h('div', { class: 'x-title' }, 'Precisa destas colunas para prever'), features.slice(0, 8).map((f) => chip('columns', f)),
       features.length > 8 ? h('span', { class: 'x-chip x-chip-muted' }, `+ ${features.length - 8}`) : null) : null);
   const path = h('div', { class: 'x-chips x-path' },

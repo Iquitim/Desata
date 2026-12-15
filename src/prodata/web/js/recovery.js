@@ -3,6 +3,7 @@
 // fechada com Não salvar; fechar o programa (ou faltar energia) mantém a cópia para a próxima abertura.
 // A cópia nunca toca o arquivo da pessoa: quem decide gravar é ela.
 
+import { whenClock } from './date_style.js';
 import { api } from './api.js';
 import { button, debounce, h, persist, storage } from './dom.js';
 import { emit, on } from './store.js';
@@ -155,7 +156,7 @@ export function toggleRecovery() {
   });
 }
 
-const hhmm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const hhmm = (d) => whenClock(d);
 
 /** Dica do selo "não salvo" (RF-5539). */
 export function recoveryHint() {

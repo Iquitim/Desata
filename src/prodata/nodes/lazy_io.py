@@ -18,7 +18,7 @@ import pyarrow as pa
 from prodata.connectors.api_model import source_api_id
 from prodata.connectors.fabric_model import source_fabric_id
 from prodata.connectors.jira_model import source_jira_id
-from prodata.connectors.queries import read_definition_to_file, source_query_id
+from prodata.connectors.queries import heavy_definition, read_definition_to_file, source_query_id
 from prodata.documents.sources import source_pdf_ref
 from prodata.domain.labels import LABEL_NAMES
 from prodata.engine.convert import duration_text_expr
@@ -122,11 +122,10 @@ def _query(ctx: NodeContext, cfg: InputDataConfig, query_id: str) -> LazyOutput:
         return _whole(ctx, cfg)
     with pa.OSFile(str(target.path), "rb") as handle:
         rows = int(pa.ipc.open_file(handle).count_rows())
-    return LazyOutput(
-        tables={"out": arrow_parts.scan(target.path)},
-        extra={"source": query.name, "source_read_at": now_iso()},
-        rows=rows,
-    )
+    said: dict[str, Any] = {"source": query.name, "source_read_at": now_iso()}
+    if heavy := heavy_definition(query, ctx.connections):
+        said["warnings"] = heavy  # spec 070, RF-7035
+    return LazyOutput(tables={"out": arrow_parts.scan(target.path)}, extra=said, rows=rows)
 
 
 def _folder(ctx: NodeContext, cfg: InputDataConfig, folder_id: str) -> LazyOutput:

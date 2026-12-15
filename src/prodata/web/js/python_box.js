@@ -8,6 +8,7 @@ import { chooseDataFile, chooseFolder } from './desktop.js';
 import { registerWidget } from './fields.js';
 import { icon } from './icons.js';
 import { pythonEditor } from './python_code.js';
+import { librariesSection, openLibraries } from './python_libs_panel.js';
 import { isWaiting, noteWritten, startEditing } from './python_state.js';
 import { messagesBlock, textPanel, tryBlock } from './python_try.js';
 import { nodeResult, on, store, upstreamColumns } from './store.js';
@@ -183,16 +184,20 @@ function pythonBoxField(_field, value, set, ctx, _id, values = {}) {
     if (name === 'codigo') set(v); else ctx.update(name, v);
     if (['codigo', 'arquivos', 'por_arquivo', 'formato', 'bibliotecas'].includes(name)) changed();
   };
+  const libs = librariesSection(); // spec 071, RF-7101
   let libsTimer = 0;
+  const checkLibraries = async (code, save = true) => {
+    try {
+      const res = await api.pythonLibsOfCode(code);
+      libs.show(res);
+      if (save && JSON.stringify(res.bibliotecas) !== JSON.stringify(cfg.bibliotecas)) update('bibliotecas', res.bibliotecas);
+    } catch { /* a lista fica como estava */ }
+  };
   const watchLibraries = (code) => {
     clearTimeout(libsTimer);
-    libsTimer = setTimeout(async () => {
-      try {
-        const { bibliotecas } = await api.pythonLibsOfCode(code);
-        if (JSON.stringify(bibliotecas) !== JSON.stringify(cfg.bibliotecas)) update('bibliotecas', bibliotecas);
-      } catch { /* a lista fica como estava */ }
-    }, 900);
+    libsTimer = setTimeout(() => checkLibraries(code), 900);
   };
+  checkLibraries(cfg.codigo, false);
   const editor = pythonEditor({ value: cfg.codigo, onChange: (code) => { update('codigo', code); watchLibraries(code); } });
   const err = nodeResult(nodeId)?.status === 'error' ? nodeResult(nodeId)?.extra?.error_detail : null;
   const line = nodeResult(nodeId)?.extra?.python_linha;
@@ -210,10 +215,12 @@ function pythonBoxField(_field, value, set, ctx, _id, values = {}) {
     sealBanner(nodeId, cfg),
     h('div', { class: 'py-toolbar' },
       modelButton,
+      button({ icon: 'stack', label: 'Bibliotecas', size: 'sm', title: 'As bibliotecas do Python: ver, instalar e remover', onClick: () => openLibraries() }),
       button({ icon: 'maximize', label: 'Tela grande', size: 'sm', onClick: () => largeEditor(() => editor.py.value(), (code) => { editor.py.set(code); update('codigo', code); watchLibraries(code); }, nodeId) }),
       h('small', { class: 'muted' }, 'Tab recua · Ctrl+/ comenta · Ctrl+F busca')),
     h('div', { class: 'py-main' }, editor, columnsSide(nodeId, (t) => editor.py.insert(t))),
     err ? h('details', { class: 'py-trace' }, h('summary', {}, 'Detalhes do erro'), h('pre', {}, err)) : null,
+    libs.el,
     outputsBlock(cfg, update),
     filesBlock(cfg, update, (path) => text.open(path)),
     text.el,

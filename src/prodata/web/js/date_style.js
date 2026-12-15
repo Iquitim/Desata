@@ -1,0 +1,113 @@
+// As datas no modelo escolhido (spec 072): Brasil (31/12/2026 14:30, o padrão) ou Estados Unidos (12/31/2026 2:30 PM).
+// Toda data que a tela mostra passa por aqui: as colunas (texto ISO, sem fuso) e as datas do próprio programa (um
+// instante, no horário do computador). Só a exibição muda: os dados, as fórmulas e os arquivos ficam como estão.
+// Não importa nada do programa: vai também no HTML exportado.
+
+const KEY = 'prodata.datas';
+export const DATE_STYLES = { br: '31/12/2026 14:30', us: '12/31/2026 2:30 PM' };
+export const DATE_NAMES = { br: 'Brasil', us: 'Estados Unidos' };
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+function stored() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY)) === 'us' ? 'us' : 'br';
+  } catch {
+    return 'br';
+  }
+}
+
+let style = stored();
+
+export const getDateStyle = () => style;
+
+/** Troca a escolha. ``remember``: falso no HTML exportado, que só usa a escolha de quem exportou. */
+export function setDateStyle(next, remember = true) {
+  style = next === 'us' ? 'us' : 'br';
+  if (!remember) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(style));
+  } catch { /* sem armazenamento: vale até fechar */ }
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+// ------------------------------------------------------------------ peças
+
+/** O dia, de ano, mês e dia (números ou textos já com dois dígitos). ``year``: falso para só dia e mês. */
+export function dayLabel(y, m, d, { year = true } = {}) {
+  const [dd, mm] = [pad(d), pad(m)];
+  const head = style === 'us' ? `${mm}/${dd}` : `${dd}/${mm}`;
+  return year ? `${head}/${y}` : head;
+}
+
+/** A hora, de horas, minutos e segundos. ``seconds``: mostra os segundos. Estados Unidos: 12 horas, com AM e PM. */
+export function clockLabel(hh, mi, ss = 0, { seconds = false } = {}) {
+  const tail = seconds ? `:${pad(ss)}` : '';
+  if (style !== 'us') return `${pad(hh)}:${pad(mi)}${tail}`;
+  const h = Number(hh);
+  return `${h % 12 || 12}:${pad(mi)}${tail} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+// ------------------------------------------------------------------ valores das colunas (ISO, sem fuso)
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STAMP = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?/;
+const CLOCK = /^(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?$/;
+
+/** "2026-12-31" no modelo escolhido, ou ``null`` se não for uma data. */
+export function isoDay(value) {
+  const m = DAY.exec(String(value));
+  return m ? dayLabel(m[1], m[2], m[3]) : null;
+}
+
+/** "2026-12-31T14:30:15" no modelo escolhido, ou ``null``. */
+export function isoStamp(value, { seconds = false } = {}) {
+  const m = STAMP.exec(String(value));
+  return m ? `${dayLabel(m[1], m[2], m[3])} ${clockLabel(m[4], m[5], m[6] || 0, { seconds })}` : null;
+}
+
+/** "14:30:15" no modelo escolhido, ou ``null``. */
+export function isoClock(value, { seconds = false } = {}) {
+  const m = CLOCK.exec(String(value));
+  return m ? clockLabel(m[1], m[2], m[3] || 0, { seconds }) : null;
+}
+
+// ------------------------------------------------------------------ datas do programa (um instante)
+
+/** Date, milissegundos ou ISO; um dia sozinho ("2026-12-31") vale ao meio-dia, para nenhum fuso trocar o dia. */
+function asDate(value) {
+  if (value instanceof Date) return value;
+  if (typeof value === 'string' && DAY.test(value)) return new Date(`${value}T12:00:00`);
+  return new Date(value);
+}
+
+const valid = (d) => !Number.isNaN(d.getTime());
+
+/** 31/12/2026 (ou 12/31/2026). ``year: false``: 31/12. */
+export function whenDay(value, { year = true } = {}) {
+  const d = asDate(value);
+  return valid(d) ? dayLabel(d.getFullYear(), d.getMonth() + 1, d.getDate(), { year }) : '';
+}
+
+/** 14:30 (ou 2:30 PM). */
+export function whenClock(value, { seconds = false } = {}) {
+  const d = asDate(value);
+  return valid(d) ? clockLabel(d.getHours(), d.getMinutes(), d.getSeconds(), { seconds }) : '';
+}
+
+/** 31/12/2026 14:30 (ou 12/31/2026 2:30 PM). ``year: false``: sem o ano. */
+export function whenStamp(value, { seconds = false, year = true } = {}) {
+  const d = asDate(value);
+  return valid(d) ? `${whenDay(d, { year })} ${whenClock(d, { seconds })}` : '';
+}
+
+/** Por extenso, para o que precisa ser lido com calma: "31 de dezembro de 2026, 14:30" (a hora no modelo). */
+export function whenLong(value) {
+  const d = asDate(value);
+  return valid(d) ? `${d.getDate()} de ${MONTHS[d.getMonth()]} de ${d.getFullYear()}, ${whenClock(d)}` : '';
+}
+
+/** O mês e o ano, abreviados: "dez/2026". Igual nos dois modelos. */
+export function monthYear(y, m) {
+  return `${MONTHS[Number(m) - 1].slice(0, 3)}/${y}`;
+}
