@@ -28,6 +28,7 @@ O separador decimal já é uma escolha geral (spec 038, Exibir › Números). As
 | RF-7205 | Os eixos de data dos painéis seguem a escolha. O HTML exportado leva a escolha de quem exportou, como já faz com os números. |
 | RF-7206 | Onde a data aparece por extenso ao lado do calendário (o filtro por data, por exemplo), o texto segue a escolha. Assim a pessoa confere o dia mesmo quando o calendário do Windows usa outro modelo. |
 | RF-7207 | Guia: a seção de exibição mostra a opção, com print nos dois modelos e o que ela não muda. |
+| RF-7208 | Adendo de 2026-12-15, pedido do usuário ("tem como colocar aquele formato iso tambem? que é por exemplo 2026-12-15?"): uma terceira opção, **2026-12-31 14:30 · ISO**. Data 2026-12-31, data e hora 2026-12-31 14:30, hora 14:30 (24 horas); sem o ano, 12-31. Vale em todos os lugares dos RF-7202 a RF-7206, no servidor (cabeçalho `iso`) e no HTML exportado. O campo de feriado fixo pede MM-DD. O texto por extenso continua por extenso, com a hora em 24 horas. |
 
 ## O que a escolha não muda
 
@@ -44,3 +45,4 @@ O separador decimal já é uma escolha geral (spec 038, Exibir › Números). As
 4. Nenhum arquivo da tela chama `toLocaleDateString`, `toLocaleTimeString` ou `toLocaleString` para data fora do módulo de datas (teste de qualidade do código).
 5. A próxima execução do agendamento, com a escolha Estados Unidos, aparece como 12/15, 07:00 PM… e com Brasil como 15/12, 07:00.
 6. O CSV gravado por um fluxo é o mesmo nos dois modelos.
+7. Em ISO, a coluna Date 2026-12-31 aparece 2026-12-31; a Datetime 2026-12-31T14:30:00 aparece 2026-12-31 14:30; a próxima execução do agendamento aparece 12-15, 19:00; um feriado fixo de 9 de julho aparece "todo ano em 07-09".
