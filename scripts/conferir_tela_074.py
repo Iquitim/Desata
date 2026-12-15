@@ -53,6 +53,9 @@ def _docs(pg: Page) -> list[str]:
 def _open_extraction(pg: Page) -> None:
     pg.click("#viewSwitch .segment[data-view=data]")
     pg.wait_for_timeout(600)
+    # com muitas fontes, a lista pode não mostrar o exemplo
+    pg.get_by_label("Buscar fontes").fill("Arrecadação federal")
+    pg.wait_for_timeout(500)
     pg.get_by_text("Arrecadação federal").locator("visible=true").first.click()
     pg.get_by_role("tab", name="Extração").click()
     pg.wait_for_selector(".pe-card", state="attached", timeout=30000)

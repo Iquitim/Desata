@@ -48,6 +48,8 @@ def part_074(pg: Any, shot: Shot) -> None:
     try:
         pg.click("#viewSwitch .segment[data-view=data]")
         pg.wait_for_timeout(600)
+        pg.get_by_label("Buscar fontes").fill("Arrecadação federal")  # com muitas fontes, a lista pode não mostrar
+        pg.wait_for_timeout(500)
         pg.get_by_text("Arrecadação federal").locator("visible=true").first.click()
         pg.get_by_role("tab", name="Extração").click()
         notice = pg.locator(".pe-example")
