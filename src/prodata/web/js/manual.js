@@ -75,7 +75,16 @@ const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(pr
 async function ensureData() {
   // O texto guarda as marcações do guia ({{produto}}…): o nome da marca ativa entra aqui (spec 036).
   if (!data) data = JSON.parse(brandText(await fetch('/static/manual/manual.json').then((r) => r.text()), { json: true }));
+  if (!brand.atualiza) withoutUpdate(data.chapters);
   return data;
+}
+
+/** A marca sem atualização (spec 075) não mostra os trechos do guia sobre ela, nem na busca. */
+function withoutUpdate(chapters) {
+  for (const c of chapters) {
+    c.html = c.html.replace(/<!-- só com atualização -->[\s\S]*?<!-- fim: só com atualização -->/g, '');
+    c.sections = c.sections.filter((s) => s.so !== 'atualiza');
+  }
 }
 
 // ------------------------------------------------------------------ imagens no tema

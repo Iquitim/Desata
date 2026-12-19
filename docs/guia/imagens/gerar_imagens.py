@@ -48,6 +48,7 @@ from novas_065 import part_065 as new_065  # noqa: E402
 from novas_070 import part_070 as new_070  # noqa: E402
 from novas_074 import part_074 as new_074  # noqa: E402
 from novas_075 import part_new_tools  # noqa: E402
+from novas_075b import part_075b as new_075b  # noqa: E402
 from novas_086 import part_086 as new_086  # noqa: E402
 from novas_090 import part_090 as new_090  # noqa: E402
 from novas_091 import part_091 as new_091  # noqa: E402
@@ -720,9 +721,13 @@ def part_074(pg: Pg) -> None:
     new_074(pg, shot)
 
 
+def part_075b(pg: Pg) -> None:
+    new_075b(pg, shot)
+
+
 def PARTS(tmp, full=False):  # noqa: N802
     every = ((part_screen, ()), (part_cache_dashboard, ()), (part_sql, ()), (part_tools, ()), (part_quality_lists, ()), (part_data_trust, (tmp,)), (part_manual, ()))
-    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)), (part_070, ()), (part_074, ()))
+    every = (*every, (part_jira, ()), (part_replay, ()), (part_075, (tmp,)), (part_folder, (tmp,)), (part_organize, ()), (part_pdf, ()), (part_086, ()), (part_090, ()), (part_091, ()), (part_092, ()), (part_093, ()), (part_094, (tmp,)), (part_095, (tmp,)), (part_096, (tmp,)), (part_097, (tmp,)), (part_060, (tmp,)), (part_061, (tmp,)), (part_062, ()), (part_063, ()), (part_064, ()), (part_066, ()), (part_065, (tmp,)), (part_070, ()), (part_074, ()), (part_075b, ()))
     only = os.environ.get("IMAGENS_SO")
     return [e for e in every if full or not only or e[0].__name__ in only.split(",")]
 

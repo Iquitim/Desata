@@ -220,7 +220,7 @@
     <div class="rule"></div>
     <p class="lead">Troque o copiar e colar por um processo visual, que se refaz com um clique e mostra de onde veio cada número. Sem programar, com tudo rodando no seu computador.</p>
     <div class="shot"><img src="../../src/prodata/web/manual/img/flow-crop.png" alt="Fluxo de dados no {{produto}}"></div>
-    <div class="meta"><span>Versão 1.0.1 · Windows</span><span>Dezembro de 2026</span></div>
+    <div class="meta"><span>Versão 1.0.2 · Windows</span><span>Dezembro de 2026</span></div>
   </div>
 </section>
 
@@ -300,8 +300,8 @@
   <h2>Instalação e requisitos</h2>
   <h3>Duas formas de usar</h3>
   <div class="grid-2">
-    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-1.0.1-setup.exe</code> (cerca de 270 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
-    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-1.0.1-portable.zip</code> (cerca de 360 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
+    <div class="card"><h4>Instalador</h4><p><code>{{nome_curto}}-1.0.2-setup.exe</code> (cerca de 360 MB). Instala só para o seu usuário, sem pedir administrador, cria atalho no Menu Iniciar, faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques e aparece em <em>Aplicativos</em> para desinstalar.</p></div>
+    <div class="card"><h4>Versão portátil</h4><p><code>{{nome_curto}}-1.0.2-portable.zip</code> (cerca de 460 MB). Descompacte e abra <code>{{produto}}.exe</code>. Nada é instalado — ideal para testar e para levar no pendrive. Ela também faz os arquivos <code>{{extensao}}</code> abrirem com dois cliques, enquanto a versão instalada não estiver no computador.</p></div>
     <div class="card"><h4>Ao abrir</h4><p>Uma tela com o logo aparece no mesmo instante e mostra cada passo da abertura (motor de dados, servidor local, janela). Na primeira vez depois de instalar, o antivírus pode deixar a abertura mais lenta.</p></div>
   </div>
   <h3>Requisitos</h3>
@@ -318,6 +318,17 @@
     <div class="step"><div><h4>Explore o exemplo</h4><p>O fluxo de demonstração já vem pronto. Clique em <strong>Executar</strong>, clique nas caixas, abra o Dashboard e siga os quadros <strong>Experimente</strong> deste guia.</p></div></div>
     <div class="step"><div><h4>Comece o seu</h4><p>Siga o capítulo 4 com um arquivo seu: envie na vista Dados e arraste para o canvas.</p></div></div>
   </div>
+  <!-- só com atualização -->
+  <h3>Atualizar o programa</h3>
+  <p>O botão <strong>Buscar atualização</strong>, no alto da tela (ou <strong>Arquivo &gt; Buscar atualização…</strong>), confere no GitHub se há uma versão nova e mostra, em cartões, o que mudou em cada versão que falta no seu computador.</p>
+  <ul>
+    <li><strong>Atualizar agora</strong> baixa o instalador enquanto você continua trabalhando, e o programa confere o arquivo com o publicado (SHA-256).</li>
+    <li><strong>Instalar e reabrir</strong> pergunta pelos fluxos não salvos, fecha o programa, instala e abre de novo. Fluxos, dados e conexões não mudam.</li>
+    <li>Na <strong>versão portátil</strong>, a janela mostra as mudanças e leva à página para baixar: extraia o arquivo novo no lugar do antigo.</li>
+  </ul>
+  <p>Sem o clique, o programa não consulta o GitHub. O botão existe a partir da 1.0.2: quem está numa versão anterior instala a 1.0.2 uma vez pelo instalador.</p>
+  <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/atualizar.png" alt="Janela Atualização do programa com a versão nova e o que mudou em cartões"></div><figcaption>A versão nova e o que mudou, antes de baixar.</figcaption></figure>
+  <!-- fim: só com atualização -->
 </section>
 <!-- ================================================================ 3. CONHECENDO A TELA -->
 <section class="chapter">
@@ -1242,7 +1253,7 @@
   </table>
   <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/varias-fontes.png" alt="Janela Como colocar no fluxo com as formas Caixas separadas, Union e Multiple Join"></div><figcaption>Três fontes: o Join vira Multiple Join, com a chave comum já escolhida. As setas mudam a ordem e a base.</figcaption></figure>
   <p>Tudo o que a janela cria entra num passo só do desfazer: <kbd>Ctrl</kbd>+<kbd>Z</kbd> tira as fontes, a caixa e os fios de uma vez.</p>
-  <p>O mesmo vale na janela <strong>Escolher a fonte</strong> do Input Data (botão <strong>Escolher</strong> ou <strong>Trocar</strong>): <kbd>Ctrl</kbd> + clique, <kbd>Shift</kbd> + clique, <kbd>Shift</kbd> + <kbd>↓</kbd>, a caixa de seleção ou segurar e arrastar o mouse sobre a lista marcam várias, e o botão vira <strong>Escolher N fontes</strong>, que faz a mesma pergunta. A caixa de onde você abriu a janela fica com a #1 e as outras nascem embaixo dela; no Union e no Join, os fios que saíam dela passam a sair da caixa que junta, e a janela avisa antes de criar. O clique simples e os dois cliques continuam escolhendo uma fonte só.</p>
+  <p>O mesmo vale na janela <strong>Escolher a fonte</strong> do Input Data (botão <strong>Escolher</strong> ou <strong>Trocar</strong>): <kbd>Ctrl</kbd> + clique, <kbd>Shift</kbd> + clique, <kbd>Shift</kbd> + <kbd>↓</kbd>, a caixinha de cada fonte (sempre à vista) ou segurar e arrastar o mouse sobre a lista marcam várias; arrastar soma às que já estavam marcadas. O botão vira <strong>Escolher N fontes</strong>, que faz a mesma pergunta. A caixa de onde você abriu a janela fica com a #1 e as outras nascem embaixo dela; no Union e no Join, os fios que saíam dela passam a sair da caixa que junta, e a janela avisa antes de criar. O clique simples e os dois cliques continuam escolhendo uma fonte só.</p>
   <figure class="m80"><div class="frame"><img src="../../src/prodata/web/manual/img/escolher-varias.png" alt="Janela Escolher a fonte com três fontes marcadas, a faixa 3 fontes marcadas e o botão Escolher 3 fontes"></div><figcaption>Três fontes marcadas na janela Escolher a fonte: a caixa aberta fica com a #1.</figcaption></figure>
 
   <h3>Editando com agilidade</h3>
@@ -2844,6 +2855,9 @@
   <h2>Segurança e privacidade</h2>
   <div class="grid-3">
     <div class="card"><h4>Tudo local</h4><p>O {{produto}} roda inteiramente no seu computador e funciona offline. A saída para a rede é a que você cadastra (bancos e APIs) e a dos dados públicos. O programa não envia nada por conta própria.</p></div>
+    <!-- só com atualização -->
+    <div class="card"><h4>Atualização só a pedido</h4><p>A busca por versão nova só acontece quando você clica em <em>Buscar atualização</em>, e só no GitHub. Nada seu é enviado, e o instalador só abre se a conferência (SHA-256) bater com a publicada.</p></div>
+    <!-- fim: só com atualização -->
     <div class="card"><h4>Dados públicos sob controle</h4><p>O catálogo só acessa os endereços oficiais de uma lista fixa, só para ler, e só com o catálogo aberto, no Atualizar ou quando um fluxo executa uma caixa Dados públicos. O download do CNPJ grava só na pasta que você escolhe, nunca na pasta do programa nem na de um espaço da equipe. Nada de token: são os dados abertos do próprio órgão.</p></div>
     <div class="card"><h4>Senhas no cofre do Windows</h4><p>Senhas de banco ficam no Gerenciador de Credenciais do Windows, criptografadas pelo sistema. Nunca aparecem em arquivos, fluxos ou mensagens de erro.</p></div>
     <div class="card"><h4>APIs sob controle</h4><p>Tokens e senhas ficam no cofre do Windows e nunca viajam por <code>http</code> para fora, nem seguem para outro servidor. APIs públicas funcionam sem configuração; rede interna, só com a lista da TI. POST e API Loop não rodam sozinhos ao abrir um fluxo.</p></div>

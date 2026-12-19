@@ -173,6 +173,12 @@ e roda localmente.
   pela coluna) ou data guardados como texto
   (com os valores que impedem, como "N/D"), maiúsculas diferentes, texto vazio e linhas repetidas; Corrigir mostra o
   antes e depois e insere a ferramenta certa já configurada, com Desfazer. Nada é corrigido sozinho.
+- **Atualizar pelo próprio programa** (1.0.2): o botão **Buscar atualização** confere a versão mais nova publicada no
+  GitHub, mostra em cartões o que mudou, baixa, confere o arquivo (SHA-256), instala e reabre, e só consulta a internet
+  quando você clica. A versão portátil mostra as mudanças e leva à página para baixar.
+- **Marcar fontes com o mouse e o modelo guardado na abertura** (1.0.2): na janela **Escolher a fonte**, as caixinhas
+  marcam com o mouse e arrastar soma às já marcadas. O modelo treinado e guardado é usado logo na abertura, sem o aviso
+  falso de "outra versão do programa".
 - **Análise preventiva das consultas e DateTime em fila** (1.0.1): análise preventiva de SQL e limites de execução,
   complementados por permissões de leitura e controles do banco de dados. Cada consulta é lida como o banco dela leria
   (textos, nomes e comentários), e o que a análise reconhece como capaz de mexer no banco não é enviado, inclusive
@@ -511,6 +517,8 @@ São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
 | Dados e memória (0.9.8) | A memória por fluxo soma o total do programa (fluxo fechado, laços, ponto de cache separado), o Limpar mantém os pontos de cache e nunca toca no cache das agendadas, recusado durante a execução; o uso das abas abertas com a mesma regra da biblioteca | `test_cache_breakdown.py`, `test_usage.py` |
 | 1.0.0 | Horas e durações sem perder valor; Formula e Multi-Row com várias expressões; caixa Python isolada e aprovada; Fabric com um simulador local (REST, OneLake e SQL endpoint): colunas e filtro na leitura, versão do Delta, erros em português e o token em lugar nenhum | `test_temporal_types.py`, `test_python_*.py`, `test_fabric_*.py`, `test_delta.py` |
 | 1.0.1 | A análise preventiva acha comandos escondidos em comentários e textos em cada leitura de banco (ODBC em todas), avisos de peso, tempo e linhas máximos por conexão sem cortar em silêncio; fila por banco, Parar que cancela no servidor e o Fabric com as mesmas regras; DateTime em fila igual a caixas empilhadas, no Polars, no SQL e no grande volume, e a soma e a subtração de duração; as datas da tela no modelo escolhido; a tabela de PDF sem os valores do mês; Restaurar exemplo e a janela do fluxo de exemplo | `test_sql_guard.py`, `test_db_session.py`, `test_datetime_steps.py`, `test_datetime_js.py`, `test_date_style.py`, `test_pdf_sem_valores_do_mes.py`, `test_exemplos_074.py` |
+| Atualização (1.0.2) | A busca por versão nova só a pedido, só nos endereços do GitHub, com tamanho e SHA-256 conferidos antes de instalar, e ausente na marca sem repositório, inclusive no guia | `test_atualizacao.py`, `test_manual.py` |
+| 1.0.2 | O modelo guardado aberto enquanto o programa ainda carrega as bibliotecas | `test_modelo_na_abertura.py` |
 | Qualidade do código | Nenhum arquivo passa de 800 linhas, todo nome de caixa escrito no código existe, o JavaScript não tem importações circulares e o dashboard exportado não depende do programa (a complexidade das funções é limitada pelo ruff) | `test_code_quality.py`, `test_tool_names.py` |
 | Interface e documentação | Cores e tamanhos de letra pela escala de tokens; Manual e `contexto-ia.md` em dia com o código; todos os prints do Manual e do guia da versão atual, feitos na mesma geração | `test_theme.py`, `test_manual.py`, `test_ai_context.py` |
 

@@ -3,7 +3,8 @@
     uv run python docs/guia/gerar_manual.py
 
 As partes interativas são marcações no guia, com a classe ``manual-only`` (no PDF não aparecem):
-``data-show`` (Mostrar onde fica) e ``data-try`` (Experimentar). Nome de ferramenta em negrito ou itálico vira link.
+``data-show`` (Mostrar onde fica) e ``data-try`` (Experimentar). O trecho entre ``<!-- só com atualização -->`` e
+``<!-- fim: só com atualização -->`` vale só na marca que se atualiza: manual.js tira o resto na tela. Nome de ferramenta em negrito ou itálico vira link.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ _H3 = re.compile(r"<h3>(.*?)</h3>", re.S)
 _IMG = re.compile(r'<img src="[^"]*/manual/img/([^"]+)"')
 _TAG = re.compile(r"<[^>]+>")
 _PART = re.compile(r'<section class="part" data-part="([^"]+)">')
+_ONLY_UPDATE = re.compile(r"<!-- só com atualização -->.*?<!-- fim: só com atualização -->", re.S)  # spec 075
 _ONLY_MANUAL = re.compile(r'<(div|button)[^>]*class="manual-only[^"]*"[^>]*>.*?</\1>', re.S)
 
 
@@ -49,16 +51,22 @@ def _link_tools(text: str, names: dict[str, str]) -> str:
 
 
 def _sections(body: str) -> tuple[str, list[dict[str, str]]]:
-    """Dá um id a cada <h3> e devolve o corpo e o texto de cada seção, para a busca."""
+    """Dá um id a cada <h3> e devolve o corpo e o texto de cada seção, para a busca. A seção que só existe na marca com
+    atualização sai com ``so``; nas outras, o texto da busca não leva os trechos condicionais."""
+    always = {_plain(t) for t in _H3.findall(_ONLY_UPDATE.sub("", body))}
     found: list[dict[str, str]] = []
     parts = _H3.split(body)
     out = [parts[0]]
-    if _plain(parts[0]):
-        found.append({"id": "", "title": "", "text": _plain(parts[0])})
+    if intro := _plain(_ONLY_UPDATE.sub(" ", parts[0])):
+        found.append({"id": "", "title": "", "text": intro})
     for i in range(1, len(parts), 2):
         section = f"s{(i + 1) // 2}"
         out.append(f'<h3 id="{section}">{parts[i]}</h3>{parts[i + 1]}')
-        found.append({"id": section, "title": _plain(parts[i]), "text": _plain(parts[i + 1])})
+        title = _plain(parts[i])
+        if title in always:
+            found.append({"id": section, "title": title, "text": _plain(_ONLY_UPDATE.sub(" ", parts[i + 1]))})
+        else:
+            found.append({"id": section, "title": title, "text": _plain(parts[i + 1]), "so": "atualiza"})
     return "".join(out), found
 
 

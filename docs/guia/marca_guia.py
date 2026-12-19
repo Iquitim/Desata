@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -84,7 +85,15 @@ def _font_faces(b) -> str:
     return "\n".join(rules)
 
 
+# Trecho do guia que só vale na marca que se atualiza pela internet (spec 075); gerar_manual.py e manual.js usam o mesmo.
+ONLY_UPDATE = re.compile(r"[ \t]*<!-- só com atualização -->.*?<!-- fim: só com atualização -->\n?", re.S)
+
+
 def render(html: str) -> str:
+    from prodata.brand import marca
+
+    if not marca().update_repo:
+        html = ONLY_UPDATE.sub("", html)
     for key, value in values().items():
         html = html.replace(key, value)
     return html

@@ -21,6 +21,11 @@ Nos dois casos os dados do usuário (fluxos, arquivos, conexões, cache, logs)
 ficam em `%LOCALAPPDATA%\Desata` e **sobrevivem** a atualizações e à
 desinstalação. Senhas de banco ficam no Gerenciador de Credenciais do Windows.
 
+**Atualização** (spec 075): na marca com `[atualizacao]` no `marca.toml`, o botão **Buscar atualização** lê as versões
+publicadas no GitHub, baixa o `-setup.exe`, confere o SHA-256 e instala. Só uma versão de **número maior** é oferecida:
+toda correção publicada precisa de um número novo. As notas da release aparecem dentro do programa: use um `###` por
+assunto, com itens; a seção `### Arquivos` não é mostrada.
+
 Requisitos: Windows 10/11 64 bits com o **WebView2 Runtime** (já vem no Windows
 11 e nas versões atualizadas do Windows 10).
 

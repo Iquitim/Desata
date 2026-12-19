@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from prodata.brand import marca
 from prodata.nodes import REGISTRY
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,10 @@ def manual() -> dict[str, Any]:
 
 
 def _html(manual: dict[str, Any]) -> str:
-    return "\n".join(c["html"] for c in manual["chapters"])
+    """O que a marca ativa mostra: sem atualização pela internet, manual.js tira os trechos sobre ela (spec 075)."""
+    html = "\n".join(c["html"] for c in manual["chapters"])
+    cut = r"<!-- só com atualização -->.*?<!-- fim: só com atualização -->"
+    return html if marca().update_repo else re.sub(cut, "", html, flags=re.S)
 
 
 def test_manual_is_generated_from_the_guide() -> None:
@@ -109,6 +113,33 @@ def test_examples_exist_and_run(manual: dict[str, Any], client: TestClient) -> N
             if v["status"] not in ("executed", "cached")
         }
         assert not bad, (name, bad)
+
+
+def test_a_parte_da_atualizacao_so_vale_na_marca_que_se_atualiza(
+    manual: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 075: o guia (PDF) da marca sem repositório não fala da atualização; o Manual sabe o que tirar na tela."""
+    from prodata import brand
+
+    spec = importlib.util.spec_from_file_location("marca_guia", ROOT / "docs" / "guia" / "marca_guia.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    guide = GUIDE.read_text(encoding="utf-8")
+    assert guide.count("<!-- só com atualização -->") == guide.count("<!-- fim: só com atualização -->") == 2
+    current = marca()
+    repo = brand.Updates(repositorio="dono/programa")
+    monkeypatch.setattr(brand, "marca", lambda: current.model_copy(update={"atualizacao": repo}))
+    assert "Buscar atualização" in module.render(guide) and "atualizar.png" in module.render(guide)
+    monkeypatch.setattr(brand, "marca", lambda: current.model_copy(update={"atualizacao": None}))
+    without = module.render(guide)
+    assert "Buscar atualização" not in without and "atualizar.png" not in without and "GitHub" not in without
+    assert without.count("<div") == without.count("</div>") and "Segurança e privacidade" in without
+
+    only = [s["title"] for c in manual["chapters"] for s in c["sections"] if s.get("so") == "atualiza"]
+    assert only == ["Atualizar o programa"]
+    rest = " ".join(s["text"] for c in manual["chapters"] for s in c["sections"] if "so" not in s)
+    assert "Buscar atualização" not in rest and "Dados públicos sob controle" in rest
 
 
 def test_guide_cover_shows_the_current_version() -> None:

@@ -5,7 +5,8 @@
 
 marcar: em Escolher a fonte, as caixinhas marcam e mostram o estado certo, arrastar soma sem mudar a altura da lista e
 soltar fora não deixa o arrasto preso; atualizar: o botão só existe na marca com repositório, a janela mostra as
-mudanças em cartões, baixa, oferece instalar e explica os erros (o GitHub é simulado na página: nada sai para a rede).
+mudanças em cartões, baixa, oferece instalar e explica os erros (o GitHub é simulado na página: nada sai para a rede);
+manual: a seção Atualizar o programa só aparece na marca com repositório.
 Rode nas duas marcas (``PRODATA_MARCA``).
 """
 
@@ -202,7 +203,26 @@ def atualizar(pg: Page) -> None:
     check("tentar de novo busca outra vez", True)
 
 
-CHECKS_075 = {"marcar": marcar, "atualizar": atualizar}
+def manual(pg: Page) -> None:
+    """O Manual só fala da atualização na marca que tem de onde se atualizar, na busca e no capítulo."""
+    has = pg.evaluate("() => document.documentElement.dataset.marcaAtualiza") == "sim"
+    pg.locator("#topActions button[title^='Manual']").click()
+    pg.wait_for_selector(".manual:not([hidden])")
+    pg.locator(".manual-find").fill("Atualizar o programa")
+    pg.wait_for_timeout(500)
+    hits = pg.locator(".manual-hit b").all_inner_texts()
+    check("a busca do Manual segue a marca", ("Atualizar o programa" in hits) == has, hits)
+    pg.locator(".manual-find").fill("Primeira execução")
+    pg.wait_for_timeout(500)
+    pg.locator(".manual-hit").first.click()
+    pg.wait_for_timeout(800)
+    text = pg.locator(".manual-text").inner_text()
+    check("o capítulo abriu", "Duas formas de usar" in text)
+    check("o capítulo segue a marca", ("Buscar atualização" in text) == has)
+    check("com a figura só onde ela existe", pg.locator('.manual-text img[data-img="atualizar.png"]').count() == int(has))  # fmt: skip
+
+
+CHECKS_075 = {"marcar": marcar, "atualizar": atualizar, "manual": manual}
 
 
 def main() -> int:

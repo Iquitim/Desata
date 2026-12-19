@@ -6,4 +6,4 @@
 - [x] T04 Instalar ao fechar e reabrir: desktop e instalador (RF-7526, RF-7527)
 - [x] T05 Tela: botão, menu, Ctrl+K e a janela com as mudanças em cartões (RF-7522 a RF-7527)
 - [x] T06 Testes e conferência de tela nas duas marcas
-- [ ] T07 Guia e prints (na publicação da 1.0.2)
+- [x] T07 Guia e prints (na publicação da 1.0.2)
