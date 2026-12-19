@@ -73,6 +73,13 @@ def check_prints(base: Path, brand_id: str) -> None:
         )
 
 
+def replace_prints(source: Path, target: Path) -> None:
+    """Troca a pasta inteira: um print que só a marca padrão tem (a janela de atualização) não fica no pacote da outra."""
+    for theme in ("img", "img-escuro"):
+        shutil.rmtree(target / theme, ignore_errors=True)
+        shutil.copytree(source / theme, target / theme)
+
+
 def manual_images(brand: Brand, app_dir: Path, ready: Path | None = None) -> None:
     """Marca que não é a padrão: os prints do Manual no repositório mostram a padrão, então são refeitos (spec 036).
 
@@ -85,8 +92,7 @@ def manual_images(brand: Brand, app_dir: Path, ready: Path | None = None) -> Non
     target = next(app_dir.rglob("web/manual"))
     if ready is not None:
         check_prints(ready, brand.id)
-        for theme in ("img", "img-escuro"):
-            shutil.copytree(ready / theme, target / theme, dirs_exist_ok=True)
+        replace_prints(ready, target)
         return
     with tempfile.TemporaryDirectory(prefix="prodata-prints-") as tmp:
         subprocess.run(
@@ -94,8 +100,7 @@ def manual_images(brand: Brand, app_dir: Path, ready: Path | None = None) -> Non
              str(ROOT / "docs/guia/imagens/gerar_imagens.py"), "--marca", brand.id, "--saida", tmp],
             check=True, cwd=ROOT,
         )  # fmt: skip
-        for theme in ("img", "img-escuro"):
-            shutil.copytree(Path(tmp) / theme, target / theme, dirs_exist_ok=True)
+        replace_prints(Path(tmp), target)
 
 
 def build_exe() -> None:

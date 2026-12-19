@@ -142,6 +142,21 @@ def test_a_parte_da_atualizacao_so_vale_na_marca_que_se_atualiza(
     assert "Buscar atualização" not in rest and "Dados públicos sob controle" in rest
 
 
+def test_o_pacote_de_outra_marca_troca_todos_os_prints(tmp_path: Path) -> None:
+    """Um print que só a marca padrão tem não pode ir no pacote de outra marca."""
+    spec = importlib.util.spec_from_file_location("build_pacote", ROOT / "packaging" / "build.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for theme in ("img", "img-escuro"):
+        (tmp_path / "prontos" / theme).mkdir(parents=True)
+        (tmp_path / "prontos" / theme / "flow.png").write_bytes(b"nova")
+        (tmp_path / "pacote" / theme).mkdir(parents=True)
+        (tmp_path / "pacote" / theme / "atualizar.png").write_bytes(b"da outra marca")
+    module.replace_prints(tmp_path / "prontos", tmp_path / "pacote")
+    assert sorted(p.name for p in (tmp_path / "pacote").rglob("*.png")) == ["flow.png", "flow.png"]
+
+
 def test_guide_cover_shows_the_current_version() -> None:
     from prodata import __version__
 
