@@ -4,7 +4,7 @@ Princípios não negociáveis do projeto. Toda spec, plano e PR deve ser compat�
 com eles; quando um princípio precisar mudar, altere este arquivo primeiro, em PR
 separado, com justificativa.
 
-Versão: 1.10.0 · Ratificada: 2026-10-28 · Emendada: 2026-12-10 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049; caixa Python com código aprovado e bibliotecas extras — spec 065; leitura do Microsoft Fabric com a conta da pessoa — spec 064)
+Versão: 1.11.0 · Ratificada: 2026-10-28 · Emendada: 2026-12-19 (princípio IV: cofre do SO, conectores somente leitura; destinos escolhidos pelo usuário — spec 009; imagens PNG do dashboard — spec 014; arquivos de origem vinculados — spec 017; pasta lida, modelo de Excel e estado das caixas — spec 033; pasta de um espaço da equipe e princípio VIII, colaboração opcional e verificável — spec 047; definições compartilhadas da equipe — spec 048; acesso à internet só pelo catálogo de dados públicos — spec 049; caixa Python com código aprovado e bibliotecas extras — spec 065; leitura do Microsoft Fabric com a conta da pessoa — spec 064; atualização do programa a pedido — spec 075)
 
 ## I. Spec antes do código (SDD)
 
@@ -67,6 +67,10 @@ exceto widgets especializados reutilizáveis.
   compartilhamento oficial, igual para todos e publicado pelo órgão, não é credencial e pode ficar no código). Arquivos grandes baixados do catálogo vão para uma pasta
   escolhida explicitamente pela pessoa (caminho absoluto, já existente, nomes fixos e saneados), nunca para a
   pasta de um espaço da equipe. Sem catálogo aberto e sem fonte do catálogo, o programa não acessa a rede.
+- A **atualização do programa** (spec 075) só existe na marca que declara o próprio repositório, e só acessa a rede
+  quando a pessoa clica em **Buscar atualização** ou **Atualizar agora**. Os endereços são fixos (a API do GitHub e os
+  servidores de arquivos dele), por HTTPS, e nada da pessoa é enviado. O instalador só executa a pedido da pessoa e
+  depois de conferido com o SHA-256 publicado, na pasta de dados do computador.
 - A **caixa Python** (spec 065) é o único lugar em que o programa executa código Python escrito por uma pessoa
   (fórmulas e SQL seguem fechados). Regras:
   - **Aprovação por computador.** O código só roda aprovado neste computador. A aprovação vale para o resumo
