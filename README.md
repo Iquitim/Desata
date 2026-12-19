@@ -501,7 +501,7 @@ Para hooks locais: `uvx pre-commit install`.
 
 ### Testes
 
-São mais de 2.000 testes automáticos (`pytest`, em `tests/`), em camadas:
+São mais de 3.600 testes automáticos (`pytest`, em `tests/`), em camadas:
 
 | Camada | O que garante | Onde |
 |---|---|---|
@@ -623,6 +623,21 @@ O projeto segue SDD no formato do [GitHub Spec Kit](https://github.com/github/sp
 | [058](specs/058-cnpj-alfanumerico/spec.md) | CNPJ alfanumérico em todo o programa e leitura que não perde valor em silêncio |
 | [059](specs/059-marca-privada/spec.md) | Marca privada fora do repositório público, publicada só quando pedida |
 | [060](specs/060-varios-de-uma-vez/spec.md) | Vários de uma vez: soltar uma pasta, Na pasta, várias fontes marcadas (no painel e na janela Escolher a fonte, também arrastando o mouse), Union com várias entradas e Multiple Join (com a conta de linhas antes de executar), e o SQL dessas caixas que roda também no Fabric |
+| [061](specs/061-dados-e-memoria/spec.md) | Fontes em grupo na vista Dados (marcar, excluir e desvincular várias, excluir a pasta com as fontes, agrupar por fluxo) e a memória à vista por fluxo, com Limpar e o resumo na barra de status |
+| [062](specs/062-datas-e-horas/spec.md) | Datas com hora, horas e durações como tipos de verdade: leitura, tela, fórmulas, filtros, junções e a caixa DateTime |
+| [063](specs/063-formula-e-multirow/spec.md) | Formula que enxerga as colunas criadas acima, e Multi-Row com várias colunas e qualquer distância de linha |
+| [064](specs/064-fabric/spec.md) | Microsoft Fabric: entrar com a conta da empresa, navegar e buscar, ler tabelas e arquivos do OneLake só para leitura |
+| [065](specs/065-python-e-entradas/spec.md) | Caixa Python aprovada neste computador e executada à parte, com bibliotecas extras, e entradas de largura fixa e XML |
+| [066](specs/066-dados-com-muitas-fontes/spec.md) | A vista Dados com muitas fontes: lista compacta, subpastas, séries de arquivos, filtros, recentes e arquivadas |
+| [067](specs/067-execucao-sem-falso-sucesso/spec.md) | Execução pela linha de comando sem falso sucesso |
+| [068](specs/068-nome-da-marca-na-tela/spec.md) | O nome da marca em todos os textos da tela |
+| [069](specs/069-datetime-varias-operacoes/spec.md) | DateTime com várias operações em ordem e conta com duração |
+| [070](specs/070-seguranca-das-consultas/spec.md) | Segurança das consultas de banco: análise antes de enviar, aviso de peso, tempo e linhas máximos, fila por banco e Parar que cancela no servidor |
+| [071](specs/071-bibliotecas-python-a-vista/spec.md) | As bibliotecas que o código Python usa à vista, com Instalar na que falta |
+| [072](specs/072-datas-no-modelo-escolhido/spec.md) | As datas da tela no modelo escolhido: Brasil, Estados Unidos ou ISO |
+| [073](specs/073-tabela-de-pdf-sem-valores-do-mes/spec.md) | Tabela de PDF que não guarda os valores do mês, para a extração valer nos meses seguintes |
+| [074](specs/074-exemplos-restaurar-e-aviso/spec.md) | Restaurar exemplo no PDF e a janela que apresenta o fluxo de exemplo |
+| [075](specs/075-selecao-modelo-e-atualizacao/spec.md) | Caixinhas em Escolher a fonte, modelo guardado na abertura e atualização pelo GitHub |
 
 Para adicionar uma ferramenta, veja [docs/nova-ferramenta.md](docs/nova-ferramenta.md).
 
@@ -646,6 +661,10 @@ src/prodata/
 ├── documents/         leitor de PDF: leitura isolada, palavras com posição, extração, saídas e correções
 ├── connectors/        bancos (connectorx e ODBC), APIs, Jira e senhas no cofre do SO
 ├── services/          workflows, uso das fontes, constantes, organização e abertura protegida
+├── catalog/           dados públicos do Brasil (catálogo, municípios, feriados e CNPJ)
+├── dashboard/         layout, filtros e formatos do dashboard
+├── scheduling/        agendamentos e as tarefas do Agendador do Windows
+├── team/              espaço da equipe: assinaturas, papéis, versões e conflitos
 ├── samples/           datasets e fluxo de demonstração
 ├── desktop.py         app de desktop (servidor local + janela WebView2)
 └── web/               frontend (ES modules nativos, sem build)
@@ -715,6 +734,14 @@ Documentação interativa em http://127.0.0.1:8765/docs.
 | GET · PUT · DELETE | `/api/jira/connections` · `/queries` | Conexões e consultas do Jira (o token entra no PUT, nunca sai) |
 | GET · POST · DELETE | `/api/models[...]` | Biblioteca de modelos: listar, importar e exportar `.modelo`, versões |
 | POST · GET | `/api/sql/generate` · `/verify` · `/download` | Aba SQL: gerar, conferir e baixar o código |
+| GET · POST | `/api/fabric/[...]` | Microsoft Fabric: conta, workspaces, itens, tabelas, arquivos, prévia e fontes salvas (só leitura) |
+| GET · POST · PUT | `/api/python/[...]` | Caixa Python: revisão e aprovação do código, teste, modelos e bibliotecas |
+| GET · POST · PUT · DELETE | `/api/catalogo[/...]` | Dados públicos do Brasil: busca, prévia, feriados, CNPJ e buscas salvas |
+| GET · POST · PUT · DELETE | `/api/equipe[/...]` | Espaço da equipe: membros, fluxos, versões, versão oficial e agendamentos |
+| GET · POST · PUT · DELETE | `/api/schedules[/{id}]` | Agendamentos: cadastro, pausar, retomar, executar agora e falhas |
+| GET · POST | `/api/performance` · `/breakdown` · `/clear` | Memória e desempenho: uso, divisão por fluxo e limpar resultados |
+| GET · PUT · DELETE | `/api/recovery[/{chave}]` | Recuperação do trabalho não salvo |
+| POST · GET · DELETE | `/api/atualizacao/buscar` · `/download` · `/instalar` | Versão nova no GitHub: buscar, baixar e instalar (só na marca com repositório) |
 | GET | `/api/marca` · `/marca/cores.css` · `/marca/{logo}` | Marca ativa: nome, cores e logos |
 
 Fluxos são salvos na biblioteca `storage/workflows/<id>.prodata.json` ou, com
