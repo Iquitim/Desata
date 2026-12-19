@@ -28,6 +28,7 @@ import { openVersionsDialog, versionsBlockedReason } from './versions_dialog.js'
 import { openSpacesDialog } from './team_spaces.js';
 import { openProgramPerformance } from './perf_ui.js';
 import { openRunSettings } from './run_settings.js';
+import { updateButton, updateCommands, updateMenuItems } from './update.js';
 import { HEAT_METRICS, flipAll, flipOn, heatMetric, setFlipOn, setHeatMetric } from './perf_state.js';
 import { panelOpen, togglePanel } from './perf_panel.js';
 import { showStatusSummary, statusSummaryOn } from './perf_status.js';
@@ -64,6 +65,7 @@ const fileItems = (a) => [
   { label: 'Microsoft Fabric…', icon: 'warehouse', title: 'A conta da Microsoft e o aplicativo da organização para os agendamentos', onSelect: () => import('./fabric_window.js').then((m) => m.openFabricWindow()) },
   { label: 'Python: bibliotecas e códigos aprovados…', icon: 'terminal', title: 'Instalar e remover bibliotecas da caixa Python, e os códigos aprovados neste computador', onSelect: () => import('./python_window.js').then((m) => m.openPythonWindow()) },
   'separator',
+  ...updateMenuItems(), // spec 075: só na marca com atualização
   // Espaço da equipe (spec 047): o único item de equipe que aparece para quem usa só no computador (RF-4702).
   { label: 'Espaços da equipe…', icon: 'folder', title: 'Trabalhar junto numa pasta compartilhada (opcional)', onSelect: () => openSpacesDialog() },
 ];
@@ -120,7 +122,7 @@ const viewItems = (a) => {
 };
 
 /** Os menus do topo. `a`: as ações do programa, montadas em main.js. */
-export const topMenus = (a) => [menuButton('Arquivo', 'file', () => fileItems(a)), menuButton('Exibir', 'eye', () => viewItems(a))];
+export const topMenus = (a) => [menuButton('Arquivo', 'file', () => fileItems(a)), menuButton('Exibir', 'eye', () => viewItems(a)), updateButton()].filter(Boolean);
 
 /** O que a busca oferece como "Ações". */
 export const commandList = (a) => [
@@ -153,4 +155,5 @@ export const commandList = (a) => [
   { name: 'Trocar o tema', detail: 'claro ou escuro', icon: 'moon', keywords: 'dark escuro claro aparencia', run: a.toggleTheme },
   { name: 'Atalhos do teclado', icon: 'keyboard', end: '?', keywords: 'ajuda', run: a.shortcuts },
   { name: 'Abrir o Manual', detail: 'o guia do programa', icon: 'book', end: 'F1', keywords: 'ajuda guia documentacao', run: a.manual },
+  ...updateCommands(),
 ];

@@ -33,7 +33,7 @@ O que a investigação achou:
 
 | ID | Requisito |
 |---|---|
-| RF-7501 | Em Escolher a fonte, a caixinha de marcar fica sempre à vista, numa coluna própria, ao lado do ícone. Clicar nela marca e desmarca, e ela mostra o estado certo. O mesmo vale para a caixinha das fontes no painel esquerdo. |
+| RF-7501 | Em Escolher a fonte, a caixinha de marcar fica sempre à vista, numa coluna própria, ao lado do ícone. Clicar nela marca e desmarca, e ela mostra o estado certo. No painel esquerdo, mais estreito, ela continua no lugar do ícone, mas também mostra o estado certo. |
 | RF-7502 | Em Escolher a fonte, arrastar o mouse soma às marcadas. Encolher o retângulo tira só o que o próprio arrasto tinha marcado. |
 | RF-7503 | A faixa das marcadas tem lugar fixo na janela: marcar não muda a altura da lista. Sem nada marcado, ela diz como marcar. |
 | RF-7504 | O arrasto não seleciona texto e termina quando o botão é solto, mesmo fora da janela. |

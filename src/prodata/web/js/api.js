@@ -335,6 +335,13 @@ export const api = {
   deleteFolder: (id) => request('DELETE', `/api/organization/folders/${enc(id)}`),
   changeSources: (keys, changes) => request('PUT', '/api/organization/sources', { keys, changes }),
   forgetSources: (keys) => request('POST', '/api/organization/sources/forget', { keys }),
+  // Atualização do programa (spec 075), só na marca que tem repositório.
+  checkUpdate: () => request('POST', '/api/atualizacao/buscar'),
+  updateStatus: () => request('GET', '/api/atualizacao/download'),
+  downloadUpdate: () => request('POST', '/api/atualizacao/download'),
+  cancelUpdate: () => request('DELETE', '/api/atualizacao/download'),
+  installUpdate: (instalar) => request('POST', '/api/atualizacao/instalar', { instalar }),
+
   models: () => request('GET', '/api/models'),
   modelVersions: (workflowId, nodeId) => request('GET', `/api/models/versions/${enc(workflowId)}/${enc(nodeId)}`),
   deleteModelVersion: (workflowId, nodeId, version, inUse) => request('DELETE', `/api/models/versions/${enc(workflowId)}/${enc(nodeId)}/${version}?in_use=${inUse}`),

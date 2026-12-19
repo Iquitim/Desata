@@ -56,15 +56,17 @@
 .dataset-bar-count { flex: 1 1 100%; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); }
 
 /* Várias fontes na janela Escolher a fonte (RF-6027): a caixa de seleção aparece no lugar do ícone, como no painel */
-.sp-item-icon { position: relative; }
-.sp-check { position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; opacity: 0; cursor: pointer; accent-color: var(--accent); }
-.sp-item:hover .sp-check:not(:disabled), .sp-check:focus-visible, .sp-check:checked,
-.sp-list.marking .sp-check:not(:disabled) { opacity: 1; }
-.sp-item:hover .sp-check:not(:disabled) + svg, .sp-check:checked + svg, .sp-check:focus-visible + svg,
-.sp-list.marking .sp-check:not(:disabled) + svg { visibility: hidden; }
+/* A caixinha tem coluna própria e fica sempre à vista (spec 075, RF-7501) */
+.sp-check { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.sp-check:disabled { cursor: not-allowed; }
+.sp-item.pickable { grid-template-columns: 18px 28px minmax(0, 1fr) auto auto; }
+.sp-list.grid .sp-item.pickable { position: relative; }
+.sp-list.grid .sp-check { position: absolute; top: 8px; left: 8px; }
 .sp-item.marked { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
 .sp-list.grid .sp-item.marked { box-shadow: inset 0 0 0 1px var(--accent); }
 .sp-marked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 12px; border-top: 1px solid var(--accent); background: var(--accent-weak); }
+.sp-marked { min-height: 42px; box-sizing: border-box; }
+.sp-marked.idle { border-top-color: var(--border); background: none; }
 .sp-marked[hidden] { display: none; }
 .sp-marked b { font-size: var(--fs-sm); color: var(--accent); }
 .sp-marked .field-help { flex: 1; margin: 0; }

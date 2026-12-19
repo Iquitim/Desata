@@ -635,6 +635,7 @@ def run(data_dir: Path) -> None:
     forget_instance(data_dir)
     server.should_exit = True
     thread.join(timeout=10)
+    app.state.updates.run_installer()  # só quando a pessoa pediu Instalar e reabrir (spec 075)
 
 
 if __name__ == "__main__":

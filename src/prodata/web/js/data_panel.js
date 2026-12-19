@@ -66,7 +66,7 @@ function item(source, openInData, visible) {
     h('input', {
       type: 'checkbox', class: 'dataset-check', checked: on, disabled: !can, 'aria-label': `Marcar ${source.title}`,
       title: can ? 'Marcar para colocar várias no fluxo de uma vez' : source.loop ? 'O API Loop precisa de uma entrada: coloque com o +' : source.multiSheet ? 'Marque as abas, logo abaixo' : 'Esta fonte não pode ser usada agora',
-      onclick: (e) => { e.preventDefault(); if (can) toggle(source, { range: e.shiftKey }, visible); },
+      onclick: (e) => { if (can) toggle(source, { range: e.shiftKey }, visible); },
     }),
     icon(source.loop ? 'repeat' : source.parentKey ? 'table' : kind.icon, source.parentKey ? 14 : 16)),
   h('button', {

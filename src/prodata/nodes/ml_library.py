@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from datetime import datetime
@@ -19,7 +20,9 @@ import polars as pl
 
 from prodata.brand import marca
 from prodata.errors import InvalidInputError, NotFoundError
+from prodata.nodes import ml_load
 
+log = logging.getLogger(__name__)
 SUFFIX = ".modelo"
 MAX_BYTES = 200 * 1024 * 1024
 FORMAT = 1
@@ -62,6 +65,7 @@ def _payload(bundle: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
 
 
 def to_bytes(bundle: dict[str, Any], info: dict[str, Any]) -> bytes:
+    ml_load.ready()
     from skops.io import dumps
 
     data: bytes = dumps(_payload(bundle, info))
@@ -70,6 +74,7 @@ def to_bytes(bundle: dict[str, Any], info: dict[str, Any]) -> bytes:
 
 def from_bytes(data: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     """O modelo e as informações dele. Recusa o que não for um modelo feito pelo PRO.DATA."""
+    ml_load.ready()
     from skops.io import get_untrusted_types, loads
 
     refuse = f"O arquivo não é um modelo do {marca().nome}"
@@ -85,6 +90,7 @@ def from_bytes(data: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     except InvalidInputError:
         raise
     except Exception as exc:  # arquivo corrompido, de outro programa ou de outra versão
+        log.warning("Arquivo de modelo não abriu", exc_info=True)
         raise InvalidInputError(f"{refuse}, ou foi feito por uma versão incompatível.") from exc
     if not isinstance(payload, dict) or not payload.keys() >= _KEYS:
         raise InvalidInputError(f"{refuse}.")

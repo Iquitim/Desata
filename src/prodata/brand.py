@@ -161,6 +161,12 @@ class FileType(BaseModel):
         return value
 
 
+class Updates(BaseModel):
+    """De onde vem a atualização do programa (spec 075). Sem esta parte, a marca não tem atualização."""
+
+    repositorio: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
+
+
 class Install(BaseModel):
     app_id: str = Field(
         pattern=r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
@@ -189,6 +195,7 @@ class Brand(BaseModel):
     capa: Literal["padrao", "centralizada"] = "padrao"
     instalacao: Install
     arquivo: FileType | None = None
+    atualizacao: Updates | None = None
     claro: Palette
     escuro: Palette | None = None
     _folder: Path | None = PrivateAttr(default=None)  # pasta real da marca (do pacote ou de PRODATA_MARCAS)
@@ -247,6 +254,11 @@ class Brand(BaseModel):
         """Linha embaixo do nome na barra superior."""
         return self.apoio or self.organizacao
 
+    @property
+    def update_repo(self) -> str:
+        """Repositório do GitHub com as versões publicadas; vazio: a marca não se atualiza pela internet."""
+        return self.atualizacao.repositorio if self.atualizacao else ""
+
     def light(self) -> Palette:
         return _complete_light(self.claro)
 
@@ -257,7 +269,7 @@ class Brand(BaseModel):
         """O que a tela precisa saber da marca."""
         return {"nome": self.nome, "nome_curto": self.nome_curto, "organizacao": self.organizacao,
                 "apoio": self.tagline, "site": self.site, "rodape": self.rodape, "slogan": self.slogan,
-                "extensao": self.flow_ext}  # fmt: skip
+                "extensao": self.flow_ext, "atualiza": "sim" if self.update_repo else ""}  # fmt: skip
 
     def identity_gradient(self) -> list[str]:
         """Cores dos fundos de identidade: as do marca.toml, ou a barra escurecendo (como na 0.7.7)."""

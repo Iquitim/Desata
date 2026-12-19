@@ -19,9 +19,10 @@ function scrollerOf(el) {
  * arrasto começa, o arrastar do navegador (levar a fonte ao canvas) não começa.
  * `hits(rect)`: quando devolve uma lista, ela vale no lugar de `items()` (uma lista que só desenha as linhas visíveis
  * conta pela posição, spec 066); null volta a `items()`.
+ * `add`: o arrasto sempre soma às já marcadas, sem precisar do Ctrl (onde a caixinha fica à vista, spec 075).
  * Devolve `pending()`: há um botão apertado que ainda pode virar retângulo (para cancelar o arrastar nativo).
  */
-export function attachLasso(box, { items, field = 'value', get, set, hits = () => null, canStart = () => true, stopNative = false }) {
+export function attachLasso(box, { items, field = 'value', get, set, hits = () => null, canStart = () => true, stopNative = false, add = false }) {
   const band = document.createElement('div');
   band.className = 'lasso';
   let drag = null;
@@ -64,10 +65,11 @@ export function attachLasso(box, { items, field = 'value', get, set, hits = () =
   box.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !canStart(e)) return;
     if (stopNative) e.preventDefault(); // sem o mousedown, o navegador não começa a arrastar a fonte nem a selecionar texto
-    drag = { ...at(e), id: e.pointerId, add: e.ctrlKey || e.metaKey, on: false, last: e, base: [] };
+    drag = { ...at(e), id: e.pointerId, add: add || e.ctrlKey || e.metaKey, on: false, last: e, base: [] };
   });
   box.addEventListener('pointermove', (e) => {
     if (!drag) return;
+    if (!(e.buttons & 1)) { end(); return; } // soltou fora da janela, antes da captura: acabou (RF-7504)
     drag.last = e;
     if (!drag.on) {
       const p = at(e);
@@ -93,6 +95,8 @@ export function attachLasso(box, { items, field = 'value', get, set, hits = () =
     box.classList.remove('lassoing');
     drag = null;
   };
+  // Sem isto, os primeiros pixels do arrasto selecionam o texto das linhas (RF-7504).
+  box.addEventListener('selectstart', (e) => { if (drag) e.preventDefault(); });
   box.addEventListener('pointerup', end);
   box.addEventListener('pointercancel', end);
   box.addEventListener('click', (e) => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);

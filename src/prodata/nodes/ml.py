@@ -10,7 +10,7 @@ from pydantic import Field
 
 from prodata.errors import InvalidInputError
 from prodata.forms import ui
-from prodata.nodes import ml_library, ml_store
+from prodata.nodes import ml_library, ml_load, ml_store
 from prodata.nodes.base import NodeContext, NodeOutput, Port, ToolConfig, tool
 
 if TYPE_CHECKING:
@@ -71,6 +71,7 @@ def encode_features(
 
 
 def _build_model(task: str, algorithm: str, rows: int = 0) -> BaseEstimator:
+    ml_load.ready()
     from sklearn.ensemble import (
         GradientBoostingClassifier,
         GradientBoostingRegressor,
@@ -292,6 +293,7 @@ def _train(cfg: TrainerConfig, df: pl.DataFrame) -> dict[str, Any]:
         y = df[cfg.target_column].cast(pl.Float64, strict=False).fill_null(0.0).to_numpy()
         stratify = None
 
+    ml_load.ready()
     from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, r2_score
     from sklearn.model_selection import train_test_split
 

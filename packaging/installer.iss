@@ -61,6 +61,14 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#ShortName}.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\{#ShortName}.exe"; Description: "Abrir o {#AppName} agora"; Flags: nowait postinstall skipifsilent
+; A atualização pedida dentro do programa (spec 075) instala em silêncio e abre a versão nova no fim.
+Filename: "{app}\{#ShortName}.exe"; Flags: nowait; Check: ReopenAfterUpdate
 
 ; Os dados do usuário ficam em %LOCALAPPDATA%\<pasta de dados da marca> (fora de {app}) e não são
 ; removidos na desinstalação: fluxos, datasets e conexões sobrevivem a reinstalações.
+
+[Code]
+function ReopenAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:REABRIR|0}') = '1');
+end;

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import logging
 import re
 import threading
@@ -38,7 +37,7 @@ from prodata.domain.workflow import Workflow
 from prodata.engine.cache import ResultCache, total_memory
 from prodata.engine.runner import WorkflowRunner
 from prodata.ingestion import DatasetStore
-from prodata.nodes import REGISTRY
+from prodata.nodes import REGISTRY, ml_load
 from prodata.samples.apis import refresh_example_docs, seed_example_apis
 from prodata.samples.datasets import ensure_sample_datasets
 from prodata.samples.demo_logo import refresh_demo_logo
@@ -64,6 +63,7 @@ from prodata.services.recovery import RecoveryStore
 from prodata.services.run_history import RunHistory
 from prodata.services.source_catalog import SourceCatalog
 from prodata.services.trust import TrustRegistry
+from prodata.services.updates import UpdateManager
 from prodata.services.usage import UsageIndex
 from prodata.services.versions import VersionStore
 from prodata.services.workflows import WorkflowRepository
@@ -216,6 +216,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.services = build_services(settings)
+    app.state.updates = UpdateManager(settings.storage_dir / "atualizacao")  # spec 075
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -298,13 +299,7 @@ def _warm_up() -> None:
     O servidor já atende enquanto isso; o primeiro treino não paga ~0,7 s de importação.
     """
     try:
-        for module in (
-            "sklearn.ensemble",
-            "sklearn.linear_model",
-            "sklearn.metrics",
-            "sklearn.model_selection",
-        ):
-            importlib.import_module(module)
+        ml_load.ready()  # quem treinar ou ler um modelo agora espera esta carga (spec 075)
         from prodata.engine import formula
 
         formula.connect().close()

@@ -149,7 +149,7 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
   const viewBtn = button({ icon: ui.view === 'grid' ? 'list' : 'dashboard', size: 'sm', variant: 'ghost', title: 'Lista ou ícones',
     onClick: () => { ui.view = ui.view === 'grid' ? 'list' : 'grid'; persist(VIEW_KEY, ui.view); viewBtn.replaceChildren(icon(ui.view === 'grid' ? 'list' : 'dashboard', 14)); drawList(); } });
   const pickBtn = button({ icon: 'check', label: 'Escolher', variant: 'primary', onClick: () => (ui.marked.length > 1 ? chooseMany() : choose(ui.selected)) });
-  const markBar = h('div', { class: 'sp-marked', role: 'status', hidden: true });
+  const markBar = h('div', { class: 'sp-marked', role: 'status', hidden: !onPickMany }); // lugar fixo: marcar não muda a altura da lista (RF-7503)
 
   let dialog = null;
   const choose = (v) => {
@@ -176,8 +176,9 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
       if (box) box.checked = on;
     }
     list.classList.toggle('marking', n > 0);
-    markBar.hidden = !n;
-    markBar.replaceChildren(h('b', {}, n === 1 ? '1 fonte marcada' : `${n} fontes marcadas`),
+    markBar.classList.toggle('idle', !n);
+    if (!n) markBar.replaceChildren(h('span', { class: 'field-help' }, 'Para escolher várias, marque as caixinhas, use Ctrl+clique ou arraste o mouse sobre elas.'));
+    else markBar.replaceChildren(h('b', {}, n === 1 ? '1 fonte marcada' : `${n} fontes marcadas`),
       h('span', { class: 'field-help' }, n === 1 ? 'Marque mais uma para colocar as duas no fluxo de uma vez.' : 'Escolher pergunta como colocar no fluxo.'),
       button({ label: 'Desmarcar', size: 'sm', variant: 'ghost', onClick: () => { ui.marked = []; drawMarks(); } }));
     const label = n > 1 ? `Escolher ${n} fontes` : 'Escolher';
@@ -222,7 +223,7 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
   };
 
   const row = (s) => h('div', {
-    class: ['sp-item', ui.selected === s.value && 'selected', s.blocked && 'blocked'], role: 'option', 'aria-selected': String(ui.selected === s.value),
+    class: ['sp-item', onPickMany && 'pickable', ui.selected === s.value && 'selected', s.blocked && 'blocked'], role: 'option', 'aria-selected': String(ui.selected === s.value),
     'aria-disabled': s.blocked ? 'true' : null, dataset: { value: s.value }, title: s.blocked || s.title, style: { '--src-color': KINDS[s.kind].color },
     onclick: (e) => {
       if (onPickMany && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); toggle(s.value, e.shiftKey); return; }
@@ -230,14 +231,14 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
     },
     ondblclick: (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) choose(s.value); },
   },
-  h('span', { class: 'sp-item-icon' },
-    onPickMany ? h('input', {
+  onPickMany ? h('input', {
       type: 'checkbox', class: 'sp-check', checked: ui.marked.includes(s.value), disabled: Boolean(s.blocked), 'aria-label': `Marcar ${s.title}`,
       title: s.blocked ? s.blocked : 'Marcar para escolher várias de uma vez (ou Ctrl+clique)',
-      onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggle(s.value, e.shiftKey); },
+      // sem preventDefault: ele faz o navegador desfazer a marca que o drawMarks acabou de pôr (RF-7501)
+      onclick: (e) => { e.stopPropagation(); toggle(s.value, e.shiftKey); },
       ondblclick: (e) => e.stopPropagation(),
     }) : null,
-    icon(KINDS[s.kind].icon, ui.view === 'grid' ? 22 : 15)),
+  h('span', { class: 'sp-item-icon' }, icon(KINDS[s.kind].icon, ui.view === 'grid' ? 22 : 15)),
   // Nos ícones, o nome pode quebrar depois de _ . - (clientes_ | enterprise.csv), não no meio da palavra.
   h('span', { class: 'sp-item-text' }, h('b', { class: 'ellipsis' }, ui.view === 'grid' ? s.title.replace(/([_.\-])/g, '$1​') : s.title), h('small', { class: 'ellipsis' }, s.blocked || s.meta)),
   ui.view === 'list' ? h('span', { class: 'sp-item-kind' }, KINDS[s.kind].one) : null,
@@ -321,11 +322,12 @@ export async function openSourcePicker({ value = '', onPick, onPickMany = null, 
   };
   search.addEventListener('keydown', onKey);
   list.addEventListener('keydown', onKey);
-  // Segurar e arrastar o mouse marca as fontes que o retângulo toca (RF-6027); as bloqueadas ficam de fora.
+  // Segurar e arrastar o mouse soma às marcadas as fontes que o retângulo toca (RF-6027, RF-7502); as bloqueadas ficam
+  // de fora. Na caixinha, o gesto é sempre um clique, mesmo que a mão trema.
   if (onPickMany) {
     attachLasso(list, {
       items: () => [...list.querySelectorAll('.sp-item:not(.blocked)')],
-      get: () => ui.marked,
+      get: () => ui.marked, add: true, canStart: (e) => !e.target.closest('.sp-check'),
       set: (values) => { ui.marked = values; keyboard.anchor = null; drawMarks(); },
     });
   }

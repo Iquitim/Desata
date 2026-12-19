@@ -10,6 +10,7 @@ export const brand = Object.freeze({
   apoio: data.marcaApoio || '',
   site: data.marcaSite || '',
   rodape: data.marcaRodape || '',
+  atualiza: data.marcaAtualiza === 'sim', // a marca tem de onde se atualizar (spec 075)
   extensao: data.marcaExtensao || '.prodata.json', // o arquivo do fluxo (spec 057)
 });
 

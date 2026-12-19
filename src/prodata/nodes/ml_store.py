@@ -17,6 +17,7 @@ from typing import Any
 import polars as pl
 
 from prodata.errors import InvalidInputError
+from prodata.nodes import ml_load
 
 log = logging.getLogger(__name__)
 KEEP_ALWAYS = 10  # versões guardadas no modo "Treinar sempre"
@@ -58,6 +59,7 @@ def versions(folder: Path) -> list[int]:
 
 
 def save(folder: Path, version: int, bundle: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
+    ml_load.ready()
     import joblib
 
     model_path, meta_path = _paths(folder, version)
@@ -75,6 +77,7 @@ def save(folder: Path, version: int, bundle: dict[str, Any], info: dict[str, Any
 
 
 def load(folder: Path, version: int, record: dict[str, Any]) -> dict[str, Any]:
+    ml_load.ready()  # sem isto, a leitura na abertura pega a biblioteca pela metade (spec 075)
     import joblib
 
     model_path = _paths(folder, version)[0]
@@ -88,6 +91,7 @@ def load(folder: Path, version: int, record: dict[str, Any]) -> dict[str, Any]:
     try:
         bundle: dict[str, Any] = joblib.load(model_path)
     except Exception as exc:  # modelo de outra versão da biblioteca: mensagem acionável
+        log.warning("Modelo guardado %s não abriu", model_path, exc_info=True)
         raise InvalidInputError(f"O modelo guardado é de outra versão do programa. {again}") from exc
     return bundle
 

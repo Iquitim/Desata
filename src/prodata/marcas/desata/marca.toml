@@ -21,6 +21,10 @@ capa = "centralizada"
 extensao = "desata"
 descricao = "Fluxo do Desata"
 
+[atualizacao]
+# O botão Buscar atualização (spec 075): as versões publicadas neste repositório do GitHub. Sem esta parte, não há botão.
+repositorio = "Iquitim/Desata"
+
 [instalacao]
 app_id = "F73F722E-C478-445D-A511-5EECD65804F6"
 editora = "Desata"

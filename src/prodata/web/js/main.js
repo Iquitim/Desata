@@ -245,17 +245,17 @@ async function closeTab(i) {
 /** Fechar a janela do desktop com alterações (RF-1013): chamado pelo Python. */
 window.prodataConfirmClose = async () => {
   const dirty = dirtyTabs();
-  if (!dirty.length) { window.pywebview?.api?.close_app(); return; }
+  if (!dirty.length) { window.pywebview?.api?.close_app(); return true; } // true: vai fechar (spec 075)
   const answer = await askSave(tabInfo(dirty[0]).name, { many: dirty.length });
-  if (answer === 'cancel') return;
+  if (answer === 'cancel') return false;
   if (answer === 'discard') await dropSessionCopies(); // fechar sem salvar é de propósito (spec 055)
   if (answer === 'save') {
     for (const i of dirty) {
       switchTab(i);
-      if (!(await save())) return; // falhou: mantém o programa aberto para o usuário resolver
+      if (!(await save())) return false; // falhou: mantém o programa aberto para o usuário resolver
     }
   }
-  window.pywebview?.api?.close_app();
+  window.pywebview?.api?.close_app(); return true;
 };
 
 /** O desktop precisa saber se há algo não salvo antes de fechar a janela. */
